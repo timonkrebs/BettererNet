@@ -87,9 +87,9 @@ public class ArchitectureTests
             .Should().HaveNameStartingWith("I")
             .GetResult();
 
-        // result.FailingTypeNames -> BettererResult
+        // failing types -> BettererResult
         var betterer = new BettererResult();
-        betterer.FailingTypeNames.AddRange(result.FailingTypeNames);
+        betterer.FailingTypeNames.AddRange(result.FailingTypes.Select(t => t.FullName));
 
         await new Betterer().AssertAsync(betterer);
     }
