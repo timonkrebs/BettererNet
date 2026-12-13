@@ -53,7 +53,7 @@ it enforced automatically — without a long-lived branch.
 | `BettererNet.Roslyn` | `BettererRoslynTest` — compiler diagnostics, analyzers, syntax queries. |
 | `BettererNet.Roslyn.MSBuild` | `BettererProjectTest` — analyse a real `.csproj`/`.sln` via MSBuildWorkspace; `BettererNullableTest` — nullable-adoption preset. |
 | `BettererNet.Coverage` | `BettererCoverageTest` — uncovered lines from a Cobertura report. |
-| `BettererNet.NetArchTest` | `BettererArchTest` — wrap a NetArchTest rule. |
+| `BettererNet.NetArchTest` | `BettererArchTest` — wrap a NetArchTest ([eNhancedEdition](https://github.com/NeVeSpl/NetArchTest.eNhancedEdition)) rule. |
 | `BettererNet.Sarif` | `BettererSarifTest` — import any SARIF report. |
 | `BettererNet.Format` | `BettererFormatTest` — track a `dotnet format` report (whitespace/imports/style). |
 

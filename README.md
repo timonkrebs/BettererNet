@@ -73,6 +73,7 @@ dotnet run --project tests/BettererNet.TUnit.Tests
 Reference `BettererNet.Xunit` from your test project, then assert against the baseline:
 
 ```csharp
+using System.Linq;
 using BettererNet;
 using NetArchTest.Rules;
 using Xunit;
@@ -87,9 +88,12 @@ public class ArchitectureTests
             .Should().HaveNameStartingWith("I")
             .GetResult();
 
-        // result.FailingTypeNames -> BettererResult
+        // failing types -> BettererResult, using the same name mapping as BettererArchTest
+        // (reflection FullName keeps nested types as "Outer+Nested"; null-safe when the rule passes)
         var betterer = new BettererResult();
-        betterer.FailingTypeNames.AddRange(result.FailingTypeNames);
+        betterer.FailingTypeNames.AddRange(
+            result.FailingTypes?.Select(t => t.ReflectionType?.FullName ?? t.FullName)
+            ?? Enumerable.Empty<string>());
 
         await new Betterer().AssertAsync(betterer);
     }

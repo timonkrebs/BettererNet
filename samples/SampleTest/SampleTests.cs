@@ -30,7 +30,8 @@ namespace SampleTest
         {
             var result = new BettererResult();
 
-            foreach (var type in Types.InAssembly(assembly).GetTypes())
+            // eNhancedEdition's GetTypes() yields IType; ReflectionType gives the System.Type back.
+            foreach (var type in Types.InAssembly(assembly).GetTypes().Select(t => t.ReflectionType).OfType<Type>())
             {
                 var missingSuffixMethods = type.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public)
                     .Where(m => m.ReturnType.IsSubclassOf(typeof(Task)) && !m.Name.EndsWith("Async"))

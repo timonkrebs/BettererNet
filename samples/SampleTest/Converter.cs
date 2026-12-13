@@ -1,4 +1,5 @@
-﻿using BettererNet;
+﻿using System.Linq;
+using BettererNet;
 using NetArchTest.Rules;
 
 namespace SampleTest
@@ -8,7 +9,9 @@ namespace SampleTest
         public static BettererResult ToBetterer(this TestResult testResult)
         {
             var result = new BettererResult();
-            result.FailingTypeNames.AddRange(testResult.FailingTypeNames);
+            result.FailingTypeNames.AddRange(
+                testResult.FailingTypes?.Select(t => t.ReflectionType?.FullName ?? t.FullName)
+                ?? Enumerable.Empty<string>());
 
             return result;
         }
