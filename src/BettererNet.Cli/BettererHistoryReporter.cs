@@ -8,12 +8,15 @@ public sealed class BettererHistoryReporter : IBettererReporter
 {
     private readonly string _historyPath;
 
+    /// <summary>Create a reporter that records to the history file at <paramref name="historyPath"/>.</summary>
     public BettererHistoryReporter(string historyPath) => _historyPath = historyPath;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -22,10 +25,11 @@ public sealed class BettererHistoryReporter : IBettererReporter
             counts[run.Name] = BettererCount.Of(run.Result);
         }
 
-        // Reporters are synchronous; this runs in a console process with no captured sync context.
-        var history = BettererHistory.LoadAsync(_historyPath).GetAwaiter().GetResult();
+        // IBettererReporter is synchronous, so use the history's synchronous I/O rather than
+        // blocking on its async counterparts.
+        var history = BettererHistory.Load(_historyPath);
         history.Append(new BettererHistorySnapshot { Timestamp = DateTimeOffset.UtcNow, Counts = counts });
-        history.SaveAsync().GetAwaiter().GetResult();
+        history.Save();
 
         File.WriteAllText(Path.ChangeExtension(_historyPath, ".md"), history.RenderMarkdown());
     }

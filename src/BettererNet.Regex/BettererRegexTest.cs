@@ -17,13 +17,18 @@ public static class BettererRegexTest
     /// Create a regex test. Each match becomes a file issue, so the test fails when new matches
     /// appear and ratchets down as they are removed.
     /// </summary>
+    /// <param name="name">The key the result is stored under in the results file.</param>
+    /// <param name="pattern">The regular expression to search for.</param>
     /// <param name="includes">Glob patterns (e.g. <c>"**/*.cs"</c>) relative to <paramref name="baseDirectory"/>.</param>
     /// <param name="excludes">
     /// Glob patterns to skip (e.g. <c>"**/obj/**"</c>). Without this, <c>**/*.cs</c> would also scan
     /// generated build output, so real .NET repos should exclude <c>bin</c>/<c>obj</c>.
     /// </param>
     /// <param name="baseDirectory">Root to glob from. Defaults to the current directory.</param>
+    /// <param name="options">Options for the regular expression, e.g. <see cref="RegexOptions.IgnoreCase"/>.</param>
     /// <param name="matchTimeout">Per-match timeout guarding against ReDoS. Defaults to 2 seconds.</param>
+    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
+    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
     public static BettererTest<BettererFileIssues> Create(
         string name,
         string pattern,
@@ -55,7 +60,7 @@ public static class BettererRegexTest
             matcher.AddInclude(include);
         }
 
-        foreach (var exclude in excludes ?? Array.Empty<string>())
+        foreach (var exclude in excludes ?? [])
         {
             matcher.AddExclude(exclude);
         }

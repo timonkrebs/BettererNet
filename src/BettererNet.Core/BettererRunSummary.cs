@@ -5,8 +5,10 @@ namespace BettererNet;
 /// <summary>The result of running a single Betterer test.</summary>
 public sealed class BettererRunSummary
 {
+    /// <summary>The name of the test that ran.</summary>
     public required string Name { get; init; }
 
+    /// <summary>How the run ended relative to the baseline.</summary>
     public required BettererRunStatus Status { get; init; }
 
     /// <summary>The serialized current result, or <c>null</c> for skipped/failed runs.</summary>
@@ -33,9 +35,11 @@ public sealed class BettererRunSummary
     /// <summary>Whether this run should fail the suite.</summary>
     public bool IsFailure => Status is BettererRunStatus.Worse or BettererRunStatus.Failed or BettererRunStatus.Expired;
 
+    /// <summary>Create the summary for a test that was skipped.</summary>
     public static BettererRunSummary Skipped(string name) =>
         new() { Name = name, Status = BettererRunStatus.Skipped, ShouldUpdateResults = false };
 
+    /// <summary>Create the summary for a test whose function threw <paramref name="error"/>.</summary>
     public static BettererRunSummary Failed(string name, Exception error) =>
         new() { Name = name, Status = BettererRunStatus.Failed, Error = error, ShouldUpdateResults = false };
 }

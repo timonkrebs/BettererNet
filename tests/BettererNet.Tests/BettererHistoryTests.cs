@@ -33,6 +33,47 @@ public sealed class BettererHistoryTests : IDisposable
     }
 
     [Fact]
+    public void SynchronousLoadAndSave_RoundTrip()
+    {
+        var timestamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var history = BettererHistory.Load(HistoryPath);
+        Assert.Empty(history.Snapshots);
+
+        history.Append(new BettererHistorySnapshot
+        {
+            Timestamp = timestamp,
+            Counts = new Dictionary<string, long> { ["a"] = 5 },
+        });
+        history.Save();
+
+        var snapshot = Assert.Single(BettererHistory.Load(HistoryPath).Snapshots);
+        Assert.Equal(timestamp, snapshot.Timestamp);
+        Assert.Equal(5, snapshot.Counts["a"]);
+        Assert.False(File.Exists(HistoryPath + ".tmp"));
+    }
+
+    [Fact]
+    public async Task SynchronousAndAsynchronousIo_ShareOneFormat()
+    {
+        var history = BettererHistory.Load(HistoryPath);
+        history.Append(new BettererHistorySnapshot
+        {
+            Timestamp = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            Counts = new Dictionary<string, long> { ["b"] = 2, ["a"] = 5 },
+        });
+        history.Save();
+        var writtenSynchronously = await File.ReadAllTextAsync(HistoryPath);
+
+        // Reading with the async API and saving again must reproduce the file byte for byte.
+        var reloaded = await BettererHistory.LoadAsync(HistoryPath);
+        Assert.Equal(5, Assert.Single(reloaded.Snapshots).Counts["a"]);
+        await reloaded.SaveAsync();
+
+        Assert.Equal(writtenSynchronously, await File.ReadAllTextAsync(HistoryPath));
+    }
+
+    [Fact]
     public async Task RenderMarkdown_ShowsTrend()
     {
         var history = await BettererHistory.LoadAsync(HistoryPath);

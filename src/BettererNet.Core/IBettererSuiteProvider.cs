@@ -6,5 +6,6 @@ namespace BettererNet;
 /// </summary>
 public interface IBettererSuiteProvider
 {
+    /// <summary>The tests that make up the suite.</summary>
     IEnumerable<IBettererTest> GetTests();
 }

@@ -51,6 +51,10 @@ tests/
 dotnet build BettererNet.sln
 ```
 
+The shipped packages under `src/` build with warnings as errors and must document their public
+API with XML comments (see [`src/Directory.Build.props`](src/Directory.Build.props)); tests,
+samples and tools are exempt.
+
 xUnit, NUnit and MSTest run on VSTest; TUnit runs on
 [Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro),
 which can't share a `dotnet test` invocation with them on the .NET 10 SDK. Run the

@@ -23,6 +23,7 @@ public sealed class BettererCache
         _fingerprints = fingerprints;
     }
 
+    /// <summary>Path of the cache file on disk.</summary>
     public string Path { get; }
 
     /// <summary>Load the cache, returning an empty instance if it does not yet exist.</summary>
@@ -48,6 +49,7 @@ public sealed class BettererCache
         return new BettererCache(path, fingerprints);
     }
 
+    /// <summary>Get the fingerprint cached for a test, if there is one.</summary>
     public bool TryGet(string name, out string? fingerprint)
     {
         if (_fingerprints.TryGetValue(name, out var value))
@@ -72,6 +74,7 @@ public sealed class BettererCache
         return true;
     }
 
+    /// <summary>Persist the cache to disk atomically.</summary>
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
         var directory = System.IO.Path.GetDirectoryName(Path);

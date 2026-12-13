@@ -9,6 +9,10 @@ namespace BettererNet;
 /// </summary>
 public static class BettererCount
 {
+    /// <summary>
+    /// Count the items a serialized result reports. Anything that is not an array, an object, or an
+    /// integer (including <c>null</c>) counts as zero.
+    /// </summary>
     public static long Of(JsonNode? node) => node switch
     {
         JsonArray array => array.Count,

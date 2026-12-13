@@ -10,6 +10,10 @@ namespace BettererNet;
 /// </summary>
 public static class BettererFileFingerprint
 {
+    /// <summary>
+    /// Fingerprint the given files by content. Paths are normalized and de-duplicated first, and a
+    /// file that does not exist contributes a marker instead of throwing.
+    /// </summary>
     public static string Compute(IEnumerable<string> files)
     {
         var builder = new StringBuilder();

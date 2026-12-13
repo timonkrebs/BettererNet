@@ -1,0 +1,21 @@
+<Project>
+
+  <!-- Everything under src/ ships as a NuGet package. MSBuild only auto-imports the closest
+       Directory.Build.props, so pull in the repository-wide settings first and tighten them here. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Ship XML docs in every package (IntelliSense for consumers). This also makes the compiler
+         report undocumented public API (CS1591) and unresolvable doc references. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- Shipped code must build warning-free... -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- ...except NuGet audit advisories (NU1901-NU1904). They are published independently of any
+         change in this repository, so they stay visible as warnings rather than breaking CI or a
+         tagged release build out of the blue. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+</Project>

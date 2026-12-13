@@ -1,6 +1,8 @@
 <Project>
 
-  <!-- Shared build settings for every project in the repository. -->
+  <!-- Shared build settings for every project in the repository. The shipped packages opt in to
+       XML docs and warnings-as-errors in src/Directory.Build.props; tests, samples, and tools
+       (which include deliberately flawed sample code) keep the relaxed defaults below. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
