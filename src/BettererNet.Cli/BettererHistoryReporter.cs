@@ -8,12 +8,15 @@ public sealed class BettererHistoryReporter : IBettererReporter
 {
     private readonly string _historyPath;
 
+    /// <summary>Create a reporter that records to the history file at <paramref name="historyPath"/>.</summary>
     public BettererHistoryReporter(string historyPath) => _historyPath = historyPath;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);

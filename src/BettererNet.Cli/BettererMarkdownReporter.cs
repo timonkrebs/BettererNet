@@ -14,10 +14,13 @@ public sealed class BettererMarkdownReporter : IBettererReporter
     private readonly string _path;
     private readonly List<BettererRunSummary> _runs = new();
 
+    /// <summary>Create a reporter that writes the markdown summary to <paramref name="path"/>.</summary>
     public BettererMarkdownReporter(string path) => _path = path;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run) => _runs.Add(run);
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var markdown = new StringBuilder();

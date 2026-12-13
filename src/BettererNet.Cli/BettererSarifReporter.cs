@@ -12,10 +12,13 @@ public sealed class BettererSarifReporter : IBettererReporter
     private readonly string _path;
     private readonly List<BettererRunSummary> _runs = new();
 
+    /// <summary>Create a reporter that writes the SARIF report to <paramref name="path"/>.</summary>
     public BettererSarifReporter(string path) => _path = path;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run) => _runs.Add(run);
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var results = new JsonArray();
@@ -84,8 +87,10 @@ public sealed class BettererCompositeReporter : IBettererReporter
 {
     private readonly IReadOnlyList<IBettererReporter> _reporters;
 
+    /// <summary>Create a reporter that forwards every call to each of <paramref name="reporters"/>, in order.</summary>
     public BettererCompositeReporter(params IBettererReporter[] reporters) => _reporters = reporters;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
         foreach (var reporter in _reporters)
@@ -94,6 +99,7 @@ public sealed class BettererCompositeReporter : IBettererReporter
         }
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         foreach (var reporter in _reporters)

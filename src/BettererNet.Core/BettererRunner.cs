@@ -8,6 +8,14 @@ namespace BettererNet;
 /// </summary>
 public static class BettererRunner
 {
+    /// <summary>Run the tests against the results file and return one summary per test, in order.</summary>
+    /// <param name="tests">The tests to run.</param>
+    /// <param name="resultsFile">The baseline to compare against, and to update when <paramref name="write"/> is set.</param>
+    /// <param name="context">Run options such as update mode. Defaults to a plain run.</param>
+    /// <param name="write">Whether to persist new and improved results. Pass <c>false</c> for a read-only (CI) run.</param>
+    /// <param name="maxDegreeOfParallelism">How many tests may run concurrently. 1 (the default) runs them one after another.</param>
+    /// <param name="cache">Optional fingerprint cache used to skip tests whose inputs are unchanged.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
     public static async Task<BettererSuiteSummary> RunAsync(
         IEnumerable<IBettererTest> tests,
         BettererResultsFile resultsFile,

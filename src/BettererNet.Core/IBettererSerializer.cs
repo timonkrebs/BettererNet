@@ -6,8 +6,10 @@ namespace BettererNet;
 /// <summary>Converts a test's result value to and from the JSON stored in the results file.</summary>
 public interface IBettererSerializer<T>
 {
+    /// <summary>Convert a result to the JSON stored in the results file.</summary>
     JsonNode? Serialize(T value);
 
+    /// <summary>Rebuild a result from the JSON stored in the results file.</summary>
     T Deserialize(JsonNode? value);
 }
 
@@ -19,8 +21,10 @@ public sealed class JsonBettererSerializer<T> : IBettererSerializer<T>
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.General);
 
+    /// <inheritdoc />
     public JsonNode? Serialize(T value) => JsonSerializer.SerializeToNode(value, Options);
 
+    /// <inheritdoc />
     public T Deserialize(JsonNode? value) =>
         value is null
             ? throw new InvalidOperationException("Cannot deserialize a null result value.")

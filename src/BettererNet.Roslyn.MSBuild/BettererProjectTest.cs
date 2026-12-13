@@ -9,7 +9,7 @@ namespace BettererNet;
 /// <summary>
 /// File tests that analyse a real project or solution via <c>MSBuildWorkspace</c>, so diagnostics use
 /// the project's actual references, build options, and full source set (unlike the source-path-based
-/// <see cref="BettererRoslynTest"/>). Requires the .NET SDK at runtime (located by Microsoft.Build.Locator).
+/// <c>BettererRoslynTest</c>). Requires the .NET SDK at runtime (located by Microsoft.Build.Locator).
 /// </summary>
 public static class BettererProjectTest
 {

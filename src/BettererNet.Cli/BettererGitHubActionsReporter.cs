@@ -11,12 +11,16 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
     private readonly TextWriter _output;
     private readonly string? _stepSummaryPath;
 
+    /// <summary>Create the reporter.</summary>
+    /// <param name="output">Where the annotations are written. Defaults to standard output.</param>
+    /// <param name="stepSummaryPath">The step-summary file to append to. Defaults to <c>$GITHUB_STEP_SUMMARY</c>.</param>
     public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null)
     {
         _output = output ?? Console.Out;
         _stepSummaryPath = stepSummaryPath ?? Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
     }
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
         if (run.Status == BettererRunStatus.Failed)
@@ -46,6 +50,7 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
         }
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         if (string.IsNullOrEmpty(_stepSummaryPath))

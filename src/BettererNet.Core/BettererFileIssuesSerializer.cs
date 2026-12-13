@@ -8,8 +8,10 @@ namespace BettererNet;
 /// </summary>
 public sealed class BettererFileIssuesSerializer : IBettererSerializer<BettererFileIssues>
 {
+    /// <summary>Shared, stateless instance.</summary>
     public static readonly BettererFileIssuesSerializer Instance = new();
 
+    /// <inheritdoc />
     public JsonNode? Serialize(BettererFileIssues value)
     {
         var root = new JsonObject();
@@ -34,6 +36,7 @@ public sealed class BettererFileIssuesSerializer : IBettererSerializer<BettererF
         return root;
     }
 
+    /// <inheritdoc />
     public BettererFileIssues Deserialize(JsonNode? value)
     {
         var result = new BettererFileIssues();

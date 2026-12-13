@@ -88,9 +88,12 @@ public sealed class BettererFileIssues
 /// <summary>The difference between two <see cref="BettererFileIssues"/> results.</summary>
 public sealed class BettererFileIssuesDiff
 {
+    /// <summary>Issues in the current result that the baseline does not account for.</summary>
     public required IReadOnlyList<BettererFileIssue> New { get; init; }
 
+    /// <summary>Issues in the baseline that the current result no longer contains.</summary>
     public required IReadOnlyList<BettererFileIssue> Fixed { get; init; }
 
+    /// <summary>Whether both results contain the same issues.</summary>
     public bool IsUnchanged => New.Count == 0 && Fixed.Count == 0;
 }

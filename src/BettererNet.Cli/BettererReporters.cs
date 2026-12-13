@@ -7,8 +7,10 @@ public sealed class BettererConsoleReporter : IBettererReporter
 
     private readonly TextWriter _output;
 
+    /// <summary>Create a reporter that writes to <paramref name="output"/> (standard output by default).</summary>
     public BettererConsoleReporter(TextWriter? output = null) => _output = output ?? Console.Out;
 
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
         var owner = run.Owner is { } o ? $" (owner: {o})" : "";
@@ -42,6 +44,7 @@ public sealed class BettererConsoleReporter : IBettererReporter
         }
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var verdict = suite.IsFailure ? "FAILED" : "OK";
@@ -57,10 +60,12 @@ public sealed class BettererConsoleReporter : IBettererReporter
 /// <summary>A reporter that produces no output.</summary>
 public sealed class BettererSilentReporter : IBettererReporter
 {
+    /// <inheritdoc />
     public void ReportRun(BettererRunSummary run)
     {
     }
 
+    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
     }

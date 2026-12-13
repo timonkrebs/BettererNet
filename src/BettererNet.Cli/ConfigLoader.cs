@@ -6,6 +6,12 @@ namespace BettererNet.Cli;
 /// <summary>Loads the tests from a compiled config assembly (the .NET analog of betterer's `.betterer.ts`).</summary>
 public static class ConfigLoader
 {
+    /// <summary>
+    /// Load the assembly at <paramref name="configAssemblyPath"/> and return the tests of the first
+    /// <see cref="IBettererSuiteProvider"/> implementation it contains.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">The assembly does not exist.</exception>
+    /// <exception cref="InvalidOperationException">The assembly contains no suite provider.</exception>
     public static IEnumerable<IBettererTest> Load(string configAssemblyPath)
     {
         var fullPath = Path.GetFullPath(configAssemblyPath);
