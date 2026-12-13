@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
-using Microsoft.Build.Locator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
 
@@ -9,12 +7,11 @@ namespace BettererNet;
 /// <summary>
 /// File tests that analyse a real project or solution via <c>MSBuildWorkspace</c>, so diagnostics use
 /// the project's actual references, build options, and full source set (unlike the source-path-based
-/// <c>BettererRoslynTest</c>). Requires the .NET SDK at runtime (located by Microsoft.Build.Locator).
+/// <c>BettererRoslynTest</c>). Requires the .NET SDK at runtime: Roslyn loads the project in a separate
+/// build-host process, and that process locates the SDK's MSBuild itself.
 /// </summary>
 public static class BettererProjectTest
 {
-    private static readonly object RegistrationGate = new();
-
     /// <summary>Track compiler diagnostics for a single <c>.csproj</c>. Defaults to warnings and errors.</summary>
     public static BettererTest<BettererFileIssues> FromProject(
         string name,
@@ -55,31 +52,6 @@ public static class BettererProjectTest
 
     private static async Task<BettererFileIssues> AnalyzeProjectAsync(string projectPath, Func<Diagnostic, bool> matches, string baseDir, CancellationToken ct)
     {
-        EnsureLocatorRegistered();
-        return await RunProjectAsync(projectPath, matches, baseDir, ct).ConfigureAwait(false);
-    }
-
-    private static async Task<BettererFileIssues> AnalyzeSolutionAsync(string solutionPath, Func<Diagnostic, bool> matches, string baseDir, CancellationToken ct)
-    {
-        EnsureLocatorRegistered();
-        return await RunSolutionAsync(solutionPath, matches, baseDir, ct).ConfigureAwait(false);
-    }
-
-    private static void EnsureLocatorRegistered()
-    {
-        lock (RegistrationGate)
-        {
-            if (!MSBuildLocator.IsRegistered)
-            {
-                MSBuildLocator.RegisterDefaults();
-            }
-        }
-    }
-
-    // NoInlining: keep MSBuild types out of the caller so the locator registers before they JIT-load.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<BettererFileIssues> RunProjectAsync(string projectPath, Func<Diagnostic, bool> matches, string baseDir, CancellationToken ct)
-    {
         using var workspace = MSBuildWorkspace.Create();
         var project = await workspace.OpenProjectAsync(projectPath, cancellationToken: ct).ConfigureAwait(false);
         var issues = new BettererFileIssues();
@@ -87,8 +59,7 @@ public static class BettererProjectTest
         return issues;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<BettererFileIssues> RunSolutionAsync(string solutionPath, Func<Diagnostic, bool> matches, string baseDir, CancellationToken ct)
+    private static async Task<BettererFileIssues> AnalyzeSolutionAsync(string solutionPath, Func<Diagnostic, bool> matches, string baseDir, CancellationToken ct)
     {
         using var workspace = MSBuildWorkspace.Create();
         var solution = await workspace.OpenSolutionAsync(solutionPath, cancellationToken: ct).ConfigureAwait(false);
