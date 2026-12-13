@@ -25,14 +25,12 @@ public sealed class BettererHistoryReporter : IBettererReporter
             counts[run.Name] = BettererCount.Of(run.Result);
         }
 
-        // IBettererReporter is synchronous. Run the async I/O on a thread-pool thread so we never
-        // block a captured synchronization context (e.g. an ASP.NET request thread).
-        Task.Run(async () =>
-        {
-            var history = await BettererHistory.LoadAsync(_historyPath).ConfigureAwait(false);
-            history.Append(new BettererHistorySnapshot { Timestamp = DateTimeOffset.UtcNow, Counts = counts });
-            await history.SaveAsync().ConfigureAwait(false);
-            File.WriteAllText(Path.ChangeExtension(_historyPath, ".md"), history.RenderMarkdown());
-        }).GetAwaiter().GetResult();
+        // IBettererReporter is synchronous, so use the history's synchronous I/O rather than
+        // blocking on its async counterparts.
+        var history = BettererHistory.Load(_historyPath);
+        history.Append(new BettererHistorySnapshot { Timestamp = DateTimeOffset.UtcNow, Counts = counts });
+        history.Save();
+
+        File.WriteAllText(Path.ChangeExtension(_historyPath, ".md"), history.RenderMarkdown());
     }
 }

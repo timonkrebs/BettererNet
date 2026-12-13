@@ -26,4 +26,23 @@ public sealed class BettererHistoryReporterTests : IDisposable
         Assert.Equal(2, history.Snapshots[0].Counts["Analyzer"]);
         Assert.True(File.Exists(Path.ChangeExtension(historyPath, ".md")));
     }
+
+    [Fact]
+    public void AppendsToTheExistingHistory_OnEachRun()
+    {
+        var historyPath = Path.Combine(_dir, ".betterer.history.json");
+        var result = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("A.cs", 1, 1, 1, "x"));
+        var suite = new BettererSuiteSummary
+        {
+            Runs = new[] { new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Same, Result = result } },
+        };
+
+        // Each CLI invocation creates a fresh reporter, so the second one must pick up the first's file.
+        new BettererHistoryReporter(historyPath).ReportSuite(suite);
+        new BettererHistoryReporter(historyPath).ReportSuite(suite);
+
+        var history = BettererHistory.Load(historyPath);
+        Assert.Equal(2, history.Snapshots.Count);
+        Assert.All(history.Snapshots, snapshot => Assert.Equal(1, snapshot.Counts["Analyzer"]));
+    }
 }
