@@ -392,6 +392,12 @@ betterernet --config path/to/MyConfig.dll start
 betterernet --config path/to/MyConfig.dll ci
 ```
 
+`ci` never writes. It fails when a test got worse, and also when the results file is **out of
+date**, meaning a normal run would change it: a test improved, or a new test has no recorded result
+yet. Nothing is worse in that case, so the reporters name the tests concerned and the fix: run
+`betterernet start` (or `precommit`) and commit the updated results file. A test that met its goal
+and still matches its recorded result passes.
+
 Options:
 
 | Option | Meaning |
@@ -408,7 +414,8 @@ Options:
 | `--cache` / `--cache-path <path>` | Skip tests whose input files are unchanged, via a machine-local fingerprint cache (`.betterer.cache`; gitignore it). |
 | `--silent` / `-s` | Suppress reporter output. |
 
-Exit codes: `0` success, `1` a test failed / CI diff, `2` bad arguments or config load error.
+Exit codes: `0` success, `1` a test failed or (`ci` only) the results file is out of date, `2` bad
+arguments or config load error.
 
 ## Merge & automerge
 
@@ -430,6 +437,9 @@ configures the git merge driver so conflicts resolve automatically:
   `--reporter github` in GitHub Actions.
 - **silent**: no output.
 
+In `ci`, the console and github reporters (and `--markdown`) report an out-of-date results file as a
+failure and say how to fix it; the github reporter emits it as an `::error` annotation.
+
 Additionally, `--sarif <path>` writes a SARIF 2.1.0 report of the current issues alongside the chosen
 reporter — upload it to GitHub Code Scanning, or re-import it with `BettererSarifTest`.
 
@@ -447,6 +457,10 @@ A minimal GitHub Actions step:
 
 **A test fails on a fresh checkout with no baseline.** That's by design. Run once with
 `BETTERER_UPDATE=1` (or `allowFirstFailure: true`) to record the baseline, then commit it.
+
+**`betterernet ci` fails although nothing got worse.** Then the results file is out of date: a
+test improved (or is new) and the updated `.betterer.results` was not committed. Run
+`betterernet start` and commit the file; `betterernet precommit` in a git hook does this for you.
 
 **xUnit vs CLI — which do I use?** Either, or both: they share the same engine and results file.
 xUnit fits teams already running `dotnet test`; the CLI fits dedicated `ci`/`watch`/`merge` flows.

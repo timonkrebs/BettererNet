@@ -67,9 +67,10 @@ public static class BettererCli
             .ConfigureAwait(false);
         Report(reporter, summary);
 
-        // CI fails if running would change the results file (a missing commit) or a test regressed.
-        var hasDiff = summary.Runs.Any(run => run.Status is not (BettererRunStatus.Same or BettererRunStatus.Skipped));
-        return hasDiff ? 1 : 0;
+        // CI fails when a test regressed, or when the results file is out of date: a run that writes
+        // would change it, so the updated file was never committed. The run status alone cannot tell
+        // (a test that met its goal reports Complete on every run), hence the check on the file.
+        return summary.IsFailure || summary.IsOutOfDate ? 1 : 0;
     }
 
     /// <summary>Run like <see cref="StartAsync"/>, then <c>git add</c> the results file when it passes.</summary>

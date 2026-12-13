@@ -12,13 +12,13 @@ public sealed class BettererCliTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private BettererCliOptions Options(bool update = false, int workers = 1, params string[] filters) => new()
+    private BettererCliOptions Options(bool update = false, int workers = 1, IBettererReporter? reporter = null, params string[] filters) => new()
     {
         ResultsPath = ResultsPath,
         Update = update,
         Workers = workers,
         Filters = filters,
-        Reporter = new FakeReporter(),
+        Reporter = reporter ?? new FakeReporter(),
     };
 
     private async Task Seed(string name, long value)
@@ -113,6 +113,78 @@ public sealed class BettererCliTests : IDisposable
 
         Assert.Equal(1, code);
         Assert.False(File.Exists(ResultsPath));
+    }
+
+    [Fact]
+    public async Task Ci_FailsWhenAResultImproved_AndNamesTheOutOfDateTest()
+    {
+        await Seed("a", 5);
+        await Seed("b", 2);
+        var reporter = new FakeReporter();
+
+        var code = await BettererCli.CiAsync([Count("a", 3), Count("b", 2)], Options(reporter: reporter));
+
+        // Nothing got worse, but the committed baseline no longer matches: `a` improved.
+        Assert.Equal(1, code);
+        Assert.False(reporter.Suite!.IsFailure);
+        Assert.True(reporter.Suite.IsOutOfDate);
+        Assert.Equal(new[] { "a" }, reporter.Suite.OutOfDateTests);
+
+        var file = await BettererResultsFile.LoadAsync(ResultsPath);
+        Assert.Equal(5, file.Results["a"].GetValue<long>()); // read-only: the baseline is untouched
+    }
+
+    [Fact]
+    public async Task Ci_PassesWhenAGoalIsMet_AndTheBaselineIsCurrent()
+    {
+        await Seed("a", 0);
+        var reporter = new FakeReporter();
+
+        // A test that met its goal reports Complete on every run; that alone must not fail CI.
+        var code = await BettererCli.CiAsync([BettererCountTest.Create("a", () => 0, goal: 0)], Options(reporter: reporter));
+
+        Assert.Equal(0, code);
+        Assert.Equal(BettererRunStatus.Complete, Assert.Single(reporter.Suite!.Runs).Status);
+        Assert.False(reporter.Suite.IsOutOfDate);
+    }
+
+    [Fact]
+    public async Task Ci_FailsWhenAGoalIsMet_ButTheBaselineStillRecordsTheOldResult()
+    {
+        await Seed("a", 4);
+        var reporter = new FakeReporter();
+
+        var code = await BettererCli.CiAsync([BettererCountTest.Create("a", () => 0, goal: 0)], Options(reporter: reporter));
+
+        Assert.Equal(1, code);
+        Assert.Equal(new[] { "a" }, reporter.Suite!.OutOfDateTests);
+    }
+
+    [Fact]
+    public async Task Ci_FailsOnRegression_WithoutCallingTheResultsFileOutOfDate()
+    {
+        await Seed("a", 2);
+        var reporter = new FakeReporter();
+
+        var code = await BettererCli.CiAsync([Count("a", 5)], Options(reporter: reporter));
+
+        Assert.Equal(1, code);
+        Assert.True(reporter.Suite!.IsFailure);
+        Assert.False(reporter.Suite.IsOutOfDate); // a regression is never recorded, so nothing is pending
+    }
+
+    [Fact]
+    public async Task Start_RecordsImprovements_SoNothingIsOutOfDate()
+    {
+        await Seed("a", 5);
+        var reporter = new FakeReporter();
+
+        var code = await BettererCli.StartAsync([Count("a", 3)], Options(reporter: reporter));
+
+        Assert.Equal(0, code);
+        Assert.False(reporter.Suite!.IsOutOfDate);
+        var file = await BettererResultsFile.LoadAsync(ResultsPath);
+        Assert.Equal(3, file.Results["a"].GetValue<long>());
     }
 
     [Fact]
@@ -264,12 +336,12 @@ public sealed class BettererCliTests : IDisposable
 
     private sealed class FakeReporter : IBettererReporter
     {
+        public BettererSuiteSummary? Suite { get; private set; }
+
         public void ReportRun(BettererRunSummary run)
         {
         }
 
-        public void ReportSuite(BettererSuiteSummary suite)
-        {
-        }
+        public void ReportSuite(BettererSuiteSummary suite) => Suite = suite;
     }
 }

@@ -12,7 +12,11 @@ public static class BettererRunner
     /// <param name="tests">The tests to run.</param>
     /// <param name="resultsFile">The baseline to compare against, and to update when <paramref name="write"/> is set.</param>
     /// <param name="context">Run options such as update mode. Defaults to a plain run.</param>
-    /// <param name="write">Whether to persist new and improved results. Pass <c>false</c> for a read-only (CI) run.</param>
+    /// <param name="write">
+    /// Whether to persist new and improved results. Pass <c>false</c> for a read-only (CI) run: the file
+    /// is left untouched and the tests it no longer matches are listed in
+    /// <see cref="BettererSuiteSummary.OutOfDateTests"/>.
+    /// </param>
     /// <param name="maxDegreeOfParallelism">How many tests may run concurrently. 1 (the default) runs them one after another.</param>
     /// <param name="cache">Optional fingerprint cache used to skip tests whose inputs are unchanged.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
@@ -93,17 +97,29 @@ public static class BettererRunner
         // Apply results and cache writes single-threaded so both files stay consistent.
         var resultsChanged = false;
         var cacheChanged = false;
+        var outOfDate = new List<string>();
         for (var i = 0; i < testList.Count; i++)
         {
             var summary = summaries[i];
-            if (write && summary.ShouldUpdateResults && summary.Result is not null && resultsFile.Set(summary.Name, summary.Result))
+            var isOutOfDate = false;
+            if (summary.ShouldUpdateResults && summary.Result is not null)
             {
-                resultsChanged = true;
+                if (write)
+                {
+                    resultsChanged |= resultsFile.Set(summary.Name, summary.Result);
+                }
+                else if (resultsFile.WouldChange(summary.Name, summary.Result))
+                {
+                    // A read-only run leaves the file alone, so remember that it no longer matches.
+                    isOutOfDate = true;
+                    outOfDate.Add(summary.Name);
+                }
             }
 
-            // Cache the fingerprint only when the result is recorded (not a failure), so the cache
-            // tracks the inputs of the accepted baseline.
-            if (cache is not null && fingerprints[i] is { } fingerprint && !summary.IsFailure && cache.Set(summary.Name, fingerprint))
+            // Cache the fingerprint only when the baseline on disk reflects this result: not for a
+            // failure, and not for a result a read-only run left unrecorded. Otherwise the next run
+            // would skip the test and report the stale baseline as unchanged.
+            if (cache is not null && fingerprints[i] is { } fingerprint && !summary.IsFailure && !isOutOfDate && cache.Set(summary.Name, fingerprint))
             {
                 cacheChanged = true;
             }
@@ -119,6 +135,6 @@ public static class BettererRunner
             await cache.SaveAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return new BettererSuiteSummary { Runs = summaries.ToList() };
+        return new BettererSuiteSummary { Runs = summaries.ToList(), OutOfDateTests = outOfDate };
     }
 }

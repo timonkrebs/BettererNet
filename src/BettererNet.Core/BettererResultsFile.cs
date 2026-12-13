@@ -103,15 +103,22 @@ public sealed class BettererResultsFile
             return Remove(name);
         }
 
-        var canonical = JsonCanonicalizer.Canonicalize(value)!;
-        if (_results.TryGetValue(name, out var existing) && JsonCanonicalizer.AreEqual(existing, canonical))
+        if (!WouldChange(name, value))
         {
             return false;
         }
 
-        _results[name] = canonical;
+        _results[name] = JsonCanonicalizer.Canonicalize(value)!;
         return true;
     }
+
+    /// <summary>
+    /// Whether storing <paramref name="value"/> as a test's result would change the stored content:
+    /// there is no result under <paramref name="name"/> yet, or it differs from <paramref name="value"/>
+    /// (compared canonically). Lets a read-only run tell that the file is out of date without writing it.
+    /// </summary>
+    public bool WouldChange(string name, JsonNode value) =>
+        !_results.TryGetValue(name, out var existing) || !JsonCanonicalizer.AreEqual(existing, value);
 
     /// <summary>Remove a test's result. Returns <c>true</c> if one was removed.</summary>
     public bool Remove(string name) => _results.Remove(name);

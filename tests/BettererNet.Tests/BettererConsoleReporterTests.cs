@@ -36,6 +36,52 @@ public sealed class BettererConsoleReporterTests
     }
 
     [Fact]
+    public void PassingSuite_SaysOk_WithoutMentioningTheResultsFile()
+    {
+        var output = new StringWriter();
+        var reporter = new BettererConsoleReporter(output);
+        var same = new BettererRunSummary { Name = "T", Status = BettererRunStatus.Same };
+
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { same } });
+
+        var text = output.ToString();
+        Assert.StartsWith("OK: 1 test(s)", text);
+        Assert.DoesNotContain("out of date", text);
+    }
+
+    [Fact]
+    public void OutOfDateResultsFile_FailsTheVerdict_AndSaysWhatToDo()
+    {
+        var output = new StringWriter();
+        var reporter = new BettererConsoleReporter(output);
+        var better = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Better };
+        var same = new BettererRunSummary { Name = "Coverage", Status = BettererRunStatus.Same };
+
+        // What a read-only (CI) run reports when a test improved but the baseline was not updated.
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { better, same }, OutOfDateTests = new[] { "Analyzer" } });
+
+        var text = output.ToString();
+        Assert.StartsWith("FAILED: 2 test(s) — 1 better, 0 worse", text); // the process exits non-zero, so not "OK"
+        Assert.Contains("The results file is out of date for 1 test(s): Analyzer.", text);
+        Assert.Contains("Run `betterernet start` and commit the updated results file.", text);
+    }
+
+    [Fact]
+    public void LongListOfOutOfDateTests_IsCutShort()
+    {
+        var output = new StringWriter();
+        var reporter = new BettererConsoleReporter(output);
+        var names = Enumerable.Range(1, 12).Select(i => $"T{i:D2}").ToArray();
+        var runs = names.Select(name => new BettererRunSummary { Name = name, Status = BettererRunStatus.New }).ToArray();
+
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = runs, OutOfDateTests = names });
+
+        var text = output.ToString();
+        Assert.Contains("for 12 test(s): T01, T02, T03, T04, T05, T06, T07, T08, T09, T10, and 2 more.", text);
+        Assert.DoesNotContain("T11", text);
+    }
+
+    [Fact]
     public void SurfacesOwnerAndBudgetBreach()
     {
         var output = new StringWriter();

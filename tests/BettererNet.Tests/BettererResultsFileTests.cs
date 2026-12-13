@@ -47,6 +47,20 @@ public sealed class BettererResultsFileTests : IDisposable
     }
 
     [Fact]
+    public void WouldChange_IsTrueForAMissingOrDifferentResult_AndIgnoresOrder()
+    {
+        var file = BettererResultsFile.Create(ResultsPath);
+        Assert.True(file.WouldChange("T", Arr("a", "b"))); // nothing stored yet
+
+        file.Set("T", Arr("a", "b"));
+
+        Assert.False(file.WouldChange("T", Arr("b", "a"))); // same set, different order
+        Assert.True(file.WouldChange("T", Arr("a")));
+        Assert.True(file.WouldChange("Other", Arr("a", "b")));
+        Assert.Equal(new[] { "a", "b" }, file.Results["T"].Deserialize<List<string>>()); // asking changes nothing
+    }
+
+    [Fact]
     public async Task Save_SortsTestNames_AndLeavesNoTempFile()
     {
         var file = await BettererResultsFile.LoadAsync(ResultsPath);

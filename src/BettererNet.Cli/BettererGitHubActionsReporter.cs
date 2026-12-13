@@ -3,8 +3,9 @@ using System.Text;
 namespace BettererNet.Cli;
 
 /// <summary>
-/// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for failing tests and
-/// appends a markdown summary table to the job's step summary (<c>$GITHUB_STEP_SUMMARY</c>).
+/// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for failing tests and for
+/// an out-of-date results file, and appends a markdown summary table to the job's step summary
+/// (<c>$GITHUB_STEP_SUMMARY</c>).
 /// </summary>
 public sealed class BettererGitHubActionsReporter : IBettererReporter
 {
@@ -53,6 +54,17 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
+        // An out-of-date results file fails a CI run without any test being worse, so no per-test
+        // annotation explains the red job. Say it here.
+        var outOfDate = suite.IsOutOfDate
+            ? $"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}"
+            : null;
+
+        if (outOfDate is not null)
+        {
+            _output.WriteLine($"::error title=Betterer::{Escape(outOfDate)}");
+        }
+
         if (string.IsNullOrEmpty(_stepSummaryPath))
         {
             return;
@@ -61,8 +73,14 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
         var summary = new StringBuilder();
         summary.AppendLine("## Betterer");
         summary.AppendLine();
-        summary.AppendLine(suite.IsFailure ? "**Result: FAILED**" : "**Result: OK**");
+        summary.AppendLine(suite.IsFailure || suite.IsOutOfDate ? "**Result: FAILED**" : "**Result: OK**");
         summary.AppendLine();
+        if (outOfDate is not null)
+        {
+            summary.AppendLine(outOfDate);
+            summary.AppendLine();
+        }
+
         summary.AppendLine("| Test | Status |");
         summary.AppendLine("| --- | --- |");
         foreach (var run in suite.Runs)

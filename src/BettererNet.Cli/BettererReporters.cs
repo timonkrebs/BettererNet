@@ -47,13 +47,20 @@ public sealed class BettererConsoleReporter : IBettererReporter
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
-        var verdict = suite.IsFailure ? "FAILED" : "OK";
+        var verdict = suite.IsFailure || suite.IsOutOfDate ? "FAILED" : "OK";
         _output.WriteLine(
             $"{verdict}: {suite.Runs.Count} test(s) — " +
             $"{suite.CountOf(BettererRunStatus.Better)} better, " +
             $"{suite.CountOf(BettererRunStatus.Worse)} worse, " +
             $"{suite.CountOf(BettererRunStatus.New)} new, " +
             $"{suite.CountOf(BettererRunStatus.Complete)} complete.");
+
+        if (suite.IsOutOfDate)
+        {
+            // Nothing has to be worse for a read-only run to fail, so say what did fail it.
+            _output.WriteLine(BettererOutOfDateMessage.Describe(suite));
+            _output.WriteLine(BettererOutOfDateMessage.Hint);
+        }
     }
 }
 
