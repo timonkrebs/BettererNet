@@ -6,6 +6,9 @@ public sealed class BettererCliOptions
     /// <summary>Path to the results file.</summary>
     public string ResultsPath { get; init; } = BettererResultsFile.DefaultFileName;
 
+    /// <summary>Path of the config the tests come from, if there is one. The cache is only valid for this config.</summary>
+    public string? ConfigPath { get; init; }
+
     /// <summary>Test-name regex filters. A leading <c>!</c> negates. Empty means "all tests".</summary>
     public IReadOnlyList<string> Filters { get; init; } = [];
 

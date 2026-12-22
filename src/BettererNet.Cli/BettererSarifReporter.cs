@@ -55,6 +55,17 @@ public sealed class BettererSarifReporter : IBettererReporter
             }
         }
 
+        // A test that could not run contributes no results, which must not be mistaken for a clean result.
+        var failures = new JsonArray();
+        foreach (var run in _runs.Where(run => run.Status == BettererRunStatus.Failed))
+        {
+            failures.Add(new JsonObject
+            {
+                ["level"] = "error",
+                ["message"] = new JsonObject { ["text"] = $"{run.Name}: {run.Error?.Message}" },
+            });
+        }
+
         var rules = new JsonArray();
         foreach (var id in ruleIds)
         {
@@ -68,6 +79,11 @@ public sealed class BettererSarifReporter : IBettererReporter
             ["runs"] = new JsonArray(new JsonObject
             {
                 ["tool"] = new JsonObject { ["driver"] = new JsonObject { ["name"] = "BettererNet", ["rules"] = rules } },
+                ["invocations"] = new JsonArray(new JsonObject
+                {
+                    ["executionSuccessful"] = failures.Count == 0,
+                    ["toolExecutionNotifications"] = failures,
+                }),
                 ["results"] = results,
             }),
         };

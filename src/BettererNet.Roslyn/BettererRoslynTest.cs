@@ -11,8 +11,15 @@ namespace BettererNet;
 /// betterer's <c>typescript</c> test, e.g. adopting nullable reference types incrementally),
 /// analyzer diagnostics (the <c>eslint</c> analog), and syntax queries (the <c>tsquery</c> analog).
 /// </summary>
+/// <remarks>
+/// Absolute source paths are stored relative to the <c>baseDirectory</c> of a test (by default the current
+/// directory), so that the committed results file fits every machine.
+/// </remarks>
 public static class BettererRoslynTest
 {
+    // Diagnostics about the compilation as a whole, e.g. a missing entry point, are filed under this name.
+    private const string NoFile = "(compilation)";
+
     private static readonly Lazy<IReadOnlyList<MetadataReference>> DefaultReferences = new(() =>
         ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
@@ -28,14 +35,15 @@ public static class BettererRoslynTest
         CSharpParseOptions? parseOptions = null,
         IEnumerable<MetadataReference>? references = null,
         Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null)
+        DateTimeOffset? deadline = null,
+        string? baseDirectory = null)
     {
         var matches = filter ?? (diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning);
         return BettererFileTest.Create(name, async cancellationToken =>
         {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
+            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, baseDirectory, cancellationToken)
                 .ConfigureAwait(false);
-            return ToIssues(compilation.GetDiagnostics(cancellationToken).Where(matches));
+            return ToIssues(compilation.GetDiagnostics(cancellationToken).Where(matches), baseDirectory);
         }, goal, deadline, fingerprint: () => BettererFileFingerprint.Compute(sourcePaths));
     }
 
@@ -49,16 +57,24 @@ public static class BettererRoslynTest
         CSharpParseOptions? parseOptions = null,
         IEnumerable<MetadataReference>? references = null,
         Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null)
+        DateTimeOffset? deadline = null,
+        string? baseDirectory = null)
     {
         var matches = filter ?? (_ => true);
         return BettererFileTest.Create(name, async cancellationToken =>
         {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
+            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, baseDirectory, cancellationToken)
                 .ConfigureAwait(false);
             var withAnalyzers = compilation.WithAnalyzers(analyzers, options: null);
             var diagnostics = await withAnalyzers.GetAnalyzerDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
-            return ToIssues(diagnostics.Where(matches));
+            if (diagnostics.FirstOrDefault(diagnostic => diagnostic.Id is "AD0001" or "AD0002") is { } crash)
+            {
+                // Roslyn turns an exception in an analyzer or its driver into such a diagnostic and goes on
+                // without the findings.
+                throw new InvalidOperationException(crash.GetMessage(CultureInfo.InvariantCulture));
+            }
+
+            return ToIssues(diagnostics.Where(matches), baseDirectory);
         }, goal, deadline, fingerprint: () => BettererFileFingerprint.Compute(sourcePaths));
     }
 
@@ -70,7 +86,8 @@ public static class BettererRoslynTest
         Func<SyntaxNode, string>? describe = null,
         CSharpParseOptions? parseOptions = null,
         Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null)
+        DateTimeOffset? deadline = null,
+        string? baseDirectory = null)
     {
         var description = describe ?? (node => node.Kind().ToString());
         return BettererFileTest.Create(name, async cancellationToken =>
@@ -79,14 +96,15 @@ public static class BettererRoslynTest
             foreach (var path in sourcePaths)
             {
                 var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-                var tree = CSharpSyntaxTree.ParseText(text, parseOptions, path: Normalize(path), cancellationToken: cancellationToken);
+                var file = Normalize(path, baseDirectory);
+                var tree = CSharpSyntaxTree.ParseText(text, parseOptions, path: file, cancellationToken: cancellationToken);
                 var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
 
                 foreach (var node in root.DescendantNodes().Where(predicate))
                 {
                     var span = node.GetLocation().GetLineSpan();
                     issues.Add(
-                        Normalize(path),
+                        file,
                         span.StartLinePosition.Line + 1,
                         span.StartLinePosition.Character + 1,
                         node.Span.Length,
@@ -104,13 +122,14 @@ public static class BettererRoslynTest
         CSharpCompilationOptions? compilationOptions,
         CSharpParseOptions? parseOptions,
         IEnumerable<MetadataReference>? references,
+        string? baseDirectory,
         CancellationToken cancellationToken)
     {
         var trees = new List<SyntaxTree>(sourcePaths.Count);
         foreach (var path in sourcePaths)
         {
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            trees.Add(CSharpSyntaxTree.ParseText(text, parseOptions, path: Normalize(path), cancellationToken: cancellationToken));
+            trees.Add(CSharpSyntaxTree.ParseText(text, parseOptions, path: Normalize(path, baseDirectory), cancellationToken: cancellationToken));
         }
 
         return CSharpCompilation.Create(
@@ -120,19 +139,14 @@ public static class BettererRoslynTest
             compilationOptions ?? new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private static BettererFileIssues ToIssues(IEnumerable<Diagnostic> diagnostics)
+    private static BettererFileIssues ToIssues(IEnumerable<Diagnostic> diagnostics, string? baseDirectory)
     {
         var issues = new BettererFileIssues();
         foreach (var diagnostic in diagnostics)
         {
             var span = diagnostic.Location.GetLineSpan();
-            if (!span.IsValid || string.IsNullOrEmpty(span.Path))
-            {
-                continue;
-            }
-
             issues.Add(
-                Normalize(span.Path),
+                string.IsNullOrEmpty(span.Path) ? NoFile : Normalize(span.Path, baseDirectory),
                 span.StartLinePosition.Line + 1,
                 span.StartLinePosition.Character + 1,
                 diagnostic.Location.SourceSpan.Length,
@@ -142,5 +156,6 @@ public static class BettererRoslynTest
         return issues;
     }
 
-    private static string Normalize(string path) => path.Replace('\\', '/');
+    private static string Normalize(string path, string? baseDirectory) =>
+        (Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory ?? Directory.GetCurrentDirectory(), path) : path).Replace('\\', '/');
 }

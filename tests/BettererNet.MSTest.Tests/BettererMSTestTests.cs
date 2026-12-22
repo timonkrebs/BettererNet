@@ -25,7 +25,7 @@ public class BettererMSTestTests
     }
 
     [TestMethod]
-    public async Task Regression_ThrowsMSTestAssertion()
+    public async Task Regression_FailsTheTest()
     {
         await Seed("count", 2);
 
@@ -34,7 +34,7 @@ public class BettererMSTestTests
         {
             await new Betterer("count", ResultsPath).AssertAsync(BettererCountTest.Create("count", () => 5));
         }
-        catch (AssertFailedException)
+        catch (BettererAssertionException)
         {
             threw = true;
         }

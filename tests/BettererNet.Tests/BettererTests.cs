@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Xunit;
-using Xunit.Sdk;
 
 namespace BettererNet.Tests;
 
@@ -30,7 +29,7 @@ public sealed class BettererTests : IDisposable
     [Fact]
     public async Task FirstFailure_WithoutAllow_ThrowsAndWritesNoBaseline()
     {
-        await Assert.ThrowsAnyAsync<XunitException>(
+        await Assert.ThrowsAsync<BettererAssertionException>(
             () => NewBetterer().AssertAsync(Result("Issue1")));
 
         Assert.False(File.Exists(ResultsPath));
@@ -58,7 +57,7 @@ public sealed class BettererTests : IDisposable
     {
         await NewBetterer().AssertAsync(Result("Issue1"), allowFirstFailure: true);
 
-        await Assert.ThrowsAnyAsync<XunitException>(
+        await Assert.ThrowsAsync<BettererAssertionException>(
             () => NewBetterer().AssertAsync(Result("Issue1", "Issue2")));
     }
 
@@ -67,7 +66,7 @@ public sealed class BettererTests : IDisposable
     {
         await NewBetterer().AssertAsync(Result("Issue1"), allowFirstFailure: true);
 
-        await Assert.ThrowsAnyAsync<XunitException>(
+        await Assert.ThrowsAsync<BettererAssertionException>(
             () => NewBetterer().AssertAsync(Result("Issue1", "Issue2")));
 
         // The accepted baseline must not be overwritten by the worse result.
@@ -103,7 +102,7 @@ public sealed class BettererTests : IDisposable
         await NewBetterer("TestB").AssertAsync(Result("B1"), allowFirstFailure: true);
 
         // A regression in TestB must not disturb TestA's accepted baseline.
-        await Assert.ThrowsAnyAsync<XunitException>(
+        await Assert.ThrowsAsync<BettererAssertionException>(
             () => NewBetterer("TestB").AssertAsync(Result("B1", "B2")));
 
         Assert.Equal(new[] { "A1" }, await ReadBaseline("TestA"));
@@ -111,14 +110,33 @@ public sealed class BettererTests : IDisposable
     }
 
     [Fact]
-    public async Task Success_RemovesBaseline()
+    public async Task Success_RecordsAnEmptyBaseline_SoTheNextIssueFails()
     {
         await NewBetterer().AssertAsync(Result("Issue1"), allowFirstFailure: true);
-        Assert.True(File.Exists(ResultsPath));
 
+        await NewBetterer().AssertAsync(Result(), allowFirstFailure: true);
+        Assert.Empty((await ReadBaseline())!);
+
+        // Without a recorded baseline this would look like a first failure, which is allowed here.
+        await Assert.ThrowsAsync<BettererAssertionException>(
+            () => NewBetterer().AssertAsync(Result("Issue2"), allowFirstFailure: true));
+    }
+
+    [Fact]
+    public async Task FirstSuccess_NeedsNoOptIn()
+    {
         await NewBetterer().AssertAsync(Result());
 
-        Assert.False(File.Exists(ResultsPath));
+        Assert.Empty((await ReadBaseline())!);
+    }
+
+    [Fact]
+    public async Task DefaultTestName_IsTheFileAndTheMethod()
+    {
+        await new Betterer(resultsPath: ResultsPath).AssertAsync(Result("Issue1"), allowFirstFailure: true);
+
+        // The method alone would collide with a method of the same name in another class.
+        Assert.Equal(new[] { "Issue1" }, await ReadBaseline("BettererTests.DefaultTestName_IsTheFileAndTheMethod"));
     }
 
     [Fact]
@@ -126,7 +144,7 @@ public sealed class BettererTests : IDisposable
     {
         await new Betterer("Count", ResultsPath).AssertAsync(BettererCountTest.Create("Count", () => 2), allowFirstFailure: true);
 
-        await Assert.ThrowsAnyAsync<XunitException>(
+        await Assert.ThrowsAsync<BettererAssertionException>(
             () => new Betterer("Count", ResultsPath).AssertAsync(BettererCountTest.Create("Count", () => 5)));
     }
 

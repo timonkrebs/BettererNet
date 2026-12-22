@@ -7,7 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NUnit" Version="4.6.1" />
+    <!-- The lowest version the adapter works with, not the latest: a project on an older one could not
+         restore otherwise. The tests run it against a current version. -->
+    <PackageReference Include="NUnit" Version="3.10.0" />
   </ItemGroup>
 
   <ItemGroup>

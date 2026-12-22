@@ -52,6 +52,83 @@ public sealed class BettererRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadOnlyRun_ListsTheOutOfDateTests_AndLeavesTheFileAlone()
+    {
+        var seed = await BettererResultsFile.LoadAsync(ResultsPath);
+        seed.Set("better", JsonValue.Create(5L));
+        seed.Set("same", JsonValue.Create(3L));
+        seed.Set("worse", JsonValue.Create(1L));
+        seed.Set("done", JsonValue.Create(0L));
+        await seed.SaveAsync();
+        var before = await File.ReadAllTextAsync(ResultsPath);
+
+        var tests = new IBettererTest[]
+        {
+            BettererCountTest.Create("new", () => 7),
+            BettererCountTest.Create("better", () => 2),
+            BettererCountTest.Create("same", () => 3),
+            BettererCountTest.Create("worse", () => 9),
+            BettererCountTest.Create("done", () => 0, goal: 0),
+        };
+
+        var summary = await BettererRunner.RunAsync(tests, await BettererResultsFile.LoadAsync(ResultsPath), write: false);
+
+        // Only results a writing run would record count: the new one and the improved one. A
+        // regression is never recorded, and the completed test already matches its baseline.
+        Assert.Equal(new[] { "new", "better" }, summary.OutOfDateTests);
+        Assert.True(summary.IsOutOfDate);
+        Assert.Equal(BettererRunStatus.Complete, summary.Runs[4].Status);
+        Assert.Equal(before, await File.ReadAllTextAsync(ResultsPath));
+    }
+
+    [Fact]
+    public async Task WritingRun_RecordsItsResults_SoNothingIsOutOfDate()
+    {
+        var seed = await BettererResultsFile.LoadAsync(ResultsPath);
+        seed.Set("better", JsonValue.Create(5L));
+        await seed.SaveAsync();
+
+        var tests = new IBettererTest[]
+        {
+            BettererCountTest.Create("new", () => 7),
+            BettererCountTest.Create("better", () => 2),
+        };
+
+        var summary = await BettererRunner.RunAsync(tests, await BettererResultsFile.LoadAsync(ResultsPath));
+
+        Assert.Empty(summary.OutOfDateTests);
+        Assert.False(summary.IsOutOfDate);
+        var reloaded = await BettererResultsFile.LoadAsync(ResultsPath);
+        Assert.Equal(2, reloaded.Results["better"].GetValue<long>());
+        Assert.Equal(7, reloaded.Results["new"].GetValue<long>());
+    }
+
+    [Fact]
+    public async Task DuplicateNames_AreRejected()
+    {
+        var tests = new[] { BettererCountTest.Create("dup", () => 1), BettererCountTest.Create("dup", () => 5) };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => BettererRunner.RunAsync(tests, BettererResultsFile.Create(ResultsPath)));
+
+        Assert.Contains("'dup'", error.Message);
+        Assert.False(File.Exists(ResultsPath));
+    }
+
+    [Fact]
+    public async Task ParallelRun_RunsSynchronousTestsAtTheSameTime()
+    {
+        // Each test waits for the other one, so both only get past the barrier when they overlap.
+        using var barrier = new Barrier(2);
+        IBettererTest Test(string name) => BettererCountTest.Create(name, () => barrier.SignalAndWait(TimeSpan.FromSeconds(30)) ? 1 : 0);
+
+        var summary = await BettererRunner.RunAsync(
+            [Test("a"), Test("b")], BettererResultsFile.Create(ResultsPath), maxDegreeOfParallelism: 2);
+
+        Assert.All(summary.Runs, run => Assert.Equal(1, run.Result!.GetValue<long>()));
+    }
+
+    [Fact]
     public async Task IsByteStable_AcrossRuns()
     {
         IBettererTest[] Tests() => new IBettererTest[]

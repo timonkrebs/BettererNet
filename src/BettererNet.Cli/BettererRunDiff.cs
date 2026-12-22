@@ -18,32 +18,10 @@ internal static class BettererRunDiff
             ? BettererFileIssuesSerializer.Instance.Deserialize(run.Baseline)
             : new BettererFileIssues();
 
-        var added = new List<(string, BettererFileIssue)>();
-        foreach (var (file, issues) in current.Files)
-        {
-            // Match current issues against the baseline by hash, as a multiset, per file.
-            var remaining = new Dictionary<string, int>(StringComparer.Ordinal);
-            if (baseline.Files.TryGetValue(file, out var baselineIssues))
-            {
-                foreach (var issue in baselineIssues)
-                {
-                    remaining[issue.Hash] = remaining.GetValueOrDefault(issue.Hash) + 1;
-                }
-            }
-
-            foreach (var issue in issues)
-            {
-                if (remaining.TryGetValue(issue.Hash, out var count) && count > 0)
-                {
-                    remaining[issue.Hash] = count - 1;
-                }
-                else
-                {
-                    added.Add((file, issue));
-                }
-            }
-        }
-
-        return added;
+        // The diff returns the very instances of `current`, which know their file there.
+        var added = BettererFileIssues.Diff(baseline, current).New.ToHashSet(ReferenceEqualityComparer.Instance);
+        return current.Files
+            .SelectMany(file => file.Value.Where(added.Contains).Select(issue => (file.Key, issue)))
+            .ToList();
     }
 }

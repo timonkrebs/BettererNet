@@ -27,4 +27,8 @@
     <ProjectReference Include="..\..\src\BettererNet.Format\BettererNet.Format.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\src\BettererNet.Cli\betterer.schema.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

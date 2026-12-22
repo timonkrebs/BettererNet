@@ -55,6 +55,17 @@ public sealed class BettererCoverageTestTests : IDisposable
         Assert.Equal(0, issues.TotalCount);
     }
 
+    [Theory]
+    [InlineData("<coverage><packages/></coverage>")] // nothing was measured
+    [InlineData("<CoverageSession><Modules><Module><Classes><Class><FullName>A</FullName></Class></Classes></Module></Modules></CoverageSession>")] // OpenCover
+    public async Task ReportWithoutCoberturaData_Fails_InsteadOfLookingFullyCovered(string xml)
+    {
+        var summary = await BettererCoverageTest.Create("cov", WriteReport(xml)).RunAsync(null, new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Status);
+        Assert.Contains("coverage.cobertura.xml", summary.Error!.Message);
+    }
+
     [Fact]
     public async Task DedupesLinesSharedAcrossClasses()
     {

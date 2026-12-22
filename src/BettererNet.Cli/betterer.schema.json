@@ -1,0 +1,134 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/timonkrebs/BettererNet/main/src/BettererNet.Cli/betterer.schema.json",
+  "title": "betterer.json",
+  "description": "Declarative tests for the betterernet CLI. Relative paths resolve against the directory of this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "results": {
+      "description": "Path of the committed results file.",
+      "type": "string",
+      "default": ".betterer.results"
+    },
+    "tests": {
+      "description": "The tests, by the name their result is stored under.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/regex" },
+          { "$ref": "#/definitions/coverage" },
+          { "$ref": "#/definitions/sarif" },
+          { "$ref": "#/definitions/format" }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "goalZero": {
+      "description": "Mark the test as complete once no issue is left.",
+      "type": "boolean",
+      "default": false
+    },
+    "owner": {
+      "description": "The person or team responsible, shown in the reports.",
+      "type": "string"
+    },
+    "budget": {
+      "description": "Fail when there are more issues than this, whatever the baseline says.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "strings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "regex": {
+      "description": "Track the matches of a regular expression.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "pattern"],
+      "properties": {
+        "type": { "const": "regex" },
+        "pattern": {
+          "description": "A .NET regular expression, matched against the text of each file.",
+          "type": "string"
+        },
+        "includes": {
+          "description": "Globs of the files to scan. Defaults to **/*.cs.",
+          "$ref": "#/definitions/strings"
+        },
+        "excludes": {
+          "description": "Globs of the files to leave out. Defaults to **/bin/** and **/obj/**.",
+          "$ref": "#/definitions/strings"
+        },
+        "baseDirectory": {
+          "description": "The directory to scan. Defaults to the directory of this file.",
+          "type": "string"
+        },
+        "ignoreCase": { "type": "boolean", "default": false },
+        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "owner": { "$ref": "#/definitions/owner" },
+        "budget": { "$ref": "#/definitions/budget" }
+      }
+    },
+    "coverage": {
+      "description": "Track the uncovered lines of a coverage report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "report"],
+      "properties": {
+        "type": { "const": "coverage" },
+        "report": {
+          "description": "Path of the report in Cobertura format.",
+          "type": "string"
+        },
+        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "owner": { "$ref": "#/definitions/owner" },
+        "budget": { "$ref": "#/definitions/budget" }
+      }
+    },
+    "sarif": {
+      "description": "Track the results of a SARIF report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "report"],
+      "properties": {
+        "type": { "const": "sarif" },
+        "report": {
+          "description": "Path of the report in SARIF 2.1 format.",
+          "type": "string"
+        },
+        "levels": {
+          "description": "The levels to track. Defaults to warning and error.",
+          "type": "array",
+          "items": { "enum": ["none", "note", "warning", "error"] }
+        },
+        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "owner": { "$ref": "#/definitions/owner" },
+        "budget": { "$ref": "#/definitions/budget" }
+      }
+    },
+    "format": {
+      "description": "Track the changes that `dotnet format` would make.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "report"],
+      "properties": {
+        "type": { "const": "format" },
+        "report": {
+          "description": "Path of the JSON report written by `dotnet format --report`.",
+          "type": "string"
+        },
+        "diagnostics": {
+          "description": "The diagnostic IDs to track, e.g. WHITESPACE or IDE0055. Defaults to all.",
+          "$ref": "#/definitions/strings"
+        },
+        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "owner": { "$ref": "#/definitions/owner" },
+        "budget": { "$ref": "#/definitions/budget" }
+      }
+    }
+  }
+}

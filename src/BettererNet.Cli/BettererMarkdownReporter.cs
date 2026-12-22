@@ -26,8 +26,17 @@ public sealed class BettererMarkdownReporter : IBettererReporter
         var markdown = new StringBuilder();
         markdown.AppendLine("## Betterer");
         markdown.AppendLine();
-        markdown.AppendLine(suite.IsFailure ? "**Result: FAILED** — something got worse." : "**Result: OK** — no regressions.");
+        markdown.AppendLine(
+            suite.IsFailure ? "**Result: FAILED** — something got worse."
+            : suite.IsOutOfDate ? "**Result: FAILED** — the results file is out of date."
+            : "**Result: OK** — no regressions.");
         markdown.AppendLine();
+        if (suite.IsOutOfDate)
+        {
+            markdown.AppendLine($"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}");
+            markdown.AppendLine();
+        }
+
         markdown.AppendLine("| Test | Status |");
         markdown.AppendLine("| --- | --- |");
         foreach (var run in suite.Runs)

@@ -74,7 +74,8 @@ public sealed class BettererTest<T> : IBettererTest
     public bool IsSkipped { get; }
 
     /// <inheritdoc />
-    public string? ComputeFingerprint() => _fingerprint?.Invoke();
+    /// <remarks>None once the deadline has passed: from then on the verdict no longer follows from the inputs alone.</remarks>
+    public string? ComputeFingerprint() => _deadline < DateTimeOffset.UtcNow ? null : _fingerprint?.Invoke();
 
     /// <inheritdoc />
     public async Task<BettererRunSummary> RunAsync(
@@ -98,24 +99,42 @@ public sealed class BettererTest<T> : IBettererTest
         }
 
         var serialized = _serializer.Serialize(current);
-        var hasBaseline = baselineValue is not null;
         var goalMet = _goal?.Invoke(current) ?? false;
 
-        var comparison = hasBaseline
-            ? _constraint(current, _serializer.Deserialize(baselineValue))
-            : BettererConstraintResult.Better;
+        T baseline = default!;
+        if (baselineValue is not null)
+        {
+            try
+            {
+                baseline = _serializer.Deserialize(baselineValue);
+            }
+            catch (Exception error) when (!context.Update)
+            {
+                return BettererRunSummary.Failed(Name, new InvalidDataException(
+                    $"The recorded baseline of '{Name}' does not fit this test. If the test changed on purpose, " +
+                    "replace it with --update (BETTERER_UPDATE=1 in a test framework).", error));
+            }
+            catch
+            {
+                baselineValue = null; // unreadable, and the caller asked to replace it
+            }
+        }
+
+        var hasBaseline = baselineValue is not null;
+        var comparison = hasBaseline ? _constraint(current, baseline) : BettererConstraintResult.Better;
 
         var deadlinePassed = _deadline is { } deadline && context.Now > deadline;
 
         BettererRunStatus status;
         bool shouldUpdate;
 
-        if (goalMet)
+        // Meeting the goal does not excuse a regression: that is judged like any other result below.
+        if (goalMet && comparison != BettererConstraintResult.Worse)
         {
             status = BettererRunStatus.Complete;
-            shouldUpdate = comparison != BettererConstraintResult.Worse;
+            shouldUpdate = comparison == BettererConstraintResult.Better; // see Same below
         }
-        else if (deadlinePassed)
+        else if (deadlinePassed && !goalMet)
         {
             // The deadline lapsed without meeting the goal: the run fails, but progress is still kept.
             status = BettererRunStatus.Expired;
@@ -165,6 +184,7 @@ public sealed class BettererTest<T> : IBettererTest
             Result = serialized,
             Baseline = baselineValue,
             ShouldUpdateResults = shouldUpdate,
+            Deadline = _deadline,
         };
     }
 }

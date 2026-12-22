@@ -77,6 +77,12 @@ public static class BettererRegexTest
         var issues = new BettererFileIssues();
 
         var matches = BuildMatcher(includes, excludes).Execute(new DirectoryInfoWrapper(new DirectoryInfo(root)));
+        if (!matches.HasMatches)
+        {
+            // Scanning nothing (a typo, a moved folder) would pass for a perfect result.
+            throw new InvalidDataException($"No file in '{root}' matches {string.Join(", ", includes)}.");
+        }
+
         foreach (var file in matches.Files)
         {
             // The matcher yields forward-slash relative paths; keep them for portable results.

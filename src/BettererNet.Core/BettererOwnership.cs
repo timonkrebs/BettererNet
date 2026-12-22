@@ -66,6 +66,7 @@ internal sealed class OwnedBettererTest : IBettererTest
             Baseline = summary.Baseline,
             ShouldUpdateResults = shouldUpdate,
             Error = summary.Error,
+            Deadline = summary.Deadline,
             Owner = _owner,
             Budget = _budget,
             IsOverBudget = overBudget,

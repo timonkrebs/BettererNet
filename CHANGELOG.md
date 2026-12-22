@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** file tests (regex, coverage, SARIF, dotnet-format, Roslyn) fail on every new issue, even if
+  others were fixed at the same time. Moving or renaming a file makes its issues new; accept them with
+  `betterernet start --update`.
+- **Breaking:** the test-framework adapters store a `BettererResult` under file and method
+  (`OrderTests.NoNewIssues`) instead of the method alone, which collided between classes. Rename the keys
+  in `.betterer.results`, or pass `testName`.
+- **Breaking:** SARIF, dotnet-format and Roslyn tests store absolute paths relative to a base directory, so
+  that the results file fits every machine. Record such a baseline once more with `--update`.
+- **Breaking:** the xUnit and MSTest adapters throw a `BettererAssertionException` and no longer depend on
+  the framework, so they also work with xUnit v3 and MSTest 3. The NUnit adapter needs NUnit 3.10 or later.
+- **Breaking:** unknown keys and wrong types in `betterer.json` are errors, and without a `results` key the
+  results file is the one beside `betterer.json`, not the one in the current directory.
+- **Breaking:** the CLI exits with 2 instead of 0 when there is no config or no test to run.
+- Compiled configs have to be rebuilt for this version.
+
+### Added
+
+- A JSON schema for `betterer.json`; `betterernet init` refers to it.
+
+### Fixed
+
+- A regression fails even if the goal is still met, and a test that met its goal no longer fails `ci`
+  forever. `ci` now names the tests whose results file is out of date.
+- A missing result no longer passes for a clean one: reports in another format, a pattern that matches no
+  file, a crashing analyzer and a project without `dotnet restore` fail the run. Failed tests leave a gap in
+  the `--history` trend and mark the `--sarif` report as unsuccessful.
+- `betterernet merge` uses the common base, so moved or re-indented issues, fixes that reached both branches
+  and tests where bigger is better are merged correctly.
+- Of several equal issues in a file, the reports name the new one instead of the last one.
+- `--cache` notices a changed config or baseline, and `--workers` speeds up the built-in tests.
+- `BettererNet.Roslyn.MSBuild` works when consumed from NuGet, and compiled configs can use it as well as
+  `BettererNet.Roslyn` and `BettererNet.NetArchTest`.
+- The nullable preset sees warnings that the project treats as errors and ignores unrelated ones; a
+  multi-targeted project in a solution is counted once.
+- SARIF import skips suppressed results and applies the default level of a rule.
+- Adapters: a clean result is recorded, so the next regression fails; an expired test keeps its progress and
+  names its deadline; the results file is found with the SDK's artifacts output layout.
+- A damaged results file, an invalid `--filter`, duplicate test names and a baseline that does not fit the
+  test are reported without a stack trace; a damaged cache is ignored.
+
 ## [0.1.0-alpha] - 2026-06-14
 
 First public alpha. Functional parity with [betterer](https://github.com/phenomnomnominal/betterer)'s

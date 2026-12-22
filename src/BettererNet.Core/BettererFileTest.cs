@@ -1,14 +1,20 @@
 namespace BettererNet;
 
 /// <summary>
-/// Factory for file tests: tests that report a set of issues per file. The result gets better as
-/// the total issue count shrinks and worse as it grows (issues may be swapped freely at the same
-/// count). This is the shape the regex, coverage, SARIF, dotnet-format, and Roslyn integrations build on.
+/// Factory for file tests: tests that report a set of issues per file. Any issue the baseline does not
+/// contain makes the result worse, however many others were fixed; fixing issues without adding any makes
+/// it better (see <see cref="BettererFileIssues.Diff"/>). This is the shape the regex, coverage, SARIF,
+/// dotnet-format, and Roslyn integrations build on.
 /// </summary>
 public static class BettererFileTest
 {
-    private static readonly BettererConstraint<BettererFileIssues> CountConstraint =
-        (current, baseline) => BettererConstraints.Smaller(current.TotalCount, baseline.TotalCount);
+    private static readonly BettererConstraint<BettererFileIssues> NoNewIssues = (current, baseline) =>
+    {
+        var diff = BettererFileIssues.Diff(baseline, current);
+        return diff.New.Count > 0 ? BettererConstraintResult.Worse
+            : diff.Fixed.Count > 0 ? BettererConstraintResult.Better
+            : BettererConstraintResult.Same;
+    };
 
     /// <summary>A goal of zero issues — the test completes once the file(s) are clean.</summary>
     public static Func<BettererFileIssues, bool> NoIssues => issues => issues.TotalCount == 0;
@@ -25,7 +31,7 @@ public static class BettererFileTest
         Func<BettererFileIssues, bool>? goal = null,
         DateTimeOffset? deadline = null,
         Func<string?>? fingerprint = null) =>
-        new(name, test, CountConstraint, BettererFileIssuesSerializer.Instance, goal, deadline, fingerprint: fingerprint);
+        new(name, test, NoNewIssues, BettererFileIssuesSerializer.Instance, goal, deadline, fingerprint: fingerprint);
 
     /// <summary>Create a file test from a synchronous function that reports the current issues.</summary>
     /// <param name="name">The key the result is stored under in the results file.</param>

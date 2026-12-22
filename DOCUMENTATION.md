@@ -83,8 +83,10 @@ public class ArchitectureTests
 }
 ```
 
-`new Betterer()` stores the result under the **calling method's name** in `.betterer.results` in the
-test project directory. Override either with the constructor:
+`new Betterer()` stores results in `.betterer.results` in the test project directory. An engine test like
+the one above is stored under its own name, a plain `BettererResult` under the **calling file and method**
+(`ArchitectureTests.InterfacesStartWithI`). Override either with the constructor, e.g. to keep the
+baseline when you rename a test:
 
 ```csharp
 new Betterer(testName: "CustomName", resultsPath: "/path/to/.betterer.results")
@@ -106,10 +108,10 @@ Every run resolves to one of these (surfaced on `BettererRunSummary.Status`):
 
 | State | Meaning | Baseline | xUnit result |
 |---|---|---|---|
-| `New` | first run, no baseline | recorded (unless it fails first) | fails unless `allowFirstFailure`/`BETTERER_UPDATE` |
+| `New` | first run, no baseline | recorded (unless it fails first) | fails unless clean or `allowFirstFailure`/`BETTERER_UPDATE` |
 | `Better` | improved | ratcheted down | passes |
 | `Same` | unchanged | untouched | passes |
-| `Worse` | regressed | **unchanged** | **fails** |
+| `Worse` | regressed, even if the goal is still met | **unchanged** | **fails** |
 | `Complete` | met its goal | recorded | passes |
 | `Updated` | worse, but update was requested | overwritten | passes |
 | `Skipped` | not run | untouched | passes |
@@ -120,6 +122,14 @@ Every run resolves to one of these (surfaced on `BettererRunSummary.Status`):
 
 Each factory returns an `IBettererTest` you pass to `AssertAsync` (xUnit) or return from a CLI
 config (see [The CLI](#the-cli)). `goal` and `deadline` are optional on all of them.
+
+Input that a test cannot use **fails the run** (`Failed`) rather than counting as zero issues: a report
+that is missing, empty or in another format, a pattern that matches no file, an analyzer that crashes.
+
+The results file is committed, so absolute paths are stored **relative to a base directory**. For SARIF
+and `dotnet format` reports that is the report's own directory, for `BettererRoslynTest` and
+`BettererRegexTest`, which also searches there, the current one. In a test framework the current directory
+is the build output, so pass another, e.g. `baseDirectory: BettererAssertions.FindProjectDirectory()`.
 
 ### Regex
 
@@ -163,11 +173,14 @@ await new Betterer().AssertAsync(BettererProjectTest.FromProject(
 await new Betterer().AssertAsync(BettererProjectTest.FromSolution("Warnings", "App.sln"));
 ```
 
+Run `dotnet restore` first: the run fails when packages are missing, because the warnings that depend on
+them would silently disappear. What a multi-targeted project reports for several frameworks counts once.
+
 #### Nullable-adoption preset
 
 Enabling nullable reference types on a mature codebase floods the build with `CS8600`–`CS86xx`
 warnings. `BettererNullableTest` is a turnkey wrapper over `FromProject` that filters to exactly those
-warnings with a goal of zero — set `<Nullable>enable</Nullable>` in the project, baseline the existing
+warnings (also when the project treats them as errors) with a goal of zero — set `<Nullable>enable</Nullable>` in the project, baseline the existing
 warnings, then burn them down without ever letting new ones in:
 
 ```csharp
@@ -195,7 +208,9 @@ BettererArchTest.Create("Layering", () =>
 
 ### SARIF
 
-Import any SARIF 2.1.0 report — the whole static-analysis ecosystem:
+Import any SARIF 2.1.0 report — the whole static-analysis ecosystem. Results that are suppressed, e.g.
+with `#pragma warning disable`, are left out. The C# compiler writes SARIF 1.0 unless you ask for
+`<ErrorLog>analysis.sarif,version=2.1</ErrorLog>`:
 
 ```csharp
 BettererSarifTest.Create("Analyzers", "analysis.sarif");
@@ -257,8 +272,10 @@ BettererFileTest.Create("MyFileTest", () =>
 }, goal: BettererFileTest.NoIssues);
 ```
 
-Each issue gets a stable, line-independent hash, so issues are tracked even as code moves; the
-constraint is the total issue count (fewer is better).
+Issues are recognized by file and message, so they are tracked even as code moves within a file. An
+issue that the baseline does not have makes the test worse, **however many others were fixed**. After
+renaming or moving a file its issues are therefore new; accept them with `betterernet start --update`
+(or `BETTERER_UPDATE=1`).
 
 ## The results file
 
@@ -302,7 +319,8 @@ dotnet tool install --global BettererNet.Cli   # run as `betterernet`
 
 The simplest setup needs **no code** — a `betterer.json` describing the data-driven test types
 (regex, coverage, SARIF, dotnet-format). `betterernet ci` auto-detects `betterer.json` in the working
-directory (or pass `--config path/to/betterer.json`); relative paths resolve against the file.
+directory (or pass `--config path/to/betterer.json`); relative paths resolve against the file, and so
+does the default `.betterer.results`.
 
 ```json
 {
@@ -316,8 +334,9 @@ directory (or pass `--config path/to/betterer.json`); relative paths resolve aga
 }
 ```
 
-Each test's key is its name; `goalZero: true` sets a goal of zero issues. `betterernet init`
-scaffolds a starter `betterer.json`.
+Each test's key is its name; `goalZero: true` sets a goal of zero issues. Unknown keys and values of the
+wrong type are errors. `betterernet init` scaffolds a starter `betterer.json`; its `$schema` line makes
+editors complete and check the keys.
 
 Regex tests glob from the config's directory and **exclude `**/bin/**` and `**/obj/**` by default** so
 generated build output isn't counted. Override with an explicit `"excludes": [ ... ]`:
@@ -359,7 +378,8 @@ line you've decided must never be crossed.
 
 Tests that need code — Roslyn syntax queries, NetArchTest rules, custom `BettererTest<T>` — come from
 a **compiled config assembly**: a class library that implements `IBettererSuiteProvider`, passed with
-`--config My.dll`:
+`--config My.dll`. Set `<EnableDynamicLoading>true</EnableDynamicLoading>` in its project, so that the
+packages it uses are copied next to `My.dll`, and rebuild it when you update the tool:
 
 ```csharp
 using System.Collections.Generic;
@@ -392,12 +412,19 @@ betterernet --config path/to/MyConfig.dll start
 betterernet --config path/to/MyConfig.dll ci
 ```
 
+`ci` never writes. It fails when a test got worse, and also when the results file is **out of
+date**, meaning a normal run would change it: a test improved, or a new test has no recorded result
+yet. Nothing is worse in that case, so the reporters name the tests concerned and the fix: run
+`betterernet start` (or `precommit`) and commit the updated results file. A test that met its goal
+and still matches its recorded result passes. If there is nothing to check, because no config was found or
+`--filter` matches no test, every command that runs tests exits with `2`.
+
 Options:
 
 | Option | Meaning |
 |---|---|
-| `--config <assembly>` / `-c` | The compiled config that supplies the tests. |
-| `--results <path>` / `-r` | Results file path (default `.betterer.results`). |
+| `--config <path>` / `-c` | The `betterer.json` or compiled config that supplies the tests. |
+| `--results <path>` / `-r` | Results file path (default `.betterer.results`, beside `betterer.json` if there is one). |
 | `--filter <regex>` / `-f` | Run only matching test names; repeatable; a leading `!` negates. |
 | `--update` / `-u` | Accept regressions and record them. |
 | `--workers <n>` / `-w` | Run up to *n* tests concurrently. |
@@ -405,17 +432,24 @@ Options:
 | `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). |
 | `--markdown <path>` | Also write a markdown run summary (verdict, per-test table, new issues) — post it as a PR comment from CI. |
 | `--history <path>` | Append a per-test count snapshot to a history file and render a markdown trend (burn-down) beside it. |
-| `--cache` / `--cache-path <path>` | Skip tests whose input files are unchanged, via a machine-local fingerprint cache (`.betterer.cache`; gitignore it). |
+| `--cache` / `--cache-path <path>` | Skip tests whose input files, baseline and config are unchanged, via a machine-local fingerprint cache (`.betterer.cache`; gitignore it). |
 | `--silent` / `-s` | Suppress reporter output. |
 
-Exit codes: `0` success, `1` a test failed / CI diff, `2` bad arguments or config load error.
+Exit codes: `0` success, `1` a test failed or (`ci` only) the results file is out of date, `2` nothing
+could be checked: bad arguments, an unreadable config or results file, or no test to run.
 
 ## Merge & automerge
 
-`.betterer.results` changes on many branches, so merges can conflict. `betterernet merge` does a
-**tightest-baseline** merge — numbers take the minimum, sets/files take their intersection — so no
-branch's improvements are lost. `betterernet init --automerge` writes a `.gitattributes` entry and
-configures the git merge driver so conflicts resolve automatically:
+`.betterer.results` changes on many branches, so merges can conflict. `betterernet merge` applies what
+**both** branches fixed and added since their common base, so no branch's improvements are lost. Of two
+numbers it keeps the one further from the base, or the base itself if they moved in opposite directions.
+Without a base (`merge <ours> <theirs>`) lists take their intersection and numbers the minimum.
+
+If a file has several equal issues, the closest line decides which of them a branch fixed. After large edits
+that can be wrong. `ci` then fails on the merged branch, and `betterernet start --update` corrects the file.
+
+`betterernet init --automerge` writes a `.gitattributes` entry and configures the git merge driver so
+conflicts resolve automatically:
 
 ```
 .betterer.results merge=betterer
@@ -430,8 +464,12 @@ configures the git merge driver so conflicts resolve automatically:
   `--reporter github` in GitHub Actions.
 - **silent**: no output.
 
+In `ci`, the console and github reporters (and `--markdown`) report an out-of-date results file as a
+failure and say how to fix it; the github reporter emits it as an `::error` annotation.
+
 Additionally, `--sarif <path>` writes a SARIF 2.1.0 report of the current issues alongside the chosen
-reporter — upload it to GitHub Code Scanning, or re-import it with `BettererSarifTest`.
+reporter — upload it to GitHub Code Scanning, or re-import it with `BettererSarifTest`. If a test could
+not run, the report says so with `executionSuccessful: false`, and the `--history` trend shows a gap.
 
 A minimal GitHub Actions step:
 
@@ -447,6 +485,10 @@ A minimal GitHub Actions step:
 
 **A test fails on a fresh checkout with no baseline.** That's by design. Run once with
 `BETTERER_UPDATE=1` (or `allowFirstFailure: true`) to record the baseline, then commit it.
+
+**`betterernet ci` fails although nothing got worse.** Then the results file is out of date: a
+test improved (or is new) and the updated `.betterer.results` was not committed. Run
+`betterernet start` and commit the file; `betterernet precommit` in a git hook does this for you.
 
 **xUnit vs CLI — which do I use?** Either, or both: they share the same engine and results file.
 xUnit fits teams already running `dotnet test`; the CLI fits dedicated `ci`/`watch`/`merge` flows.

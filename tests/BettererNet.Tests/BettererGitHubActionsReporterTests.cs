@@ -34,6 +34,56 @@ public sealed class BettererGitHubActionsReporterTests : IDisposable
     }
 
     [Fact]
+    public void PassingSuite_HasNoAnnotations_AndAnOkSummary()
+    {
+        var output = new StringWriter();
+        var summaryPath = Path.Combine(_dir, "summary.md");
+        var reporter = new BettererGitHubActionsReporter(output, summaryPath);
+        var same = new BettererRunSummary { Name = "GoodTest", Status = BettererRunStatus.Same };
+
+        reporter.ReportRun(same);
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { same } });
+
+        Assert.Empty(output.ToString());
+        Assert.Contains("**Result: OK**", File.ReadAllText(summaryPath));
+    }
+
+    [Fact]
+    public void OutOfDateResultsFile_GetsAnAnnotation_AndAFailedSummary()
+    {
+        var output = new StringWriter();
+        var summaryPath = Path.Combine(_dir, "summary.md");
+        var reporter = new BettererGitHubActionsReporter(output, summaryPath);
+        var better = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Better };
+
+        // No test is worse, so without this the job would be red with nothing explaining why.
+        reporter.ReportRun(better);
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { better }, OutOfDateTests = new[] { "Analyzer" } });
+
+        var annotation = Assert.Single(output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Analyzer.", annotation);
+        Assert.Contains("betterernet start", annotation);
+
+        var summary = File.ReadAllText(summaryPath);
+        Assert.Contains("**Result: FAILED**", summary);
+        Assert.DoesNotContain("Result: OK", summary);
+        Assert.Contains("The results file is out of date for 1 test(s): Analyzer.", summary);
+        Assert.Contains("| Analyzer | better |", summary);
+    }
+
+    [Fact]
+    public void OutOfDateAnnotation_IsEmitted_WithoutAStepSummaryFile()
+    {
+        var output = new StringWriter();
+        var reporter = new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty);
+        var created = new BettererRunSummary { Name = "Fresh", Status = BettererRunStatus.New };
+
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { created }, OutOfDateTests = new[] { "Fresh" } });
+
+        Assert.Contains("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", output.ToString());
+    }
+
+    [Fact]
     public void EmitsPerIssueAnnotations_ForNewFileIssues()
     {
         var output = new StringWriter();

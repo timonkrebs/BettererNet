@@ -13,15 +13,21 @@ public sealed class Betterer
     private readonly string _resultsPath;
 
     /// <param name="testName">
-    /// The key the result is stored under. Defaults to the calling test method's name.
+    /// The key the result is stored under. Defaults to the calling file and test method (<c>FileName.Method</c>).
     /// </param>
     /// <param name="resultsPath">
     /// Path to the results file. Defaults to <c>.betterer.results</c> in the test project directory.
     /// </param>
-    public Betterer([CallerMemberName] string testName = "", string? resultsPath = null)
+    /// <param name="callerMember">Supplied by the compiler.</param>
+    /// <param name="callerFile">Supplied by the compiler.</param>
+    public Betterer(
+        string? testName = null,
+        string? resultsPath = null,
+        [CallerMemberName] string callerMember = "",
+        [CallerFilePath] string callerFile = "")
     {
-        _testName = testName;
-        _resultsPath = resultsPath ?? Path.Combine(BettererAssertions.FindProjectDirectory(), BettererResultsFile.DefaultFileName);
+        _testName = testName ?? BettererAssertions.DefaultTestName(callerFile, callerMember);
+        _resultsPath = resultsPath ?? Path.Combine(BettererAssertions.FindProjectDirectory(callerFile), BettererResultsFile.DefaultFileName);
     }
 
     /// <summary>Assert that the reported issues introduce nothing not already in the baseline.</summary>

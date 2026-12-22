@@ -168,8 +168,8 @@ BettererNet.Core          # engine: tests, constraints, goals, results file, sta
 
 ### Phase 4 — Merge & cache — mostly complete
 - ✅ `BettererResultsMerge` + the `merge` command (git-driver form) — tightest-baseline merge of
-  `.betterer.results` (numbers→min, arrays/objects→intersection); `init --automerge` writes the
-  `.gitattributes` entry and configures the git merge driver.
+  `.betterer.results` (three-way; without a base numbers→min, arrays/objects→intersection);
+  `init --automerge` writes the `.gitattributes` entry and configures the git merge driver.
 - ✅ `--workers` parallelism — `BettererRunner` runs tests concurrently and applies writes serially.
 - ☐ `--cache` / `--cachePath` incremental runs — needs a small per-file API so file tests can skip
   unchanged files (deferred).

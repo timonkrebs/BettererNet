@@ -4,9 +4,9 @@ using System.Text.Json.Nodes;
 namespace BettererNet;
 
 /// <summary>
-/// A machine-local cache of per-test input fingerprints. When a test's fingerprint is unchanged the
-/// runner skips it. This is a performance cache, not a baseline — add <c>.betterer.cache</c> to
-/// <c>.gitignore</c> rather than committing it.
+/// A machine-local cache of per-test fingerprints. While a test's inputs, its baseline, and the
+/// definition of the tests are unchanged, the runner skips it. This is a performance cache, not a
+/// baseline — add <c>.betterer.cache</c> to <c>.gitignore</c> rather than committing it.
 /// </summary>
 public sealed class BettererCache
 {
@@ -16,37 +16,59 @@ public sealed class BettererCache
     private const int CurrentVersion = 1;
 
     private readonly SortedDictionary<string, string> _fingerprints;
+    private readonly string? _definition;
 
-    private BettererCache(string path, SortedDictionary<string, string> fingerprints)
+    private BettererCache(string path, SortedDictionary<string, string> fingerprints, string? definition)
     {
         Path = path;
         _fingerprints = fingerprints;
+        _definition = definition;
     }
 
     /// <summary>Path of the cache file on disk.</summary>
     public string Path { get; }
 
-    /// <summary>Load the cache, returning an empty instance if it does not yet exist.</summary>
-    public static async Task<BettererCache> LoadAsync(string path, CancellationToken cancellationToken = default)
+    /// <summary>Load the cache, returning an empty instance if there is no usable one yet.</summary>
+    public static Task<BettererCache> LoadAsync(string path, CancellationToken cancellationToken = default) =>
+        LoadAsync(path, definition: null, cancellationToken);
+
+    /// <summary>Load the cache for one definition of the tests, returning an empty instance if there is no usable one yet.</summary>
+    /// <param name="path">Path of the cache file.</param>
+    /// <param name="definition">
+    /// Identifies how the tests are defined, e.g. a hash of the config file. A cache written for another
+    /// definition is ignored, because a fingerprint only covers a test's inputs, not its settings.
+    /// </param>
+    /// <param name="cancellationToken">Cancels loading.</param>
+    public static async Task<BettererCache> LoadAsync(string path, string? definition, CancellationToken cancellationToken = default)
     {
         var fingerprints = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
         if (File.Exists(path))
         {
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            if (JsonNode.Parse(text) is JsonObject root && root["fingerprints"] is JsonObject stored)
+            try
             {
-                foreach (var (name, node) in stored)
+                if (JsonNode.Parse(text) is JsonObject root
+                    && root["definition"]?.GetValue<string>() == definition
+                    && root["fingerprints"] is JsonObject stored)
                 {
-                    if (node is not null)
+                    foreach (var (name, node) in stored)
                     {
-                        fingerprints[name] = node.GetValue<string>();
+                        if (node is not null)
+                        {
+                            fingerprints[name] = node.GetValue<string>();
+                        }
                     }
                 }
             }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+            {
+                // It is only a cache: without a readable one every test runs, and it is written anew.
+                fingerprints.Clear();
+            }
         }
 
-        return new BettererCache(path, fingerprints);
+        return new BettererCache(path, fingerprints, definition);
     }
 
     /// <summary>Get the fingerprint cached for a test, if there is one.</summary>
@@ -89,7 +111,7 @@ public sealed class BettererCache
             fingerprints[name] = fingerprint;
         }
 
-        var root = new JsonObject { ["version"] = CurrentVersion, ["fingerprints"] = fingerprints };
+        var root = new JsonObject { ["version"] = CurrentVersion, ["definition"] = _definition, ["fingerprints"] = fingerprints };
         var tempPath = Path + ".tmp";
         await File.WriteAllTextAsync(tempPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
         File.Move(tempPath, Path, overwrite: true);

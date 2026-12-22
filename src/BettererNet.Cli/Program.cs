@@ -49,6 +49,9 @@ if (configPath is not null)
         Console.Error.WriteLine(exception.Message);
         return 2;
     }
+
+    argList.Add("--config");
+    argList.Add(configPath);
 }
 
 // A results path declared in the config is a default; an explicit --results on the CLI wins.

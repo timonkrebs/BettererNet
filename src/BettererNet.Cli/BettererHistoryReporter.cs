@@ -20,8 +20,9 @@ public sealed class BettererHistoryReporter : IBettererReporter
     public void ReportSuite(BettererSuiteSummary suite)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
-        foreach (var run in suite.Runs)
+        foreach (var run in suite.Runs.Where(run => run.Status is not (BettererRunStatus.Failed or BettererRunStatus.Skipped)))
         {
+            // The others have no result. Leaving them out shows up as a gap, not as zero issues.
             counts[run.Name] = BettererCount.Of(run.Result);
         }
 
