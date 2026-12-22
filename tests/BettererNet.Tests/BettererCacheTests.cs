@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace BettererNet.Tests;
@@ -105,6 +106,22 @@ public sealed class BettererCacheTests : IDisposable
 
         Assert.True((await BettererCache.LoadAsync(CachePath, "pattern: TODO")).TryGet("a", out _));
         Assert.False((await BettererCache.LoadAsync(CachePath, "pattern: FIXME")).TryGet("a", out _));
+        Assert.False((await BettererCache.LoadAsync(CachePath)).TryGet("a", out _));
+    }
+
+    [Theory]
+    [InlineData("1")] // written by 0.2.0-alpha
+    [InlineData("\"0.0.1\"")]
+    public async Task Cache_OfAnotherVersion_IsIgnored(string version)
+    {
+        // Another version can find other issues in the same files.
+        var cache = await BettererCache.LoadAsync(CachePath);
+        cache.Set("a", "fp");
+        await cache.SaveAsync();
+        var root = JsonNode.Parse(await File.ReadAllTextAsync(CachePath))!;
+        root["version"] = JsonNode.Parse(version);
+        await File.WriteAllTextAsync(CachePath, root.ToJsonString());
+
         Assert.False((await BettererCache.LoadAsync(CachePath)).TryGet("a", out _));
     }
 

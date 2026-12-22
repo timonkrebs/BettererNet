@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,7 +14,9 @@ public sealed class BettererCache
     /// <summary>The conventional cache file name.</summary>
     public const string DefaultFileName = ".betterer.cache";
 
-    private const int CurrentVersion = 1;
+    // Another version can find other issues in the same input, so its cache says nothing about this one.
+    private static readonly string? CurrentVersion =
+        typeof(BettererCache).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
     private readonly SortedDictionary<string, string> _fingerprints;
     private readonly string? _definition;
@@ -49,6 +52,7 @@ public sealed class BettererCache
             try
             {
                 if (JsonNode.Parse(text) is JsonObject root
+                    && root["version"]?.GetValue<string>() == CurrentVersion
                     && root["definition"]?.GetValue<string>() == definition
                     && root["fingerprints"] is JsonObject stored)
                 {

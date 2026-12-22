@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line with CRLF, so a baseline from Linux did not fit on Windows. A test with such a pattern can now report
   issues on Windows that it missed before; accept them once with `betterernet start --update`. A pattern that
   contains `\r` still sees the file as it is.
+- `--cache` ignores the cache of another version. Before, `ci` could stay green after an update although the
+  new version finds more.
 
 ## [0.2.0-alpha] - 2026-12-22
 
