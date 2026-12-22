@@ -216,7 +216,7 @@ public static class BettererCli
             Console.WriteLine("Configured automerge for .betterer.results (.gitattributes + git merge driver).");
         }
 
-        Console.WriteLine("Run: betterernet ci   (betterer.json is auto-detected; richer tests can use a compiled config via --config)");
+        Console.WriteLine("Run: betterernet start   (betterer.json is auto-detected; richer tests can use a compiled config via --config)");
         return 0;
     }
 

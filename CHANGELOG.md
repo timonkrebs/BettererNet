@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A regression fails even if the goal is still met, and a test that met its goal no longer fails `ci`
   forever. `ci` now names the tests whose results file is out of date.
+- `betterernet init` recommends `start`, which records the first baseline, instead of `ci`, which fails
+  without one.
 - A missing result no longer passes for a clean one: reports in another format, a pattern that matches no
   file, a crashing analyzer and a project without `dotnet restore` fail the run. Failed tests leave a gap in
   the `--history` trend and mark the `--sarif` report as unsuccessful.
