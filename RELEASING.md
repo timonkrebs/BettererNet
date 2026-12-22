@@ -56,9 +56,10 @@ existing signature.
 
 ## Verifying
 
-After the workflow succeeds, confirm the global tool installs end-to-end:
+After the workflow succeeds, confirm in an empty folder that the global tool works end-to-end:
 
 ```bash
 dotnet tool install -g BettererNet.Cli --version 0.1.0-alpha
-betterernet init && betterernet ci
+echo "// TODO" > Program.cs
+betterernet init && betterernet start && betterernet ci
 ```

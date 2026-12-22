@@ -5,8 +5,9 @@ violations, analyzer warnings, uncovered lines, banned patterns, …), records i
 and then **fails when it gets worse** while **locking in every improvement**. It's the .NET
 counterpart of [`betterer`](https://github.com/phenomnomnominal/betterer).
 
-> Status: pre-release. Consume the projects via project/source reference for now; NuGet packages
-> are planned.
+> Status: alpha. The packages are on [nuget.org](https://www.nuget.org/packages?q=BettererNet&prerel=true)
+> and need `--prerelease` to install. APIs and stored results may still change between versions; the
+> [changelog](CHANGELOG.md) says what to do.
 
 ## Table of contents
 
@@ -61,8 +62,13 @@ All test types live in the `BettererNet` namespace.
 
 ## Quick start (xUnit)
 
-Reference `BettererNet.Xunit` (and the integration package you need) from your test project, then
-assert against the baseline:
+Add `BettererNet.Xunit` and the integration package you need to your test project, then assert against
+the baseline:
+
+```bash
+dotnet add package BettererNet.Xunit --prerelease
+dotnet add package BettererNet.NetArchTest --prerelease
+```
 
 ```csharp
 using BettererNet;
@@ -312,7 +318,7 @@ betterernet --config MyConfig.dll start  # the CLI records on first run too
 Install the global tool:
 
 ```bash
-dotnet tool install --global BettererNet.Cli   # run as `betterernet`
+dotnet tool install --global BettererNet.Cli --prerelease   # run as `betterernet`
 ```
 
 ### Declarative config (`betterer.json`)
@@ -404,7 +410,7 @@ Build it, then:
 | `watch` | Run, then re-run on `.cs` changes. |
 | `precommit` | Run, then `git add` the results file on success. |
 | `results` | Print the current results file. |
-| `init` | Scaffold a starter `BettererConfig.cs` (`--automerge` also sets up the git merge driver). |
+| `init` | Scaffold a starter `betterer.json` (`--automerge` also sets up the git merge driver). |
 | `merge` | Resolve a `.betterer.results` conflict (git merge-driver form). |
 
 ```bash
