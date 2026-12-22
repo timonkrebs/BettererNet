@@ -13,13 +13,18 @@ public static class BettererRegexTest
     // Fixed, safe pattern — compiled once and reused rather than recompiled per match.
     private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None, TimeSpan.FromSeconds(1));
 
+    // Every way to write a carriage return in a pattern: as it is, \r, \x0D, \u000D, \cM and the octal \015.
+    private static readonly Regex CarriageReturn =
+        new(@"\r|\\(r|x0[dD]|u000[dD]|c[mM]|0?15)", RegexOptions.None, TimeSpan.FromSeconds(1));
+
     /// <summary>
     /// Create a regex test. Each match becomes a file issue, so the test fails when new matches
     /// appear and ratchets down as they are removed.
     /// </summary>
     /// <param name="name">The key the result is stored under in the results file.</param>
     /// <param name="pattern">
-    /// The regular expression to search for. CRLF counts as LF, unless the pattern contains <c>\r</c>.
+    /// The regular expression to search for. CRLF counts as LF, unless the pattern asks for a carriage return,
+    /// e.g. with <c>\r</c>.
     /// </param>
     /// <param name="includes">Glob patterns (e.g. <c>"**/*.cs"</c>) relative to <paramref name="baseDirectory"/>.</param>
     /// <param name="excludes">
@@ -87,8 +92,7 @@ public static class BettererRegexTest
 
         // Git checks out CRLF on Windows and LF elsewhere, but the baseline is shared. In .NET, `$` does not
         // match before \r while `.` matches it, so the results would differ. Leave \r to patterns that ask for it.
-        var pattern = regex.ToString();
-        var readsCarriageReturns = pattern.Contains('\r') || pattern.Contains(@"\r", StringComparison.Ordinal);
+        var readsCarriageReturns = CarriageReturn.IsMatch(regex.ToString());
 
         foreach (var file in matches.Files)
         {

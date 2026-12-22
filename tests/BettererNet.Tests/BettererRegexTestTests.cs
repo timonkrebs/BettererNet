@@ -60,6 +60,12 @@ public sealed class BettererRegexTestTests : IDisposable
     [Theory]
     [InlineData(@"\r\n")]
     [InlineData("\r\n")]
+    [InlineData(@"\x0D\n")]
+    [InlineData(@"\x0d\n")]
+    [InlineData(@"\u000D\n")]
+    [InlineData(@"\cM\n")]
+    [InlineData(@"\015\n")]
+    [InlineData(@"\15\n")]
     public async Task PatternWithACarriageReturn_SeesTheFileAsItIs(string pattern)
     {
         WriteFile("a.cs", "one\r\ntwo\nthree\r\n");

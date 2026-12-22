@@ -148,7 +148,7 @@ BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "*
 ```
 
 A file with CRLF, as git checks it out on Windows, is searched as if it had LF, so the same baseline fits
-Windows and Linux. A pattern that contains `\r` sees the file as it is.
+Windows and Linux. A pattern that asks for a carriage return, such as `\r\n`, sees the file as it is.
 
 ### Roslyn (compiler diagnostics, analyzers, syntax queries)
 
