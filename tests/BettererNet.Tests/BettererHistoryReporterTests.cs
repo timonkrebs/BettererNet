@@ -28,6 +28,25 @@ public sealed class BettererHistoryReporterTests : IDisposable
     }
 
     [Fact]
+    public void TestWithoutAResult_LeavesAGap_InsteadOfAZero()
+    {
+        var historyPath = Path.Combine(_dir, ".betterer.history.json");
+        var suite = new BettererSuiteSummary
+        {
+            Runs = new[]
+            {
+                new BettererRunSummary { Name = "Broken", Status = BettererRunStatus.Failed, Error = new FileNotFoundException("no report") },
+                new BettererRunSummary { Name = "Off", Status = BettererRunStatus.Skipped },
+                new BettererRunSummary { Name = "Fine", Status = BettererRunStatus.Same, Result = System.Text.Json.Nodes.JsonValue.Create(3L) },
+            },
+        };
+
+        new BettererHistoryReporter(historyPath).ReportSuite(suite);
+
+        Assert.Equal(new[] { "Fine" }, Assert.Single(BettererHistory.Load(historyPath).Snapshots).Counts.Keys);
+    }
+
+    [Fact]
     public void AppendsToTheExistingHistory_OnEachRun()
     {
         var historyPath = Path.Combine(_dir, ".betterer.history.json");

@@ -37,7 +37,8 @@ public static class ConfigLoader
     }
 
     // Resolves the config's own dependencies from its directory, while sharing the BettererNet
-    // contract assemblies with the host so IBettererTest unifies across the two load contexts.
+    // assemblies the host ships so IBettererTest unifies across the two load contexts. The others
+    // (BettererNet.Roslyn, BettererNet.NetArchTest, ...) come with the config.
     private sealed class ConfigLoadContext : AssemblyLoadContext
     {
         private readonly AssemblyDependencyResolver _resolver;
@@ -47,9 +48,10 @@ public static class ConfigLoader
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            if (assemblyName.Name?.StartsWith("BettererNet", StringComparison.Ordinal) == true)
+            if (assemblyName.Name?.StartsWith("BettererNet", StringComparison.Ordinal) == true
+                && File.Exists(Path.Combine(AppContext.BaseDirectory, $"{assemblyName.Name}.dll")))
             {
-                return null; // defer to the host's already-loaded contract assemblies
+                return null; // defer to the host
             }
 
             var path = _resolver.ResolveAssemblyToPath(assemblyName);

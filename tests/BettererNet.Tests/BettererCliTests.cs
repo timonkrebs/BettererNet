@@ -34,11 +34,12 @@ public sealed class BettererCliTests : IDisposable
     public void Parse_ReadsCommandAndOptions()
     {
         var (command, options, error) = BettererCli.Parse(
-            ["ci", "--results", "x.results", "-f", "Foo", "--update", "--strict", "--silent"]);
+            ["ci", "--results", "x.results", "--config", "x.json", "-f", "Foo", "--update", "--strict", "--silent"]);
 
         Assert.Null(error);
         Assert.Equal("ci", command);
         Assert.Equal("x.results", options.ResultsPath);
+        Assert.Equal("x.json", options.ConfigPath);
         Assert.Equal(new[] { "Foo" }, options.Filters);
         Assert.True(options.Update);
         Assert.True(options.Strict);
@@ -174,6 +175,65 @@ public sealed class BettererCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Ci_FailsOnRegression_EvenIfTheGoalIsStillMet()
+    {
+        await Seed("a", 3);
+
+        var code = await BettererCli.CiAsync([BettererCountTest.Create("a", () => 9, goal: 10)], Options());
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task NothingToRun_IsNotASuccess()
+    {
+        Assert.Equal(2, await BettererCli.CiAsync([], Options()));
+        Assert.Equal(2, await BettererCli.CiAsync([Count("alpha", 1)], Options(filters: "alhpa")));
+        Assert.Equal(2, await BettererCli.StartAsync([Count("alpha", 1)], Options(filters: "!a")));
+        Assert.Equal(2, await BettererCli.WatchAsync([], Options()));
+        Assert.False(File.Exists(ResultsPath));
+    }
+
+    [Fact]
+    public async Task RunAsync_ReturnsTwo_WhenTheInputIsAtFault()
+    {
+        Task<int> RunAsync(IBettererTest[] tests, params string[] args) => BettererCli.RunAsync(["ci", "--silent", "-r", ResultsPath, .. args], tests);
+
+        Assert.Equal(2, await RunAsync([Count("a", 1)], "--filter", "("));
+        Assert.Equal(2, await RunAsync([Count("a", 1), Count("a", 5)]));
+
+        await File.WriteAllTextAsync(ResultsPath, "<<<<<<< HEAD\n");
+        Assert.Equal(2, await RunAsync([Count("a", 1)]));
+        Assert.Equal(2, await BettererCli.RunAsync(["results", "-r", ResultsPath], []));
+        Assert.Equal(2, await BettererCli.RunAsync(["merge", ResultsPath, ResultsPath], []));
+    }
+
+    [Fact]
+    public async Task Cache_IsDiscarded_WhenTheConfigChanges()
+    {
+        var runs = 0;
+        var configPath = Path.Combine(_dir, "betterer.json");
+        var test = new BettererTest<long>("a", () => { runs++; return 1; }, BettererConstraints.Smaller, fingerprint: () => "inputs");
+        Task<int> StartAsync() => BettererCli.StartAsync([test], new BettererCliOptions
+        {
+            ResultsPath = ResultsPath,
+            ConfigPath = configPath,
+            CachePath = Path.Combine(_dir, BettererCache.DefaultFileName),
+            Reporter = new FakeReporter(),
+        });
+
+        await File.WriteAllTextAsync(configPath, """{ "pattern": "TODO" }""");
+        await StartAsync();
+        await StartAsync();
+        Assert.Equal(1, runs);
+
+        // A fingerprint covers the scanned files, but not what the test looks for in them.
+        await File.WriteAllTextAsync(configPath, """{ "pattern": "FIXME" }""");
+        await StartAsync();
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
     public async Task Start_RecordsImprovements_SoNothingIsOutOfDate()
     {
         await Seed("a", 5);
@@ -257,6 +317,35 @@ public sealed class BettererCliTests : IDisposable
         Assert.Equal(0, code);
         var merged = await BettererResultsFile.LoadAsync(oursPath);
         Assert.Equal(3, merged.Results["a"].GetValue<long>());
+    }
+
+    [Fact]
+    public async Task Merge_WithThreeFiles_UsesTheFirstAsTheBase()
+    {
+        async Task<string> WriteAsync(string name, double value)
+        {
+            var file = BettererResultsFile.Create(Path.Combine(_dir, name));
+            file.Set("coverage", JsonValue.Create(value));
+            await file.SaveAsync();
+            return file.Path;
+        }
+
+        var oursPath = await WriteAsync("ours", 80);
+        var code = await BettererCli.MergeAsync(["merge", await WriteAsync("base", 70.5), oursPath, await WriteAsync("theirs", 90)]);
+
+        Assert.Equal(0, code);
+        Assert.Equal(90, (await BettererResultsFile.LoadAsync(oursPath)).Results["coverage"].GetValue<double>());
+    }
+
+    [Fact]
+    public void Init_CreatesAConfigTheLoaderAccepts()
+    {
+        BettererCli.Init(_dir);
+
+        var (tests, results) = BettererConfigFile.Load(Path.Combine(_dir, "betterer.json"));
+
+        Assert.Single(tests);
+        Assert.Equal(ResultsPath, results);
     }
 
     [Fact]

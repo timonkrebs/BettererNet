@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using BettererNet.Cli;
 using Xunit;
 
@@ -30,5 +31,22 @@ public sealed class BettererSarifReporterTests : IDisposable
         var reimported = BettererFileIssuesSerializer.Instance.Deserialize(
             (await BettererSarifTest.Create("x", path).RunAsync(null, new BettererRunContext())).Result);
         Assert.Equal(2, reimported.TotalCount);
+    }
+
+    [Theory]
+    [InlineData(BettererRunStatus.Failed, false)]
+    [InlineData(BettererRunStatus.Same, true)]
+    public void FailedTest_MarksTheReportAsUnsuccessful(BettererRunStatus status, bool expected)
+    {
+        var path = Path.Combine(_dir, "out.sarif");
+        var reporter = new BettererSarifReporter(path);
+        var run = new BettererRunSummary { Name = "Analyzers", Status = status, Error = new FileNotFoundException("no report") };
+
+        reporter.ReportRun(run);
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { run } });
+
+        var invocation = JsonNode.Parse(File.ReadAllText(path))!["runs"]![0]!["invocations"]![0]!;
+        Assert.Equal(expected, invocation["executionSuccessful"]!.GetValue<bool>());
+        Assert.Equal(expected ? 0 : 1, invocation["toolExecutionNotifications"]!.AsArray().Count);
     }
 }

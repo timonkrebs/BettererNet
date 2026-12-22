@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using BettererNet.Cli;
 using Xunit;
 
@@ -25,6 +27,7 @@ public sealed class BettererConfigFileTests : IDisposable
     {
         var json = Write("betterer.json", """
             {
+              "$schema": "betterer.schema.json",
               "results": ".betterer.results",
               "tests": {
                 "Todos": { "type": "regex", "pattern": "TODO", "includes": ["**/*.cs"] },
@@ -120,6 +123,76 @@ public sealed class BettererConfigFileTests : IDisposable
         var (_, results) = BettererConfigFile.Load(json);
 
         Assert.Equal(Path.Combine(_dir, ".betterer.results"), results);
+    }
+
+    [Fact]
+    public void ResultsPath_DefaultsToTheDirectoryOfTheConfig()
+    {
+        var json = Write("tool/betterer.json", """{ "tests": {} }""");
+
+        var (_, results) = BettererConfigFile.Load(json);
+
+        Assert.Equal(Path.Combine(_dir, "tool", ".betterer.results"), results);
+    }
+
+    [Theory]
+    [InlineData(""" "exclude": ["gen/**"] """, "Test 'Todos': unknown key 'exclude'. Expected: type, ")]
+    [InlineData(""" "report": "a.sarif" """, "Test 'Todos': unknown key 'report'")]
+    [InlineData(""" "includes": "**/*.txt" """, "Test 'Todos': 'includes' must be a list of strings.")]
+    [InlineData(""" "excludes": [1] """, "Test 'Todos': 'excludes' must be a list of strings.")]
+    [InlineData(""" "budget": "1" """, "Test 'Todos': 'budget' must be an integer.")]
+    [InlineData(""" "budget": 1.5 """, "Test 'Todos': 'budget' must be an integer.")]
+    [InlineData(""" "ignoreCase": "yes" """, "Test 'Todos': 'ignoreCase' must be true or false.")]
+    [InlineData(""" "owner": 7 """, "Test 'Todos': 'owner' must be a string.")]
+    public void MistakeInATest_IsReported(string setting, string expected)
+    {
+        var json = Write("betterer.json", $$"""{ "tests": { "Todos": { "type": "regex", "pattern": "TODO", {{setting}} } } }""");
+
+        var error = Assert.Throws<InvalidOperationException>(() => BettererConfigFile.Load(json));
+
+        Assert.StartsWith(expected, error.Message);
+    }
+
+    [Theory]
+    [InlineData("""{ "test": {} }""", "unknown key 'test'")]
+    [InlineData("""{ "results": 1, "tests": {} }""", "'results' must be a string")]
+    public void MistakeAtTheTop_IsReported(string content, string expected)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => BettererConfigFile.Load(Write("betterer.json", content)));
+
+        Assert.Contains(expected, error.Message);
+    }
+
+    [Fact]
+    public void DuplicateTestName_Throws()
+    {
+        const string test = """ "Todos": { "type": "regex", "pattern": "TODO" } """;
+
+        Assert.ThrowsAny<JsonException>(() => BettererConfigFile.Load(Write("betterer.json", $$"""{ "tests": { {{test}}, {{test}} } }""")));
+    }
+
+    [Fact]
+    public void Schema_OffersExactlyWhatTheLoaderAccepts()
+    {
+        var schema = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "betterer.schema.json")))!;
+        Assert.Equal(KeysExpectedBy("""{ "?": 1 }"""), KeysOf(schema["properties"]!));
+
+        foreach (var variant in schema["properties"]!["tests"]!["additionalProperties"]!["oneOf"]!.AsArray())
+        {
+            var type = variant!["$ref"]!.GetValue<string>().Split('/')[^1];
+            var config = $$"""{ "tests": { "X": { "type": "{{type}}", "pattern": "x", "report": "x", "?": 1 } } }""";
+            config = config.Replace(type == "regex" ? "\"report\": \"x\", " : "\"pattern\": \"x\", ", "");
+
+            Assert.Equal(KeysExpectedBy(config), KeysOf(schema["definitions"]![type]!["properties"]!));
+        }
+
+        static IEnumerable<string> KeysOf(JsonNode properties) => properties.AsObject().Select(property => property.Key).Order();
+
+        IEnumerable<string> KeysExpectedBy(string config)
+        {
+            var message = Assert.Throws<InvalidOperationException>(() => BettererConfigFile.Load(Write("betterer.json", config))).Message;
+            return message.TrimEnd('.').Split("Expected: ")[1].Split(", ").Order();
+        }
     }
 
     [Fact]

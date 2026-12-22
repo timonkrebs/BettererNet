@@ -7,8 +7,25 @@ namespace BettererNet.Cli;
 /// <summary>The CLI commands, built on <see cref="BettererRunner"/>. Each returns a process exit code.</summary>
 public static class BettererCli
 {
-    /// <summary>Parse arguments and dispatch to a command. Unknown options return a non-zero code.</summary>
+    /// <summary>
+    /// Parse arguments and dispatch to a command. Returns 0 on success, 1 when a check failed, and 2 when
+    /// nothing could be checked, e.g. for unknown options or an unreadable results file.
+    /// </summary>
     public static async Task<int> RunAsync(IReadOnlyList<string> args, IEnumerable<IBettererTest> tests, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await DispatchAsync(args, tests, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or ArgumentException)
+        {
+            // The input is at fault (a damaged results file, duplicate test names), so spare the stack trace.
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+    }
+
+    private static async Task<int> DispatchAsync(IReadOnlyList<string> args, IEnumerable<IBettererTest> tests, CancellationToken cancellationToken)
     {
         if (args.Count > 0 && args[0] == "merge")
         {
@@ -42,7 +59,11 @@ public static class BettererCli
     public static async Task<int> StartAsync(IEnumerable<IBettererTest> tests, BettererCliOptions options, CancellationToken cancellationToken = default)
     {
         var reporter = ResolveReporter(options);
-        var selected = Filter(tests, options.Filters);
+        if (Select(tests, options) is not { Count: > 0 } selected)
+        {
+            return 2;
+        }
+
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
         var cache = await LoadCacheAsync(options, cancellationToken).ConfigureAwait(false);
         var context = new BettererRunContext { Update = options.Update };
@@ -58,7 +79,11 @@ public static class BettererCli
     public static async Task<int> CiAsync(IEnumerable<IBettererTest> tests, BettererCliOptions options, CancellationToken cancellationToken = default)
     {
         var reporter = ResolveReporter(options);
-        var selected = Filter(tests, options.Filters);
+        if (Select(tests, options) is not { Count: > 0 } selected)
+        {
+            return 2;
+        }
+
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
         var cache = await LoadCacheAsync(options, cancellationToken).ConfigureAwait(false);
 
@@ -103,7 +128,10 @@ public static class BettererCli
     public static async Task<int> WatchAsync(IEnumerable<IBettererTest> tests, BettererCliOptions options, CancellationToken cancellationToken = default)
     {
         var testList = tests.ToList();
-        await StartAsync(testList, options, cancellationToken).ConfigureAwait(false);
+        if (await StartAsync(testList, options, cancellationToken).ConfigureAwait(false) == 2)
+        {
+            return 2; // no tests to run, whatever changes
+        }
 
         using var watcher = new FileSystemWatcher(Directory.GetCurrentDirectory())
         {
@@ -142,20 +170,21 @@ public static class BettererCli
     }
 
     /// <summary>
-    /// Resolve a results-file merge. Git-driver form: <c>merge &lt;base&gt; &lt;ours&gt; &lt;theirs&gt;</c>
-    /// (writes to <c>ours</c>); manual form: <c>merge &lt;ours&gt; &lt;theirs&gt;</c>.
+    /// Resolve a results-file merge. Git-driver form: <c>merge &lt;base&gt; &lt;ours&gt; &lt;theirs&gt;</c>;
+    /// manual form: <c>merge &lt;ours&gt; &lt;theirs&gt;</c>. Both write to <c>ours</c>.
     /// </summary>
     public static async Task<int> MergeAsync(IReadOnlyList<string> args, CancellationToken cancellationToken = default)
     {
         var files = args.Skip(1).Where(arg => !arg.StartsWith('-')).ToList();
+        string? origin;
         string ours, theirs;
         if (files.Count >= 3)
         {
-            (ours, theirs) = (files[1], files[2]); // base ours theirs
+            (origin, ours, theirs) = (files[0], files[1], files[2]);
         }
         else if (files.Count == 2)
         {
-            (ours, theirs) = (files[0], files[1]);
+            (origin, ours, theirs) = (null, files[0], files[1]);
         }
         else
         {
@@ -163,7 +192,7 @@ public static class BettererCli
             return 2;
         }
 
-        await BettererResultsMerge.MergeFilesAsync(ours, theirs, ours, cancellationToken).ConfigureAwait(false);
+        await BettererResultsMerge.MergeFilesAsync(ours, theirs, ours, origin, cancellationToken).ConfigureAwait(false);
         return 0;
     }
 
@@ -197,6 +226,7 @@ public static class BettererCli
         var command = "start";
         var commandSet = false;
         var results = BettererResultsFile.DefaultFileName;
+        string? configPath = null;
         var filters = new List<string>();
         var workers = 1;
         string? reporter = null;
@@ -218,6 +248,15 @@ public static class BettererCli
                     }
 
                     results = args[i];
+                    break;
+
+                case "-c" or "--config":
+                    if (++i >= args.Count)
+                    {
+                        return (command, new BettererCliOptions(), "Missing value for --config.");
+                    }
+
+                    configPath = args[i];
                     break;
 
                 case "-f" or "--filter":
@@ -323,6 +362,7 @@ public static class BettererCli
         var options = new BettererCliOptions
         {
             ResultsPath = results,
+            ConfigPath = configPath,
             Filters = filters,
             Update = update,
             Strict = strict,
@@ -341,8 +381,37 @@ public static class BettererCli
     // pattern can't hang the CLI via catastrophic backtracking (ReDoS).
     private static readonly TimeSpan FilterTimeout = TimeSpan.FromSeconds(1);
 
-    private static async Task<BettererCache?> LoadCacheAsync(BettererCliOptions options, CancellationToken cancellationToken) =>
-        options.CachePath is null ? null : await BettererCache.LoadAsync(options.CachePath, cancellationToken).ConfigureAwait(false);
+    private static async Task<BettererCache?> LoadCacheAsync(BettererCliOptions options, CancellationToken cancellationToken)
+    {
+        if (options.CachePath is null)
+        {
+            return null;
+        }
+
+        // A fingerprint covers the inputs of a test. Its settings are in the config: in the file itself, or in
+        // the code of a compiled config and its dependencies.
+        var definition = options.ConfigPath is not { } config ? null
+            : BettererConfigFile.IsConfigFile(config) ? BettererFileFingerprint.Compute([config])
+            : BettererFileFingerprint.Compute(Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(config))!, "*.dll"));
+
+        return await BettererCache.LoadAsync(options.CachePath, definition, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Checking nothing must not look like success, e.g. in the wrong directory or with a typo in a filter.
+    private static List<IBettererTest> Select(IEnumerable<IBettererTest> tests, BettererCliOptions options)
+    {
+        var all = tests.ToList();
+        var selected = Filter(all, options.Filters).ToList();
+        if (selected.Count == 0)
+        {
+            Console.Error.WriteLine(
+                all.Count > 0 ? $"No test matches --filter {string.Join(", ", options.Filters)}."
+                : options.ConfigPath is not null ? $"'{options.ConfigPath}' defines no tests."
+                : "No betterer.json found in the current directory. Pass --config, or create one with `betterernet init`.");
+        }
+
+        return selected;
+    }
 
     private static IEnumerable<IBettererTest> Filter(IEnumerable<IBettererTest> tests, IReadOnlyList<string> filters)
     {
@@ -357,17 +426,29 @@ public static class BettererCli
         {
             if (filter.StartsWith('!'))
             {
-                negatives.Add(new Regex(filter[1..], RegexOptions.None, FilterTimeout));
+                negatives.Add(CreateFilter(filter[1..]));
             }
             else
             {
-                positives.Add(new Regex(filter, RegexOptions.None, FilterTimeout));
+                positives.Add(CreateFilter(filter));
             }
         }
 
         return tests.Where(test =>
             !negatives.Any(pattern => pattern.IsMatch(test.Name)) &&
             (positives.Count == 0 || positives.Any(pattern => pattern.IsMatch(test.Name))));
+    }
+
+    private static Regex CreateFilter(string pattern)
+    {
+        try
+        {
+            return new Regex(pattern, RegexOptions.None, FilterTimeout);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new ArgumentException($"Invalid value for --filter: {exception.Message}", exception);
+        }
     }
 
     private static IBettererReporter ResolveReporter(BettererCliOptions options)
@@ -474,6 +555,7 @@ public static class BettererCli
 
     private const string ConfigTemplate = """
         {
+          "$schema": "https://raw.githubusercontent.com/timonkrebs/BettererNet/main/src/BettererNet.Cli/betterer.schema.json",
           "results": ".betterer.results",
           "tests": {
             "NoTodos": { "type": "regex", "pattern": "TODO", "includes": ["**/*.cs"] }
