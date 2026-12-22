@@ -80,11 +80,53 @@ public sealed class BettererRoslynTestTests : IDisposable
 
         Assert.Equal(2, issues.TotalCount);
     }
+
+    [Fact]
+    public async Task CrashingAnalyzer_FailsTheRun_InsteadOfLookingClean()
+    {
+        var path = WriteSource("Two.cs", "class A {} class B {}");
+        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new ClassDeclarationAnalyzer(), new ClassDeclarationAnalyzer(crashes: true));
+
+        // The filter only lets the analyzer's own findings through, so it hides the diagnostic about the crash.
+        var summary = await BettererRoslynTest.Analyzers("classes", new[] { path }, analyzers, filter: d => d.Id == "TEST001")
+            .RunAsync(null, new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Status);
+        Assert.Contains("boom", summary.Error!.Message);
+    }
+
+    [Fact]
+    public async Task DiagnosticWithoutALocation_IsReported()
+    {
+        var path = WriteSource("A.cs", "class A {}");
+
+        var issues = await Run(BettererRoslynTest.Diagnostics(
+            "program",
+            new[] { path },
+            filter: diagnostic => diagnostic.Id == "CS5001", // no Main method
+            compilationOptions: new CSharpCompilationOptions(OutputKind.ConsoleApplication)));
+
+        Assert.Contains("CS5001", Assert.Single(issues.Files["(compilation)"]).Message);
+    }
+
+    [Fact]
+    public async Task Paths_AreRelativeToTheBaseDirectory()
+    {
+        var path = WriteSource("A.cs", "class A { int x = null; }");
+
+        var diagnostics = await Run(BettererRoslynTest.Diagnostics("errors", new[] { path }, baseDirectory: _dir));
+        var classes = await Run(BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax, baseDirectory: _dir));
+        var byDefault = await Run(BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax));
+
+        Assert.Equal(new[] { "A.cs" }, diagnostics.Files.Keys);
+        Assert.Equal(new[] { "A.cs" }, classes.Files.Keys);
+        Assert.False(Path.IsPathRooted(Assert.Single(byDefault.Files.Keys)));
+    }
 }
 
 /// <summary>A trivial analyzer that flags every class declaration, used to exercise the analyzer path.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ClassDeclarationAnalyzer : DiagnosticAnalyzer
+public sealed class ClassDeclarationAnalyzer(bool crashes = false) : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor Rule = new(
         "TEST001",
@@ -103,6 +145,11 @@ public sealed class ClassDeclarationAnalyzer : DiagnosticAnalyzer
         context.RegisterSyntaxNodeAction(
             analysis =>
             {
+                if (crashes)
+                {
+                    throw new InvalidOperationException("boom");
+                }
+
                 var declaration = (ClassDeclarationSyntax)analysis.Node;
                 analysis.ReportDiagnostic(Diagnostic.Create(Rule, declaration.Identifier.GetLocation(), declaration.Identifier.Text));
             },

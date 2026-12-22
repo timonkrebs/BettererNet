@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace BettererNet;
 
@@ -10,6 +12,11 @@ namespace BettererNet;
 /// </summary>
 public static class BettererNullableTest
 {
+    // The compiler's own "nullable" group: exactly what <WarningsAsErrors>nullable</WarningsAsErrors> covers.
+    private static readonly FrozenSet<string> NullableIds = CSharpCommandLineParser.Default
+        .Parse(["/warnaserror:nullable"], baseDirectory: null, sdkDirectory: null)
+        .CompilationOptions.SpecificDiagnosticOptions.Keys.ToFrozenSet(StringComparer.Ordinal);
+
     /// <summary>Track the project's nullable warnings (defaults to a goal of zero — fully adopted).</summary>
     public static BettererTest<BettererFileIssues> Create(
         string name,
@@ -18,10 +25,10 @@ public static class BettererNullableTest
         DateTimeOffset? deadline = null) =>
         BettererProjectTest.FromProject(name, projectPath, IsNullableWarning, goal: goal ?? BettererFileTest.NoIssues, deadline: deadline);
 
-    /// <summary>Nullable reference-type warnings are the <c>CSxxxx</c> diagnostics numbered 8600 and above.</summary>
+    /// <summary>
+    /// Whether the diagnostic belongs to the compiler's nullable warnings. Its severity does not matter as
+    /// long as it is reported: with <c>TreatWarningsAsErrors</c> these warnings arrive as errors.
+    /// </summary>
     public static bool IsNullableWarning(Diagnostic diagnostic) =>
-        diagnostic.Severity == DiagnosticSeverity.Warning
-        && diagnostic.Id.StartsWith("CS", StringComparison.Ordinal)
-        && int.TryParse(diagnostic.Id.AsSpan(2), out var number)
-        && number >= 8600;
+        diagnostic.Severity != DiagnosticSeverity.Hidden && NullableIds.Contains(diagnostic.Id);
 }
