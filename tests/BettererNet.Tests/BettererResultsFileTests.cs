@@ -23,6 +23,29 @@ public sealed class BettererResultsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Load_WhenFileEmpty_ReturnsEmpty()
+    {
+        await File.WriteAllTextAsync(ResultsPath, "\n"); // git passes an empty base for a file added on both sides
+
+        Assert.Empty((await BettererResultsFile.LoadAsync(ResultsPath)).Results);
+    }
+
+    [Theory]
+    [InlineData("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> feature\n", "betterernet merge")]
+    [InlineData("{ \"results\": ", "not a valid results file")]
+    [InlineData("[]", "not a valid results file")]
+    [InlineData("{ \"version\": \"two\" }", "not a valid results file")]
+    public async Task Load_WhenFileDamaged_NamesTheFileAndTheProblem(string content, string expected)
+    {
+        await File.WriteAllTextAsync(ResultsPath, content);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => BettererResultsFile.LoadAsync(ResultsPath));
+
+        Assert.Contains(ResultsPath, error.Message);
+        Assert.Contains(expected, error.Message);
+    }
+
+    [Fact]
     public async Task SaveThenLoad_RoundTripsValue_Canonicalized()
     {
         var file = await BettererResultsFile.LoadAsync(ResultsPath);

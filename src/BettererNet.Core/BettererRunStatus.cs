@@ -15,7 +15,7 @@ public enum BettererRunStatus
     /// <summary>The result regressed. The baseline is not updated and the run fails.</summary>
     Worse,
 
-    /// <summary>The test met its goal.</summary>
+    /// <summary>The test met its goal and is no worse than its baseline.</summary>
     Complete,
 
     /// <summary>The result regressed but updating was requested, so the baseline was overwritten.</summary>

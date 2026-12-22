@@ -104,6 +104,31 @@ public sealed class BettererRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task DuplicateNames_AreRejected()
+    {
+        var tests = new[] { BettererCountTest.Create("dup", () => 1), BettererCountTest.Create("dup", () => 5) };
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(
+            () => BettererRunner.RunAsync(tests, BettererResultsFile.Create(ResultsPath)));
+
+        Assert.Contains("'dup'", error.Message);
+        Assert.False(File.Exists(ResultsPath));
+    }
+
+    [Fact]
+    public async Task ParallelRun_RunsSynchronousTestsAtTheSameTime()
+    {
+        // Each test waits for the other one, so both only get past the barrier when they overlap.
+        using var barrier = new Barrier(2);
+        IBettererTest Test(string name) => BettererCountTest.Create(name, () => barrier.SignalAndWait(TimeSpan.FromSeconds(30)) ? 1 : 0);
+
+        var summary = await BettererRunner.RunAsync(
+            [Test("a"), Test("b")], BettererResultsFile.Create(ResultsPath), maxDegreeOfParallelism: 2);
+
+        Assert.All(summary.Runs, run => Assert.Equal(1, run.Result!.GetValue<long>()));
+    }
+
+    [Fact]
     public async Task IsByteStable_AcrossRuns()
     {
         IBettererTest[] Tests() => new IBettererTest[]

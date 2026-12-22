@@ -25,6 +25,125 @@ public sealed class BettererResultsMergeTests : IDisposable
         Assert.Equal(3, merged["count"].GetValue<long>());
     }
 
+    [Theory]
+    [InlineData(70, 80, 90, 90)] // both went up: 90 is better if bigger is better, and accepted as worse otherwise
+    [InlineData(10, 9.5, 2.5, 2.5)] // both went down
+    [InlineData(80, 80, 90, 90)] // only one side changed
+    [InlineData(80, 90, 80, 90)]
+    [InlineData(5, 3, 8, 5)] // opposite directions: the file does not say which one is better
+    public void Numbers_WithBase_TakeTheOneFurtherFromIt(double origin, double ours, double theirs, double expected)
+    {
+        Assert.Equal(expected, Merge(JsonValue.Create(origin), JsonValue.Create(ours), JsonValue.Create(theirs))!.GetValue<double>());
+    }
+
+    [Fact]
+    public void Decimals_WithoutBase_TakeMinimum()
+    {
+        Assert.Equal(2.5, Merge(null, JsonValue.Create(9.5), JsonValue.Create(2.5))!.GetValue<double>());
+    }
+
+    [Fact]
+    public void Issues_FixedOnEitherSide_AreDropped_AndMovedOnesAreKept()
+    {
+        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 9, "TODO"), ("a.txt", 12, "FIXME"), ("b.txt", 1, "TODO"));
+        var ours = Issues(("a.txt", 4, "TODO"), ("a.txt", 8, "TODO"), ("a.txt", 11, "FIXME"), ("b.txt", 1, "TODO")); // fixed the first
+        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 11, "FIXME")); // fixed the last, and b.txt
+
+        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
+
+        Assert.Equal(new[] { "a.txt" }, merged.Files.Keys);
+        Assert.Equal(new[] { "FIXME", "TODO" }, merged.Files["a.txt"].Select(issue => issue.Message).Order());
+    }
+
+    [Fact]
+    public void Issues_AddedOnEitherSide_AreKept()
+    {
+        var origin = Issues(("a.txt", 1, "TODO"));
+        var ours = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("new.txt", 1, "TODO"));
+        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 90, "TODO"), ("new.txt", 7, "FIXME"));
+
+        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
+
+        Assert.Equal(3, merged.Files["a.txt"].Count);
+        Assert.Equal(2, merged.Files["new.txt"].Count);
+    }
+
+    [Fact]
+    public void TestAddedOnBothSides_KeepsTheResultsOfBoth()
+    {
+        var ours = BettererResultsFile.Create("ours");
+        ours.Set("files", Issues(("a.txt", 1, "TODO")));
+        ours.Set("names", Arr("a", "b"));
+        ours.Set("count", JsonValue.Create(5));
+        var theirs = BettererResultsFile.Create("theirs");
+        theirs.Set("files", Issues(("b.txt", 1, "TODO")));
+        theirs.Set("names", Arr("b", "c"));
+        theirs.Set("count", JsonValue.Create(3));
+
+        var merged = BettererResultsMerge.Merge(ours, theirs, BettererResultsFile.Create("base"));
+
+        Assert.Equal(new[] { "a.txt", "b.txt" }, merged["files"].AsObject().Select(file => file.Key));
+        Assert.Equal(new[] { "a", "b", "c" }, merged["names"].Deserialize<List<string>>());
+        Assert.Equal(3, merged["count"].GetValue<int>());
+    }
+
+    [Fact]
+    public void LastIssueFixed_DropsTheFile_SoTheMergeMatchesACleanRun()
+    {
+        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "FIXME"));
+
+        var merged = Merge(origin, Issues(("a.txt", 5, "FIXME")), Issues(("a.txt", 1, "TODO")));
+
+        Assert.Equal("{}", merged!.ToJsonString());
+    }
+
+    [Fact]
+    public void PlainItems_ChangedOnBothSides_AreMergedAsASet()
+    {
+        var merged = Merge(Arr("a", "b", "c"), Arr("b", "c", "x"), Arr("a", "c", "x", "y"));
+
+        Assert.Equal(new[] { "c", "x", "y" }, merged!.Deserialize<List<string>>());
+    }
+
+    [Fact]
+    public void CustomObjects_KeepEmptyListsAndNulls()
+    {
+        var origin = new JsonObject { ["names"] = Arr("a", "b"), ["note"] = null, ["gone"] = 1, ["count"] = 5 };
+        var ours = new JsonObject { ["names"] = Arr("a"), ["note"] = null, ["gone"] = 1, ["count"] = 4 };
+        var theirs = new JsonObject { ["names"] = Arr("b"), ["note"] = null, ["count"] = 3, ["added"] = 7 };
+
+        var merged = Merge(origin, ours, theirs)!.AsObject();
+
+        Assert.Equal("""{"added":7,"count":3,"names":[],"note":null}""", merged.ToJsonString());
+    }
+
+    private static JsonNode? Merge(JsonNode? origin, JsonNode ours, JsonNode theirs)
+    {
+        static BettererResultsFile File(JsonNode? value)
+        {
+            var file = BettererResultsFile.Create("results");
+            if (value is not null)
+            {
+                file.Set("t", value);
+            }
+
+            return file;
+        }
+
+        return BettererResultsMerge.Merge(File(ours), File(theirs), File(origin)).GetValueOrDefault("t");
+    }
+
+    private static JsonNode Issues(params (string File, int Line, string Message)[] issues)
+    {
+        var result = new BettererFileIssues();
+        foreach (var (file, line, message) in issues)
+        {
+            result.Add(file, line, 1, message.Length, message);
+        }
+
+        return BettererFileIssuesSerializer.Instance.Serialize(result)!;
+    }
+
     [Fact]
     public void Arrays_TakeIntersection()
     {

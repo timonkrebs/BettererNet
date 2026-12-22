@@ -8,7 +8,7 @@ public sealed class BettererFileIssues
     /// <summary>Issues keyed by file path (ordinal-sorted).</summary>
     public IReadOnlyDictionary<string, List<BettererFileIssue>> Files => _files;
 
-    /// <summary>The total number of issues across all files - the metric the constraint compares.</summary>
+    /// <summary>The total number of issues across all files.</summary>
     public int TotalCount => _files.Values.Sum(issues => issues.Count);
 
     /// <summary>Record an issue. The issue's hash is derived from its message, column, and length.</summary>
@@ -40,8 +40,8 @@ public sealed class BettererFileIssues
     }
 
     /// <summary>
-    /// Compare two results by issue hash (per file, as a multiset) to report which issues are new
-    /// and which were fixed - independent of the lines they appear on.
+    /// Compare two results per file to report which issues are new and which were fixed. An issue is
+    /// recognized by its message, so it may move to another line or column within its file.
     /// </summary>
     public static BettererFileIssuesDiff Diff(BettererFileIssues baseline, BettererFileIssues current)
     {
@@ -53,29 +53,34 @@ public sealed class BettererFileIssues
             var baselineIssues = baseline.Files.TryGetValue(file, out var b) ? (IReadOnlyList<BettererFileIssue>)b : [];
             var currentIssues = current.Files.TryGetValue(file, out var c) ? (IReadOnlyList<BettererFileIssue>)c : [];
 
-            added.AddRange(Unmatched(currentIssues, baselineIssues));
-            fixedIssues.AddRange(Unmatched(baselineIssues, currentIssues));
+            // Pair up exact matches (only the line differs) first, so that the issue left over as new is
+            // the right one; then ignore the position altogether, which re-indenting code changes too.
+            var unpairedCurrent = Unmatched(currentIssues, baselineIssues, issue => issue.Hash).ToList();
+            var unpairedBaseline = Unmatched(baselineIssues, currentIssues, issue => issue.Hash).ToList();
+            added.AddRange(Unmatched(unpairedCurrent, unpairedBaseline, issue => issue.Message));
+            fixedIssues.AddRange(Unmatched(unpairedBaseline, unpairedCurrent, issue => issue.Message));
         }
 
         return new BettererFileIssuesDiff { New = added, Fixed = fixedIssues };
     }
 
-    // Issues in `source` whose hashes are not covered (as a multiset) by `other`.
+    // Issues in `source` whose keys are not covered (as a multiset) by `other`.
     private static IEnumerable<BettererFileIssue> Unmatched(
         IReadOnlyList<BettererFileIssue> source,
-        IReadOnlyList<BettererFileIssue> other)
+        IReadOnlyList<BettererFileIssue> other,
+        Func<BettererFileIssue, string> key)
     {
         var available = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var issue in other)
         {
-            available[issue.Hash] = available.GetValueOrDefault(issue.Hash) + 1;
+            available[key(issue)] = available.GetValueOrDefault(key(issue)) + 1;
         }
 
         foreach (var issue in source)
         {
-            if (available.TryGetValue(issue.Hash, out var count) && count > 0)
+            if (available.TryGetValue(key(issue), out var count) && count > 0)
             {
-                available[issue.Hash] = count - 1;
+                available[key(issue)] = count - 1;
             }
             else
             {

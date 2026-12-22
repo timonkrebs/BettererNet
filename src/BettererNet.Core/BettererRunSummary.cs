@@ -23,6 +23,9 @@ public sealed class BettererRunSummary
     /// <summary>The exception thrown by the test function, if <see cref="Status"/> is <see cref="BettererRunStatus.Failed"/>.</summary>
     public Exception? Error { get; init; }
 
+    /// <summary>The date by which the test has to meet its goal, if it has one.</summary>
+    public DateTimeOffset? Deadline { get; init; }
+
     /// <summary>The owner (person or team) responsible for this test's debt, if it was tagged.</summary>
     public string? Owner { get; init; }
 

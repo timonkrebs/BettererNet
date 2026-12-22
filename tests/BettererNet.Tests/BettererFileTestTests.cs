@@ -63,6 +63,51 @@ public sealed class BettererFileTestTests
     }
 
     [Fact]
+    public void Diff_IgnoresColumnMoves_ButReportsTheIssueThatReallyIsNew()
+    {
+        var baseline = new BettererFileIssues().Add("A.cs", 1, 1, 1, "x");
+        var reindented = new BettererFileIssues().Add("A.cs", 1, 5, 1, "x");
+        var added = new BettererFileIssues().Add("A.cs", 1, 9, 1, "x").Add("A.cs", 7, 1, 1, "x");
+
+        Assert.True(BettererFileIssues.Diff(baseline, reindented).IsUnchanged);
+        Assert.Equal(9, Assert.Single(BettererFileIssues.Diff(baseline, added).New).Column); // line 7 is the old one
+    }
+
+    [Theory]
+    [InlineData("A.cs", 1)] // one fixed, one new: the total is the same
+    [InlineData("B.cs", 1)]
+    [InlineData("B.cs", 2)] // two fixed, one new: the total is even smaller
+    public async Task FileTest_NewIssue_IsWorse_HoweverManyWereFixed(string file, int fixedIssues)
+    {
+        var baseline = new BettererFileIssues().Add("A.cs", 1, 1, 1, "keep");
+        for (var i = 0; i < fixedIssues; i++)
+        {
+            baseline.Add("A.cs", 2 + i, 1, 1, $"old {i}");
+        }
+
+        var test = BettererFileTest.Create("t", () => new BettererFileIssues().Add("A.cs", 1, 1, 1, "keep").Add(file, 9, 1, 1, "new"));
+
+        var summary = await test.RunAsync(BettererFileIssuesSerializer.Instance.Serialize(baseline), new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Worse, summary.Status);
+    }
+
+    [Fact]
+    public async Task FileTest_MovedIssue_IsSame_AndDoesNotRequestUpdate_WithOrWithoutAGoal()
+    {
+        var baseline = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("A.cs", 1, 1, 1, "a"));
+        BettererTest<BettererFileIssues> Test(Func<BettererFileIssues, bool>? goal) =>
+            BettererFileTest.Create("t", () => new BettererFileIssues().Add("A.cs", 30, 5, 1, "a"), goal);
+
+        var summary = await Test(null).RunAsync(baseline, new BettererRunContext());
+        var complete = await Test(issues => issues.TotalCount <= 1).RunAsync(baseline, new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Same, summary.Status);
+        Assert.Equal(BettererRunStatus.Complete, complete.Status);
+        Assert.False(summary.ShouldUpdateResults || complete.ShouldUpdateResults);
+    }
+
+    [Fact]
     public async Task FileTest_FewerIssues_IsBetter()
     {
         var baseline = BettererFileIssuesSerializer.Instance.Serialize(

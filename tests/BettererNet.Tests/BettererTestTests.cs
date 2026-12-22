@@ -69,6 +69,45 @@ public sealed class BettererTestTests
     }
 
     [Fact]
+    public async Task Worse_WhenAResultRegressed_EvenIfItStillMeetsTheGoal()
+    {
+        var test = BettererCountTest.Create("t", () => 9, goal: 10);
+
+        var summary = await test.RunAsync(Count(3), Context());
+        var updated = await test.RunAsync(Count(3), Context(update: true));
+
+        Assert.Equal(BettererRunStatus.Worse, summary.Status);
+        Assert.False(summary.ShouldUpdateResults);
+        Assert.Equal(BettererRunStatus.Updated, updated.Status);
+        Assert.True(updated.ShouldUpdateResults);
+    }
+
+    [Fact]
+    public async Task Failed_WhenTheBaselineDoesNotFitTheTest_UntilAnUpdateReplacesIt()
+    {
+        var test = BettererCountTest.Create("t", () => 5);
+        var baseline = new JsonArray("a", "b"); // left over from another kind of test
+
+        var summary = await test.RunAsync(baseline, Context());
+        var updated = await test.RunAsync(baseline, Context(update: true));
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Status);
+        Assert.Contains("baseline of 't' does not fit", summary.Error!.Message);
+        Assert.False(updated.IsFailure);
+        Assert.True(updated.ShouldUpdateResults);
+    }
+
+    [Fact]
+    public void Fingerprint_IsUnavailable_OnceTheDeadlineHasPassed()
+    {
+        BettererTest<long> Test(int days) => new(
+            "t", () => 1, BettererConstraints.Smaller, deadline: DateTimeOffset.UtcNow.AddDays(days), fingerprint: () => "abc");
+
+        Assert.Equal("abc", Test(1).ComputeFingerprint());
+        Assert.Null(Test(-1).ComputeFingerprint()); // the same inputs no longer pass, so nothing may be cached
+    }
+
+    [Fact]
     public async Task Expired_WhenDeadlinePassedAndGoalUnmet()
     {
         var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
@@ -76,6 +115,7 @@ public sealed class BettererTestTests
             .RunAsync(Count(10), Context(now: now));
 
         Assert.Equal(BettererRunStatus.Expired, summary.Status);
+        Assert.Equal(now.AddDays(-1), summary.Deadline);
         Assert.True(summary.IsFailure);
     }
 
