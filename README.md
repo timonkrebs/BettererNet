@@ -104,9 +104,9 @@ public class ArchitectureTests
 }
 ```
 
-`new Betterer()` keys the result by the calling test method name and stores it in
-`.betterer.results` in the test project directory. Pass an explicit `testName` or
-`resultsPath` to the constructor to override either.
+`new Betterer()` keys the result by the calling file and method
+(`ArchitectureTests.InterfacesShouldStartWithI`) and stores it in `.betterer.results` in the test
+project directory. Pass an explicit `testName` or `resultsPath` to the constructor to override either.
 
 ### Seeding the first baseline
 
@@ -214,7 +214,8 @@ improved on its baseline, and is never recorded above the ceiling). In code, wra
 
 `betterernet ci` auto-detects `betterer.json` in the working directory. Tests that need code (Roslyn
 syntax queries, NetArchTest rules) use a **compiled config assembly** — a class library implementing
-`IBettererSuiteProvider`, passed with `--config My.dll`.
+`IBettererSuiteProvider` (with `<EnableDynamicLoading>true</EnableDynamicLoading>` in its project), passed
+with `--config My.dll`.
 
 ```bash
 betterernet start      # run; record improvements, fail on regressions
@@ -231,9 +232,9 @@ Common options: `--results <path>`, `--filter <regex>` (repeatable; a leading `!
 `--reporter <console|github|silent>` (the `github` reporter emits CI annotations + a step-summary
 table), `--sarif <path>` (also write a SARIF report of current issues), `--markdown <path>` (run
 summary to post as a PR comment), `--history <path>` (append a snapshot + render a trend),
-`--cache` (skip tests with unchanged inputs), `--silent`.
+`--cache` (skip tests whose inputs, baseline and config are unchanged), `--silent`.
 
 > Prefer NUnit, MSTest, or TUnit? `BettererNet.NUnit`, `BettererNet.MSTest`, and `BettererNet.TUnit` expose the same `new Betterer().AssertAsync(...)` API.
 
-With `--automerge` configured, git resolves `.betterer.results` conflicts automatically by taking
-the tightest baseline (so no branch's improvements are lost).
+With `--automerge` configured, git resolves `.betterer.results` conflicts automatically by applying
+what both branches fixed and added (so no branch's improvements are lost).
