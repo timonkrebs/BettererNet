@@ -14,7 +14,7 @@
 
   <!-- Shared NuGet package metadata. Only projects without IsPackable=false are packed. -->
   <PropertyGroup>
-    <Version>0.2.0-alpha</Version>
+    <Version>0.2.1-alpha</Version>
     <Authors>BettererNet contributors</Authors>
     <Product>BettererNet</Product>
     <PackageProjectUrl>https://github.com/timonkrebs/BettererNet</PackageProjectUrl>

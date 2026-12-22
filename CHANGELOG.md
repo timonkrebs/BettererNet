@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1-alpha] - 2026-12-22
+
 ### Fixed
 
 - `.betterer.results` has the same line endings on Windows as on Linux. Before, the merge driver on Windows
@@ -91,6 +93,7 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/v0.2.0-alpha...HEAD
-[0.2.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/c5c4ab8...v0.2.0-alpha
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...HEAD
+[0.2.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/865a68e...1df6bb7
+[0.2.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/c5c4ab8...865a68e
 [0.1.0-alpha]: https://github.com/timonkrebs/BettererNet/tree/c5c4ab8
