@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `.betterer.results` has the same line endings on Windows as on Linux. Before, the merge driver on Windows
+  committed CRLF, and the next change from Linux touched every line.
+
 ## [0.2.0-alpha] - 2026-12-22
 
 ### Changed
