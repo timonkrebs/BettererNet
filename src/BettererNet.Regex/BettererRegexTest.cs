@@ -18,7 +18,9 @@ public static class BettererRegexTest
     /// appear and ratchets down as they are removed.
     /// </summary>
     /// <param name="name">The key the result is stored under in the results file.</param>
-    /// <param name="pattern">The regular expression to search for.</param>
+    /// <param name="pattern">
+    /// The regular expression to search for. CRLF counts as LF, unless the pattern contains <c>\r</c>.
+    /// </param>
     /// <param name="includes">Glob patterns (e.g. <c>"**/*.cs"</c>) relative to <paramref name="baseDirectory"/>.</param>
     /// <param name="excludes">
     /// Glob patterns to skip (e.g. <c>"**/obj/**"</c>). Without this, <c>**/*.cs</c> would also scan
@@ -83,11 +85,21 @@ public static class BettererRegexTest
             throw new InvalidDataException($"No file in '{root}' matches {string.Join(", ", includes)}.");
         }
 
+        // Git checks out CRLF on Windows and LF elsewhere, but the baseline is shared. In .NET, `$` does not
+        // match before \r while `.` matches it, so the results would differ. Leave \r to patterns that ask for it.
+        var pattern = regex.ToString();
+        var readsCarriageReturns = pattern.Contains('\r') || pattern.Contains(@"\r", StringComparison.Ordinal);
+
         foreach (var file in matches.Files)
         {
             // The matcher yields forward-slash relative paths; keep them for portable results.
             var path = file.Path.Replace('\\', '/');
             var text = File.ReadAllText(Path.Combine(root, file.Path));
+            if (!readsCarriageReturns)
+            {
+                text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            }
+
             var lineStarts = ComputeLineStarts(text);
 
             foreach (Match match in regex.Matches(text))

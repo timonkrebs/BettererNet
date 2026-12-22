@@ -38,6 +38,37 @@ public sealed class BettererRegexTestTests : IDisposable
         Assert.Equal(3, issue.Column);
     }
 
+    [Theory]
+    [InlineData("TODO.*")] // in .NET, `.` matches \r
+    [InlineData("(?m)TODO$")] // and `$` does not match before it
+    [InlineData(@"\{[^}]*\}")] // a match over several lines
+    public async Task Results_AreTheSame_ForCrlfAndLf(string pattern)
+    {
+        // Git checks out CRLF on Windows and LF on Linux, but both share the baseline.
+        const string content = "class A\n{\n    // TODO one\n    // TODO\n}\n";
+        var test = BettererRegexTest.Create("todos", pattern, new[] { "**/*.cs" }, baseDirectory: _dir);
+
+        WriteFile("a.cs", content);
+        var lf = await test.RunAsync(null, new BettererRunContext());
+        WriteFile("a.cs", content.Replace("\n", "\r\n"));
+        var crlf = await test.RunAsync(null, new BettererRunContext());
+
+        Assert.NotEqual("{}", lf.Result.ToJsonString());
+        Assert.Equal(lf.Result.ToJsonString(), crlf.Result.ToJsonString());
+    }
+
+    [Theory]
+    [InlineData(@"\r\n")]
+    [InlineData("\r\n")]
+    public async Task PatternWithACarriageReturn_SeesTheFileAsItIs(string pattern)
+    {
+        WriteFile("a.cs", "one\r\ntwo\nthree\r\n");
+
+        var issues = await Run(BettererRegexTest.Create("crlf", pattern, new[] { "**/*.cs" }, baseDirectory: _dir));
+
+        Assert.Equal(2, issues.TotalCount);
+    }
+
     [Fact]
     public async Task RespectsGlobIncludes()
     {

@@ -52,7 +52,7 @@
       "properties": {
         "type": { "const": "regex" },
         "pattern": {
-          "description": "A .NET regular expression, matched against the text of each file.",
+          "description": "A .NET regular expression, matched against the text of each file. CRLF counts as LF, unless the pattern contains \\r.",
           "type": "string"
         },
         "includes": {
