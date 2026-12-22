@@ -41,7 +41,8 @@ public sealed class BettererFileIssues
 
     /// <summary>
     /// Compare two results per file to report which issues are new and which were fixed. An issue is
-    /// recognized by its message, so it may move to another line or column within its file.
+    /// recognized by its message, so it may move to another line or column within its file. Of several
+    /// equal issues, those on the closest lines are taken for the known ones.
     /// </summary>
     public static BettererFileIssuesDiff Diff(BettererFileIssues baseline, BettererFileIssues current)
     {
@@ -50,43 +51,18 @@ public sealed class BettererFileIssues
 
         foreach (var file in baseline.Files.Keys.Union(current.Files.Keys, StringComparer.Ordinal))
         {
-            var baselineIssues = baseline.Files.TryGetValue(file, out var b) ? (IReadOnlyList<BettererFileIssue>)b : [];
-            var currentIssues = current.Files.TryGetValue(file, out var c) ? (IReadOnlyList<BettererFileIssue>)c : [];
+            var baselineIssues = baseline.Files.TryGetValue(file, out var b) ? b : [];
+            var currentIssues = current.Files.TryGetValue(file, out var c) ? c : [];
 
             // Pair up exact matches (only the line differs) first, so that the issue left over as new is
             // the right one; then ignore the position altogether, which re-indenting code changes too.
-            var unpairedCurrent = Unmatched(currentIssues, baselineIssues, issue => issue.Hash).ToList();
-            var unpairedBaseline = Unmatched(baselineIssues, currentIssues, issue => issue.Hash).ToList();
-            added.AddRange(Unmatched(unpairedCurrent, unpairedBaseline, issue => issue.Message));
-            fixedIssues.AddRange(Unmatched(unpairedBaseline, unpairedCurrent, issue => issue.Message));
+            var (toCurrent, toBaseline) = BettererPairing.Pair(
+                baselineIssues, currentIssues, issue => issue.Line, issue => issue.Hash, issue => issue.Message);
+            added.AddRange(currentIssues.Where((_, i) => toBaseline[i] < 0));
+            fixedIssues.AddRange(baselineIssues.Where((_, i) => toCurrent[i] < 0));
         }
 
         return new BettererFileIssuesDiff { New = added, Fixed = fixedIssues };
-    }
-
-    // Issues in `source` whose keys are not covered (as a multiset) by `other`.
-    private static IEnumerable<BettererFileIssue> Unmatched(
-        IReadOnlyList<BettererFileIssue> source,
-        IReadOnlyList<BettererFileIssue> other,
-        Func<BettererFileIssue, string> key)
-    {
-        var available = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var issue in other)
-        {
-            available[key(issue)] = available.GetValueOrDefault(key(issue)) + 1;
-        }
-
-        foreach (var issue in source)
-        {
-            if (available.TryGetValue(key(issue), out var count) && count > 0)
-            {
-                available[key(issue)] = count - 1;
-            }
-            else
-            {
-                yield return issue;
-            }
-        }
     }
 }
 

@@ -6,13 +6,19 @@ namespace BettererNet;
 /// Merge of two results files for resolving git conflicts in <c>.betterer.results</c>. Produces the
 /// tightest baseline that preserves both sides' improvements. A test present on only one side is
 /// carried over, and what only one side changed since the common base is taken from that side.
-/// Otherwise the fixed and the added items of both sides are applied to lists (issues are matched by
-/// hash, so a moved line is no change), and of two numbers the one further from the base is kept, or
-/// the base itself if they moved in opposite directions.
+/// Otherwise the fixed and the added items of both sides are applied to lists (issues are recognized
+/// as in <see cref="BettererFileIssues.Diff"/>, so moving one is no change), and of two numbers the one
+/// further from the base is kept, or the base itself if they moved in opposite directions.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Without a base, lists take their intersection and numbers the minimum. The minimum is the weaker
 /// value for a test where bigger is better, so pass the base whenever there is one.
+/// </para>
+/// <para>
+/// The file does not tell which of several equal issues a side fixed. The closest line decides, which can
+/// be wrong after large edits; the next run then finds one issue too many or too few in the baseline.
+/// </para>
 /// </remarks>
 public static class BettererResultsMerge
 {
@@ -113,31 +119,30 @@ public static class BettererResultsMerge
 
     private static JsonArray MergeArrays(JsonArray a, JsonArray b, JsonArray? origin)
     {
-        var countsA = a.CountBy(Identity).ToDictionary();
-        var countsB = b.CountBy(Identity).ToDictionary();
-        var countsBase = origin?.CountBy(Identity).ToDictionary();
-
-        var result = new JsonArray();
-        foreach (var items in a.Concat(b).GroupBy(Identity))
+        IEnumerable<JsonNode?> merged;
+        if (origin is null)
         {
-            var (countA, countB) = (countsA.GetValueOrDefault(items.Key), countsB.GetValueOrDefault(items.Key));
+            // An item that one side lacks counts as fixed there.
+            var (toB, _) = Pair(a, b);
+            merged = a.Where((_, i) => toB[i] >= 0);
+        }
+        else
+        {
+            var (toA, fromA) = Pair(origin, a);
+            var (toB, fromB) = Pair(origin, b);
 
-            // Relative to the base, the fixes and additions of both sides add up. Without a base, an item
-            // that one side lacks counts as fixed there.
-            var count = countsBase is null ? Math.Min(countA, countB) : countA + countB - countsBase.GetValueOrDefault(items.Key);
-            if (!IsIssue(items.First()))
-            {
-                // Two equal issues are two places in the code, but two equal plain values are one and the same.
-                count = Math.Min(count, Math.Max(countA, countB));
-            }
-
-            foreach (var item in items.Take(count))
-            {
-                result.Add(item?.DeepClone());
-            }
+            // Keep what neither side fixed, in the version that changed, and add what either side added. What
+            // both added on the same line comes from the same change and counts once.
+            var kept = origin.Zip(toA, toB)
+                .Where(item => item is { Second: >= 0, Third: >= 0 })
+                .Select(item => Text(a[item.Second]) == Text(item.First) ? b[item.Third] : a[item.Second]);
+            var addedByA = a.Where((_, i) => fromA[i] < 0).ToList();
+            var addedByB = b.Where((_, i) => fromB[i] < 0).ToList();
+            var (_, same) = BettererPairing.Pair(addedByA, addedByB, _ => 0, Text);
+            merged = kept.Concat(addedByA).Concat(addedByB.Where((_, i) => same[i] < 0));
         }
 
-        return result;
+        return new JsonArray(merged.Select(item => item?.DeepClone()).ToArray());
     }
 
     private static JsonObject MergeObjects(JsonObject a, JsonObject b, JsonObject? origin)
@@ -162,10 +167,17 @@ public static class BettererResultsMerge
         return result;
     }
 
-    // Issues are recognized by their hash, which leaves out the line; any other item by its whole value.
-    private static string Identity(JsonNode? item) => IsIssue(item) ? item!["hash"]!.ToJsonString() : item?.ToJsonString() ?? "null";
+    // Issues are recognized as in BettererFileIssues.Diff, any other item by its whole value.
+    private static (int[] ToRight, int[] ToLeft) Pair(JsonArray left, JsonArray right) => BettererPairing.Pair(
+        left,
+        right,
+        item => IsIssue(item) && TryGetNumber(item!["line"], out var line) ? (int)line : 0,
+        item => Text(IsIssue(item) ? item!["hash"] : item),
+        item => Text(IsIssue(item) ? item!["message"] : item));
 
-    private static bool IsIssue(JsonNode? item) => item is JsonObject issue && issue["hash"] is not null;
+    private static bool IsIssue(JsonNode? item) => item is JsonObject issue && issue["hash"] is not null && issue["message"] is not null;
+
+    private static string Text(JsonNode? node) => node?.ToJsonString() ?? "null";
 
     private static bool TryGetNumber(JsonNode? node, out double value)
     {

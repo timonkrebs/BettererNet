@@ -56,6 +56,47 @@ public sealed class BettererResultsMergeTests : IDisposable
     }
 
     [Fact]
+    public void Issues_FixedOnBothSides_CountOnce()
+    {
+        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 9, "FIXME"), ("a.txt", 12, "HACK"));
+        var ours = Issues(("a.txt", 4, "TODO"), ("a.txt", 10, "HACK")); // both removed the first line
+        var theirs = Issues(("a.txt", 4, "TODO"), ("a.txt", 8, "FIXME"));
+
+        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
+
+        Assert.Equal("TODO", Assert.Single(merged.Files["a.txt"]).Message);
+    }
+
+    [Theory]
+    [InlineData(5, 5)] // the same change on both sides, which git merges without a conflict
+    [InlineData(5, 9)]
+    [InlineData(5, 1)]
+    public void Issues_Reindented_AreKeptOnce_AndTheirFixesApply(int oursColumn, int theirsColumn)
+    {
+        var origin = new BettererFileIssues().Add("a.txt", 1, 1, 4, "TODO").Add("a.txt", 2, 1, 5, "FIXME").Add("a.txt", 3, 1, 4, "HACK");
+        var ours = new BettererFileIssues().Add("a.txt", 1, oursColumn, 4, "TODO").Add("a.txt", 2, oursColumn, 4, "HACK");
+        var theirs = new BettererFileIssues().Add("a.txt", 1, theirsColumn, 4, "TODO").Add("a.txt", 2, theirsColumn, 5, "FIXME");
+
+        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(Json(origin), Json(ours), Json(theirs)));
+
+        Assert.Equal("TODO", Assert.Single(merged.Files["a.txt"]).Message);
+
+        static JsonNode Json(BettererFileIssues issues) => BettererFileIssuesSerializer.Instance.Serialize(issues)!;
+    }
+
+    [Fact]
+    public void Issues_AddedByTheSameChangeOnBothSides_AreKeptOnce()
+    {
+        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 9, "HACK"));
+        var ours = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 10, "HACK"));
+        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"));
+
+        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
+
+        Assert.Equal(new[] { "TODO", "TODO" }, merged.Files["a.txt"].Select(issue => issue.Message));
+    }
+
+    [Fact]
     public void Issues_AddedOnEitherSide_AreKept()
     {
         var origin = Issues(("a.txt", 1, "TODO"));

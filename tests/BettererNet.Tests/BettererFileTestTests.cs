@@ -74,6 +74,19 @@ public sealed class BettererFileTestTests
     }
 
     [Theory]
+    [InlineData(new[] { 10, 20 }, new[] { 3, 11, 21 }, 3)] // inserted above both
+    [InlineData(new[] { 10, 20 }, new[] { 10, 15, 21 }, 15)]
+    [InlineData(new[] { 10, 20 }, new[] { 10, 20, 21 }, 21)]
+    [InlineData(new[] { 10 }, new[] { 9, 11 }, 9)] // equally close: the old one moved down
+    public void Diff_OfEqualIssues_ReportsTheNewOne_AndTheFixedOne(int[] few, int[] many, int expectedLine)
+    {
+        static BettererFileIssues Issues(int[] lines) => lines.Aggregate(new BettererFileIssues(), (issues, line) => issues.Add("A.cs", line, 1, 1, "x"));
+
+        Assert.Equal(expectedLine, Assert.Single(BettererFileIssues.Diff(Issues(few), Issues(many)).New).Line);
+        Assert.Equal(expectedLine, Assert.Single(BettererFileIssues.Diff(Issues(many), Issues(few)).Fixed).Line);
+    }
+
+    [Theory]
     [InlineData("A.cs", 1)] // one fixed, one new: the total is the same
     [InlineData("B.cs", 1)]
     [InlineData("B.cs", 2)] // two fixed, one new: the total is even smaller

@@ -444,6 +444,10 @@ could be checked: bad arguments, an unreadable config or results file, or no tes
 **both** branches fixed and added since their common base, so no branch's improvements are lost. Of two
 numbers it keeps the one further from the base, or the base itself if they moved in opposite directions.
 Without a base (`merge <ours> <theirs>`) lists take their intersection and numbers the minimum.
+
+If a file has several equal issues, the closest line decides which of them a branch fixed. After large edits
+that can be wrong. `ci` then fails on the merged branch, and `betterernet start --update` corrects the file.
+
 `betterernet init --automerge` writes a `.gitattributes` entry and configures the git merge driver so
 conflicts resolve automatically:
 
