@@ -38,19 +38,20 @@ public static class BettererCoverageTest
         using var reader = XmlReader.Create(reportPath, settings);
         var document = XDocument.Load(reader);
 
+        var classes = document.Descendants("class").Where(element => !string.IsNullOrEmpty((string?)element.Attribute("filename"))).ToList();
+        if (classes.Count == 0)
+        {
+            // Another format (e.g. OpenCover) or an empty run: no uncovered lines would pass for full coverage.
+            throw new InvalidDataException($"'{reportPath}' contains no coverage data in Cobertura format.");
+        }
+
         // A source file can be split across multiple <class> elements (partial classes), so
         // dedupe by (file, line) to avoid counting an uncovered line more than once.
         var seen = new HashSet<(string File, int Line)>();
 
-        foreach (var classElement in document.Descendants("class"))
+        foreach (var classElement in classes)
         {
-            var filename = (string?)classElement.Attribute("filename");
-            if (string.IsNullOrEmpty(filename))
-            {
-                continue;
-            }
-
-            var path = filename.Replace('\\', '/');
+            var path = classElement.Attribute("filename")!.Value.Replace('\\', '/');
             var lines = classElement.Element("lines");
             if (lines is null)
             {

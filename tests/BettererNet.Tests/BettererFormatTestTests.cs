@@ -42,19 +42,20 @@ public sealed class BettererFormatTestTests : IDisposable
     [Fact]
     public async Task ImportsEveryChangeAcrossFiles()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample)));
+        // The report has absolute paths; the results file must not, since it is committed.
+        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample), baseDirectory: "/work"));
 
         Assert.Equal(3, issues.TotalCount);
-        Assert.True(issues.Files.ContainsKey("/work/src/Program.cs"));
-        Assert.True(issues.Files.ContainsKey("/work/src/Other.cs"));
+        Assert.True(issues.Files.ContainsKey("src/Program.cs"));
+        Assert.True(issues.Files.ContainsKey("src/Other.cs"));
     }
 
     [Fact]
     public async Task ParsesLineColumnAndMessage()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample)));
+        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample), baseDirectory: "/work"));
 
-        var issue = Assert.Single(issues.Files["/work/src/Other.cs"]);
+        var issue = Assert.Single(issues.Files["src/Other.cs"]);
         Assert.Equal(3, issue.Line);
         Assert.Equal(2, issue.Column);
         Assert.Contains("IMPORTS", issue.Message);
@@ -65,9 +66,9 @@ public sealed class BettererFormatTestTests : IDisposable
     public async Task RespectsDiagnosticFilter()
     {
         var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample),
-            diagnostics: new HashSet<string> { "WHITESPACE" }));
+            diagnostics: new HashSet<string> { "WHITESPACE" }, baseDirectory: "/work"));
 
-        var issue = Assert.Single(issues.Files["/work/src/Program.cs"]);
+        var issue = Assert.Single(issues.Files["src/Program.cs"]);
         Assert.Equal(12, issue.Line);
         Assert.Equal(1, issues.TotalCount);
     }
@@ -101,10 +102,34 @@ public sealed class BettererFormatTestTests : IDisposable
     }
 
     [Fact]
-    public async Task NonArrayReport_ReturnsNoIssues()
+    public async Task Paths_AreRelativeToTheReport_ByDefault()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport("{}")));
+        var file = Path.Combine(_dir, "src", "A.cs").Replace('\\', '/');
+        var json = $$"""[ { "FilePath": "{{file}}", "FileChanges": [ { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "WHITESPACE" } ] } ]""";
+
+        var issues = await Run(BettererFormatTest.Create("format", WriteReport(json)));
+
+        Assert.Equal(new[] { "src/A.cs" }, issues.Files.Keys);
+    }
+
+    [Fact]
+    public async Task EmptyReport_IsClean()
+    {
+        var issues = await Run(BettererFormatTest.Create("format", WriteReport("[]")));
 
         Assert.Equal(0, issues.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""[ { "version": "2.1.0", "runs": [] } ]""")]
+    [InlineData("""[ { "FilePath": "A.cs" } ]""")]
+    public async Task AnythingElse_Fails_InsteadOfLookingClean(string json)
+    {
+        var summary = await BettererFormatTest.Create("format", WriteReport(json)).RunAsync(null, new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Status);
+        Assert.Contains("format-report.json", summary.Error!.Message);
     }
 }

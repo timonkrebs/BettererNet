@@ -63,6 +63,18 @@ public sealed class BettererRegexTestTests : IDisposable
     }
 
     [Fact]
+    public async Task NoFileToScan_Fails_InsteadOfLookingClean()
+    {
+        WriteFile("a.txt", "TODO\n");
+
+        var summary = await BettererRegexTest.Create("todos", "TODO", new[] { "**/*.cs" }, baseDirectory: _dir)
+            .RunAsync(null, new BettererRunContext());
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Status);
+        Assert.Contains("**/*.cs", summary.Error!.Message);
+    }
+
+    [Fact]
     public async Task NoMatches_IsClean()
     {
         WriteFile("a.cs", "nothing to see here\n");

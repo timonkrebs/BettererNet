@@ -16,35 +16,49 @@ public static class BettererFormatTest
     /// given, only changes whose <c>DiagnosticId</c> is in the set are tracked (e.g. just
     /// <c>WHITESPACE</c>, or a specific <c>IDExxxx</c> rule); otherwise every reported change counts.
     /// </summary>
+    /// <param name="name">The key the result is stored under in the results file.</param>
+    /// <param name="formatReportPath">Path of the report.</param>
+    /// <param name="diagnostics">The diagnostic IDs to track. Defaults to all.</param>
+    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
+    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
+    /// <param name="baseDirectory">
+    /// The absolute paths in the report are stored relative to this directory, so that the results file fits
+    /// every machine. Defaults to the directory of the report.
+    /// </param>
     public static BettererTest<BettererFileIssues> Create(
         string name,
         string formatReportPath,
         ISet<string>? diagnostics = null,
         Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null) =>
-        BettererFileTest.Create(
+        DateTimeOffset? deadline = null,
+        string? baseDirectory = null)
+    {
+        var root = Path.GetFullPath(baseDirectory ?? Path.GetDirectoryName(Path.GetFullPath(formatReportPath))!);
+        return BettererFileTest.Create(
             name,
-            () => Parse(formatReportPath, diagnostics),
+            () => Parse(formatReportPath, diagnostics, root),
             goal,
             deadline,
             fingerprint: () => BettererFileFingerprint.Compute(new[] { formatReportPath }));
+    }
 
-    private static BettererFileIssues Parse(string reportPath, ISet<string>? diagnostics)
+    private static BettererFileIssues Parse(string reportPath, ISet<string>? diagnostics, string baseDirectory)
     {
-        var issues = new BettererFileIssues();
-        if (JsonNode.Parse(File.ReadAllText(reportPath)) is not JsonArray documents)
-        {
-            return issues;
-        }
+        // Skipping what does not look like a report would find no issues and pass for a perfect result.
+        InvalidDataException NotAReport() => new($"'{reportPath}' is not a `dotnet format` report.");
 
-        foreach (var document in documents.OfType<JsonObject>())
+        var issues = new BettererFileIssues();
+        foreach (var node in JsonNode.Parse(File.ReadAllText(reportPath)) as JsonArray ?? throw NotAReport())
         {
-            // Prefer the absolute path; fall back to the file name so an issue is never dropped.
-            var path = document["FilePath"]?.GetValue<string>() ?? document["FileName"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(path) || document["FileChanges"] is not JsonArray changes)
+            // Prefer the full path; fall back to the file name so an issue is never dropped.
+            var document = node as JsonObject;
+            var path = document?["FilePath"]?.GetValue<string>() ?? document?["FileName"]?.GetValue<string>();
+            if (string.IsNullOrEmpty(path) || document?["FileChanges"] is not JsonArray changes)
             {
-                continue;
+                throw NotAReport();
             }
+
+            path = Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory, path) : path;
 
             foreach (var change in changes.OfType<JsonObject>())
             {
