@@ -59,6 +59,18 @@ public sealed class BettererResultsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_WritesTheSameLineEndings_OnEverySystem()
+    {
+        // The file is committed, and the merge driver hands it to git as it is. With CRLF from Windows and
+        // LF from Linux, every other commit would change the whole file.
+        var file = BettererResultsFile.Create(ResultsPath);
+        file.Set("TestA", Arr("a"));
+        await file.SaveAsync();
+
+        Assert.DoesNotContain('\r', await File.ReadAllTextAsync(ResultsPath));
+    }
+
+    [Fact]
     public void Set_ReturnsFalse_WhenCanonicalValueUnchanged()
     {
         var file = BettererResultsFile.LoadAsync(ResultsPath).Result;

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `.betterer.results` has the same line endings on Windows as on Linux. Before, the merge driver on Windows
+  committed CRLF, and the next change from Linux touched every line.
+- Regex tests give the same results for files with CRLF and LF. Before, `$` did not match at the end of a
+  line with CRLF, so a baseline from Linux did not fit on Windows. A test with such a pattern can now report
+  issues on Windows that it missed before; accept them once with `betterernet start --update`. A pattern that
+  asks for a carriage return, such as `\r\n`, still sees the file as it is.
+- `--cache` ignores the cache of another version. Before, `ci` could stay green after an update although the
+  new version finds more.
+
 ## [0.2.0-alpha] - 2026-12-22
 
 ### Changed

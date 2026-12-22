@@ -20,6 +20,8 @@ public sealed class BettererResultsFile
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
         WriteIndented = true,
+        // The default is CRLF on Windows, which would change every line of the committed file.
+        NewLine = "\n",
         // Results files are read and merged by humans; keep `+`, backticks etc. unescaped.
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };

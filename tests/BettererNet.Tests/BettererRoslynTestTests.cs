@@ -120,7 +120,8 @@ public sealed class BettererRoslynTestTests : IDisposable
 
         Assert.Equal(new[] { "A.cs" }, diagnostics.Files.Keys);
         Assert.Equal(new[] { "A.cs" }, classes.Files.Keys);
-        Assert.False(Path.IsPathRooted(Assert.Single(byDefault.Files.Keys)));
+        // The default is the current directory. On Windows that can be another drive, where a path stays absolute.
+        Assert.Equal(Path.GetRelativePath(Directory.GetCurrentDirectory(), path).Replace('\\', '/'), Assert.Single(byDefault.Files.Keys));
     }
 }
 
