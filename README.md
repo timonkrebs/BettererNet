@@ -7,8 +7,11 @@ Allows incremental improvements of .NET architecture for large teams, or a legac
 Inspired by [betterer](https://github.com/phenomnomnominal/betterer) but for .NET.
 
 > **Status:** functional parity with `betterer`'s core, plus .NET-native extensions. See
-> **[DOCUMENTATION.md](DOCUMENTATION.md)** for the full user guide, and [ROADMAP.md](ROADMAP.md) for
-> the plan and what's implemented.
+> **[DOCUMENTATION.md](https://github.com/timonkrebs/BettererNet/blob/main/DOCUMENTATION.md)**
+> for the full user guide, [CHANGELOG.md](https://github.com/timonkrebs/BettererNet/blob/main/CHANGELOG.md)
+> for breaking changes between versions, and
+> [ROADMAP.md](https://github.com/timonkrebs/BettererNet/blob/main/ROADMAP.md) for the plan and
+> what's implemented.
 
 ## How it works
 
@@ -22,7 +25,7 @@ violations, lint findings, etc.). BettererNet records an accepted **baseline** a
   `.betterer.results` file that you commit to source control.
 
 **BettererNet uses BettererNet:** this repo's CI runs `betterernet ci` against its own committed
-baseline (see [`betterer.json`](betterer.json)), so new `#pragma warning disable`, `async void`,
+baseline (see [`betterer.json`](https://github.com/timonkrebs/BettererNet/blob/main/betterer.json)), so new `#pragma warning disable`, `async void`,
 `NotImplementedException`, or sync-over-async calls fail the build.
 
 ## Repository layout
@@ -52,7 +55,7 @@ dotnet build BettererNet.sln
 ```
 
 The shipped packages under `src/` build with warnings as errors and must document their public
-API with XML comments (see [`src/Directory.Build.props`](src/Directory.Build.props)); tests,
+API with XML comments (see [`src/Directory.Build.props`](https://github.com/timonkrebs/BettererNet/blob/main/src/Directory.Build.props)); tests,
 samples and tools are exempt.
 
 xUnit, NUnit and MSTest run on VSTest; TUnit runs on
@@ -74,7 +77,12 @@ dotnet run --project tests/BettererNet.TUnit.Tests
 
 ## Usage (xUnit)
 
-Reference `BettererNet.Xunit` from your test project, then assert against the baseline:
+Add `BettererNet.Xunit` to your test project, then assert against the baseline:
+
+```bash
+dotnet add package BettererNet.Xunit --prerelease
+dotnet add package NetArchTest.eNhancedEdition   # only for this example
+```
 
 ```csharp
 using System.Linq;
@@ -191,7 +199,7 @@ await new Betterer().AssertAsync(BettererFormatTest.Create("Format", "format-rep
 Install the tool, then define a suite — declaratively or in code:
 
 ```bash
-dotnet tool install --global BettererNet.Cli   # run as `betterernet`
+dotnet tool install --global BettererNet.Cli --prerelease   # run as `betterernet`
 ```
 
 **Declarative `betterer.json`** (no code; covers the data-driven tests — regex, coverage, SARIF, dotnet-format):

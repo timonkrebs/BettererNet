@@ -187,7 +187,7 @@ At functional parity, the highest-value work is making BettererNet *adoptable* a
 
 **Tier 1 — adoption blockers ✅ done:**
 - ✅ **NuGet packages + global tool** — all packable projects (13) pack with shared metadata; the CLI
-  ships as `dotnet tool install -g BettererNet.Cli` (run `betterernet`) and bundles the data-driven
+  ships as `dotnet tool install -g BettererNet.Cli --prerelease` (run `betterernet`) and bundles the data-driven
   integrations. A `release` workflow publishes them to nuget.org on a `v*` tag (see
   [RELEASING.md](RELEASING.md)). (A dedicated `dotnet new` template is still nice-to-have;
   `betterernet init` scaffolds a `betterer.json` for now.)
@@ -267,7 +267,7 @@ hashing + `--cache`; a **PR-comment reporter** (`--markdown`); a **trend/history
 
 **Releasing & dogfooding:** a `release` workflow publishes to nuget.org on a `v*` tag, and BettererNet
 now guards its own codebase — CI runs `betterernet ci` against a committed baseline (`betterer.json`).
-Next: cut the `v0.1.0-alpha` tag — nuget.org Trusted Publishing (OIDC) is configured, so no API key is needed.
+The packages are on nuget.org since `0.1.0-alpha`; [RELEASING.md](RELEASING.md) describes the next release.
 
 **The planned roadmap is complete.** Further work would be opportunistic — an MSBuild/`dotnet build`
 task, reporters for other CI systems (Azure DevOps, TeamCity), or a cross-process-safe results file —

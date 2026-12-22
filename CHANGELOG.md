@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-alpha] - 2026-12-22
+
 ### Changed
 
 - **Breaking:** file tests (regex, coverage, SARIF, dotnet-format, Roslyn) fail on every new issue, even if
@@ -19,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that the results file fits every machine. Record such a baseline once more with `--update`.
 - **Breaking:** the xUnit and MSTest adapters throw a `BettererAssertionException` and no longer depend on
   the framework, so they also work with xUnit v3 and MSTest 3. The NUnit adapter needs NUnit 3.10 or later.
+- **Breaking:** `BettererNet.NetArchTest` uses the maintained fork `NetArchTest.eNhancedEdition`. Remove a
+  direct reference to `NetArchTest.Rules`, which defines the same types. Nested types are stored as
+  `Outer+Nested` instead of `Outer/Nested`; accept them once with `BETTERER_UPDATE=1`. `FailingTypes` now
+  returns `IType`; its `ReflectionType.FullName` is the name that `FullName` used to be.
 - **Breaking:** unknown keys and wrong types in `betterer.json` are errors, and without a `results` key the
   results file is the one beside `betterer.json`, not the one in the current directory.
 - **Breaking:** the CLI exits with 2 instead of 0 when there is no config or no test to run.
@@ -49,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A damaged results file, an invalid `--filter`, duplicate test names and a baseline that does not fit the
   test are reported without a stack trace; a damaged cache is ignored.
 
-## [0.1.0-alpha] - 2026-06-14
+## [0.1.0-alpha] - 2026-07-20
 
 First public alpha. Functional parity with [betterer](https://github.com/phenomnomnominal/betterer)'s
 core, plus .NET-native extensions.
@@ -72,5 +78,6 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/v0.1.0-alpha...HEAD
-[0.1.0-alpha]: https://github.com/timonkrebs/BettererNet/releases/tag/v0.1.0-alpha
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/v0.2.0-alpha...HEAD
+[0.2.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/c5c4ab8...v0.2.0-alpha
+[0.1.0-alpha]: https://github.com/timonkrebs/BettererNet/tree/c5c4ab8
