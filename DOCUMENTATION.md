@@ -127,9 +127,9 @@ Input that a test cannot use **fails the run** (`Failed`) rather than counting a
 that is missing, empty or in another format, a pattern that matches no file, an analyzer that crashes.
 
 The results file is committed, so absolute paths are stored **relative to a base directory**. For SARIF
-and `dotnet format` reports that is the report's own directory, for `BettererRoslynTest` the current one;
-pass `baseDirectory:` to choose another. In a test framework the current directory is the build output,
-so use e.g. `baseDirectory: BettererAssertions.FindProjectDirectory()` there.
+and `dotnet format` reports that is the report's own directory, for `BettererRoslynTest` and
+`BettererRegexTest`, which also searches there, the current one. In a test framework the current directory
+is the build output, so pass another, e.g. `baseDirectory: BettererAssertions.FindProjectDirectory()`.
 
 ### Regex
 

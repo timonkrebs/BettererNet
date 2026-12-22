@@ -146,9 +146,10 @@ await new Betterer().AssertAsync(BettererFileTest.Create("Analyzer", () =>
 `BettererNet.Regex` and `BettererNet.Roslyn` provide ready-made file tests:
 
 ```csharp
-// Regex: ban a pattern and burn down existing matches.
+// Regex: ban a pattern and burn down existing matches. Tests run in their build output, so say where to look.
 await new Betterer().AssertAsync(
-    BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "**/*.cs" }));
+    BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "**/*.cs" },
+        baseDirectory: Path.Combine(BettererAssertions.FindProjectDirectory(), "../../src")));
 
 // Roslyn compiler diagnostics: adopt nullable reference types incrementally.
 await new Betterer().AssertAsync(BettererRoslynTest.Diagnostics(
