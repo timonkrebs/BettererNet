@@ -28,7 +28,7 @@ public class BettererNUnitTests
     {
         await Seed("count", 2);
 
-        Assert.ThrowsAsync<AssertionException>(() =>
+        await Assert.ThrowsAsync<AssertionException>(() =>
             new Betterer("count", ResultsPath).AssertAsync(BettererCountTest.Create("count", () => 5)));
     }
 
