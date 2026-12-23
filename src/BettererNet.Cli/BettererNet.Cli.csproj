@@ -7,6 +7,8 @@
 
     <!-- Distributed as a global tool: `dotnet tool install -g BettererNet.Cli`, run as `betterernet`. -->
     <PackAsTool>true</PackAsTool>
+    <!-- Also start where only a newer major version of .NET is installed. -->
+    <RollForward>Major</RollForward>
     <ToolCommandName>betterernet</ToolCommandName>
     <PackageId>BettererNet.Cli</PackageId>
     <IsPackable>true</IsPackable>

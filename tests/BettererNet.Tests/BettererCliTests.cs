@@ -28,6 +28,15 @@ public sealed class BettererCliTests : IDisposable
         await file.SaveAsync();
     }
 
+    // Unless its runtime configuration allows it, a tool for .NET 10 does not start where only .NET 11 is installed.
+    [Fact]
+    public void Tool_MayRunOnANewerMajorVersionOfDotNet()
+    {
+        var config = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "betterernet.runtimeconfig.json")));
+
+        Assert.Equal("Major", config?["runtimeOptions"]?["rollForward"]?.GetValue<string>());
+    }
+
     private static IBettererTest Count(string name, long value) => BettererCountTest.Create(name, () => value);
 
     [Fact]
