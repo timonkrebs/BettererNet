@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--reporter github` puts new issues on the right line of a pull request if `betterer.json` is in a
   subdirectory. Before, the paths did not start at the root of the repository.
+- `--reporter github` writes UTF-8 on Windows too. Before, characters such as `ü` in a path or a message could
+  arrive damaged.
 - `--reporter github` says when a test exceeds its budget or misses its deadline. Before, it only said that the
   test got worse or expired.
 - Reports show both the owner and the budget if `WithOwnership` is called once for each. Before, they left out

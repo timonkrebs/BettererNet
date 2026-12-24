@@ -496,8 +496,8 @@ public static class BettererCli
             ? new BettererSilentReporter()
             : options.ReporterName?.ToLowerInvariant() switch
             {
-                "azure" => new BettererAzurePipelinesReporter(baseDirectory: baseDirectory),
-                "github" => new BettererGitHubActionsReporter(baseDirectory: baseDirectory),
+                "azure" => new BettererAzurePipelinesReporter(OpenUtf8Output(), baseDirectory: baseDirectory),
+                "github" => new BettererGitHubActionsReporter(OpenUtf8Output(), baseDirectory: baseDirectory),
                 "silent" => new BettererSilentReporter(),
                 _ => new BettererConsoleReporter(),
             };
@@ -520,6 +520,9 @@ public static class BettererCli
 
         return extras.Count == 0 ? primary : new BettererCompositeReporter(extras.Prepend(primary).ToArray());
     }
+
+    // CI systems read UTF-8, but on Windows Console.Out writes in the code page of the console.
+    private static TextWriter OpenUtf8Output() => new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
 
     private static void Report(IBettererReporter reporter, BettererSuiteSummary summary)
     {
