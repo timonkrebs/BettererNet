@@ -243,7 +243,7 @@ betterernet start      # run; record improvements, fail on regressions
 betterernet ci         # fail if the results file is out of date or regressed (no write)
 betterernet watch      # re-run on .cs changes
 betterernet precommit  # run, then `git add` the results
-betterernet results    # print the current results file
+betterernet results    # sum up the recorded issues by rule and folder
 betterernet init       # scaffold a starter betterer.json (--automerge also sets up the git merge driver)
 betterernet merge <base> <ours> <theirs>   # resolve a .betterer.results conflict
 ```

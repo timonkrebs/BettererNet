@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `betterernet results` shows where to start: the most frequent rules of each test, and the folders and files
+  with the most issues. It also names the owner and the budget of a test, and `--filter` selects tests.
+- `IBettererTest` has the optional members `Owner` and `Budget`.
+
+### Fixed
+
+- Reports show both the owner and the budget if `WithOwnership` is called once for each. Before, they left out
+  what the first call had set.
+
 ## [0.3.0-alpha] - 2026-12-24
 
 ### Added

@@ -217,6 +217,140 @@ public sealed class BettererCliTests : IDisposable
         Assert.Equal(2, await BettererCli.RunAsync(["merge", ResultsPath, ResultsPath], []));
     }
 
+    private async Task<string> ResultsAsync(IBettererTest[] tests, params string[] filters)
+    {
+        var output = new StringWriter();
+        Assert.Equal(0, await BettererCli.ResultsAsync(tests, Options(filters: filters), output));
+        return output.ToString().ReplaceLineEndings("\n").TrimEnd();
+    }
+
+    private async Task SaveAsync(params (string Name, JsonNode Result)[] results)
+    {
+        var file = BettererResultsFile.Create(ResultsPath);
+        foreach (var (name, result) in results)
+        {
+            file.Set(name, result);
+        }
+
+        await file.SaveAsync();
+    }
+
+    [Fact]
+    public async Task Results_ShowRulesFilesAndOwner()
+    {
+        var warnings = new BettererFileIssues()
+            .Add("Program.cs", line: 1, column: 1, length: 4, "TODO")
+            .Add("src/A.cs", line: 1, column: 1, length: 1, "CS8602: Dereference of a possibly null reference.")
+            .Add("src/A.cs", line: 2, column: 1, length: 1, "CS8602: Dereference of a possibly null reference.")
+            .Add("src/A.cs", line: 3, column: 1, length: 1, "CS0219: The variable 'a' is assigned but its value is never used")
+            .Add("src/B.cs", line: 1, column: 1, length: 1, "CS0219: The variable 'b' is assigned but its value is never used")
+            .Add("src/B.cs", line: 2, column: 1, length: 1, "CS0219: The variable 'c' is assigned but its value is never used");
+        await SaveAsync(
+            ("Clean", new JsonObject()),
+            ("Layering", new JsonArray("App.Order", "App.Cart")),
+            ("Size", 120),
+            ("Warnings", BettererFileIssuesSerializer.Instance.Serialize(warnings)!));
+
+        var output = await ResultsAsync([Count("Warnings", 0).WithOwnership("@platform-team", budget: 50)]);
+
+        // A rule whose messages differ is listed without a message.
+        Assert.Equal($"""
+            Results file: {ResultsPath}
+            Tracked tests: 4
+              - Clean: 0 issue(s) across 0 file(s)
+              - Layering: 2 issue(s)
+                  Most affected:
+                    2  App
+                    1    Cart
+                    1    Order
+              - Size: 120
+              - Warnings (owner: @platform-team): 6 issue(s) across 3 file(s), budget: 50
+                  Most frequent:
+                    3  CS0219
+                    2  CS8602: Dereference of a possibly null reference.
+                    1  TODO
+                  Most affected:
+                    5  src
+                    3    A.cs
+                    2    B.cs
+                    1  Program.cs
+            """.ReplaceLineEndings("\n"), output);
+    }
+
+    [Fact]
+    public async Task Results_ShowTheLargestNumbersOnly()
+    {
+        // The module M03 has three files with an issue of the rule R03, and so on.
+        var issues = new BettererFileIssues();
+        for (var module = 1; module <= 11; module++)
+        {
+            for (var file = 1; file <= module; file++)
+            {
+                var text = module == 11 ? new string('x', 200) : "The same";
+                issues.Add($"src/App/M{module:D2}/{file}.cs", line: 1, column: 1, length: 1, $"R{module:D2}: {text}\nDetails {file}");
+            }
+        }
+
+        await SaveAsync(("Warnings", BettererFileIssuesSerializer.Instance.Serialize(issues)!));
+
+        // `src` has nothing but `App`, and the only file of `M01` is among the 67 others.
+        Assert.EndsWith($"""
+              - Warnings: 66 issue(s) across 66 file(s)
+                  Most frequent:
+                    11  R11: {new string('x', 95)}...
+                    10  R10: The same
+                     9  R09: The same
+                     8  R08: The same
+                     7  R07: The same
+                     6  R06: The same
+                     5  R05: The same
+                     4  R04: The same
+                     3  R03: The same
+                     2  R02: The same
+                    ... and 1 more
+                  Most affected:
+                    66  src/App
+                    11    M11
+                    10    M10
+                     9    M09
+                     8    M08
+                     7    M07
+                     6    M06
+                     5    M05
+                     4    M04
+                     3    M03
+                    ... and 67 more
+            """.ReplaceLineEndings("\n"), await ResultsAsync([]));
+    }
+
+    [Fact]
+    public async Task Results_OfCustomTests_MayHaveAnyShape()
+    {
+        await SaveAsync(
+            ("Files", new JsonObject { ["src/a.cs"] = new JsonArray("Too long", "", 3, null, new JsonObject { ["line"] = "5" }), ["src/b.cs"] = 1 }),
+            ("Numbers", new JsonArray(1, 2)),
+            ("Text", "ok"));
+
+        Assert.EndsWith("""
+              - Files: 5 issue(s) across 2 file(s)
+                  Most frequent:
+                    1  Too long
+                  Most affected:
+                    5  src/a.cs
+              - Numbers: 2 issue(s)
+              - Text: "ok"
+            """.ReplaceLineEndings("\n"), await ResultsAsync([]));
+    }
+
+    [Fact]
+    public async Task Results_CanBeFiltered()
+    {
+        await SaveAsync(("alpha", 1), ("beta", 2));
+
+        Assert.EndsWith("Tracked tests: 1\n  - beta: 2", await ResultsAsync([], "!alpha"));
+        Assert.Equal(2, await BettererCli.ResultsAsync([], Options(filters: "gamma"), new StringWriter()));
+    }
+
     [Fact]
     public async Task Cache_IsDiscarded_WhenTheConfigChanges()
     {

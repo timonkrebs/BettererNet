@@ -50,7 +50,7 @@ public static class BettererCli
             "ci" => await CiAsync(tests, options, cancellationToken).ConfigureAwait(false),
             "precommit" => await PrecommitAsync(tests, options, cancellationToken).ConfigureAwait(false),
             "watch" => await WatchAsync(tests, options, cancellationToken).ConfigureAwait(false),
-            "results" => await ResultsAsync(options, cancellationToken).ConfigureAwait(false),
+            "results" => await ResultsAsync(tests, options, cancellationToken: cancellationToken).ConfigureAwait(false),
             _ => Unknown(command),
         };
     }
@@ -110,15 +110,32 @@ public static class BettererCli
         return code;
     }
 
-    /// <summary>Print the contents of the results file.</summary>
-    public static async Task<int> ResultsAsync(BettererCliOptions options, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Sum up the results file without running a test: how many issues each test has, which are the most frequent,
+    /// and which files or folders have the most.
+    /// </summary>
+    public static async Task<int> ResultsAsync(
+        IEnumerable<IBettererTest> tests, BettererCliOptions options, TextWriter? output = null, CancellationToken cancellationToken = default)
     {
+        output ??= Console.Out;
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine($"Results file: {Path.GetFullPath(options.ResultsPath)}");
-        Console.WriteLine($"Tracked tests: {resultsFile.Results.Count}");
-        foreach (var (name, value) in resultsFile.Results)
+        var results = Filter(resultsFile.Results, result => result.Key, options.Filters).ToList();
+        if (results.Count == 0 && options.Filters.Count > 0)
         {
-            Console.WriteLine($"  - {name}: {Describe(value)}");
+            Console.Error.WriteLine(DescribeNoMatch(options));
+            return 2;
+        }
+
+        var testsByName = tests.ToLookup(test => test.Name, StringComparer.Ordinal);
+        output.WriteLine($"Results file: {Path.GetFullPath(options.ResultsPath)}");
+        output.WriteLine($"Tracked tests: {results.Count}");
+        foreach (var (name, value) in results)
+        {
+            var test = testsByName[name].FirstOrDefault();
+            var owner = test?.Owner is { } person ? $" (owner: {person})" : "";
+            var budget = test?.Budget is { } limit ? $", budget: {limit}" : "";
+            output.WriteLine($"  - {name}{owner}: {Describe(value)}{budget}");
+            BettererResultsOverview.Write(output, value);
         }
 
         return 0;
@@ -411,11 +428,11 @@ public static class BettererCli
     private static List<IBettererTest> Select(IEnumerable<IBettererTest> tests, BettererCliOptions options)
     {
         var all = tests.ToList();
-        var selected = Filter(all, options.Filters).ToList();
+        var selected = Filter(all, test => test.Name, options.Filters).ToList();
         if (selected.Count == 0)
         {
             Console.Error.WriteLine(
-                all.Count > 0 ? $"No test matches --filter {string.Join(", ", options.Filters)}."
+                all.Count > 0 ? DescribeNoMatch(options)
                 : options.ConfigPath is not null ? $"'{options.ConfigPath}' defines no tests."
                 : "No betterer.json found in the current directory. Pass --config, or create one with `betterernet init`.");
         }
@@ -423,7 +440,9 @@ public static class BettererCli
         return selected;
     }
 
-    private static IEnumerable<IBettererTest> Filter(IEnumerable<IBettererTest> tests, IReadOnlyList<string> filters)
+    private static string DescribeNoMatch(BettererCliOptions options) => $"No test matches --filter {string.Join(", ", options.Filters)}.";
+
+    private static IEnumerable<T> Filter<T>(IEnumerable<T> tests, Func<T, string> nameOf, IReadOnlyList<string> filters)
     {
         if (filters.Count == 0)
         {
@@ -445,8 +464,8 @@ public static class BettererCli
         }
 
         return tests.Where(test =>
-            !negatives.Any(pattern => pattern.IsMatch(test.Name)) &&
-            (positives.Count == 0 || positives.Any(pattern => pattern.IsMatch(test.Name))));
+            !negatives.Any(pattern => pattern.IsMatch(nameOf(test))) &&
+            (positives.Count == 0 || positives.Any(pattern => pattern.IsMatch(nameOf(test)))));
     }
 
     private static Regex CreateFilter(string pattern)
