@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0-alpha] - 2026-12-24
+
 ### Added
 
 - Build tests track the warnings of the compiler and the analyzers for a whole solution: `"type": "build"`
@@ -19,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `betterernet` also starts where only a newer version of .NET is installed, such as .NET 11. Before, it
   asked to install .NET 10.
 - `betterernet watch` no longer starts a run when a build writes files to `bin` or `obj`.
+- The examples for architecture tests in the README and the documentation compile again. Since 0.2.0-alpha,
+  `HaveDependencyOn` is called `HaveDependencyOnAny`.
 
 ## [0.2.1-alpha] - 2026-12-22
 
@@ -106,7 +110,8 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...HEAD
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...HEAD
+[0.3.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...e8b58fc
 [0.2.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/865a68e...1df6bb7
 [0.2.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/c5c4ab8...865a68e
 [0.1.0-alpha]: https://github.com/timonkrebs/BettererNet/tree/c5c4ab8
