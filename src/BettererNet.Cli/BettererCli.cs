@@ -124,7 +124,9 @@ public static class BettererCli
         return 0;
     }
 
-    /// <summary>Run once, then re-run whenever a <c>.cs</c> file under the current directory changes.</summary>
+    /// <summary>
+    /// Run once, then re-run whenever a <c>.cs</c> file under the current directory changes, except in <c>bin</c> and <c>obj</c>.
+    /// </summary>
     public static async Task<int> WatchAsync(IEnumerable<IBettererTest> tests, BettererCliOptions options, CancellationToken cancellationToken = default)
     {
         var testList = tests.ToList();
@@ -141,11 +143,19 @@ public static class BettererCli
         };
 
         using var signal = new SemaphoreSlim(0);
-        void OnChange(object _, FileSystemEventArgs __) => signal.Release();
+        void OnChange(object _, FileSystemEventArgs change)
+        {
+            // A test may build the code, and the files that this generates must not start the next run.
+            if (change.Name?.Split('/', '\\').Any(folder => folder is "bin" or "obj") != true)
+            {
+                signal.Release();
+            }
+        }
+
         watcher.Changed += OnChange;
         watcher.Created += OnChange;
         watcher.Deleted += OnChange;
-        watcher.Renamed += (_, _) => signal.Release();
+        watcher.Renamed += OnChange;
 
         Console.WriteLine("Watching for changes (Ctrl+C to stop)...");
         try

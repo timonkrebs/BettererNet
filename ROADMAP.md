@@ -13,9 +13,9 @@ and to add `.NET`-native capabilities on top.
 > merge/automerge/`--workers`, a GitHub Actions reporter, **NuGet packaging + the global tool, and a
 > declarative `betterer.json`, diff-surfacing reporters, SARIF export, NUnit + MSTest + TUnit adapters,
 > MSBuild-workspace loading, content-based hashing + `--cache`, a PR-comment reporter (`--markdown`),
-> a trend/history report (`--history`), a nullable-adoption preset, per-test ownership & budgets, and a
-> `dotnet format` integration** are in place — **the planned roadmap is complete**. Section 1 below
-> describes the pre-Phase-0 baseline.
+> a trend/history report (`--history`), a nullable-adoption preset, per-test ownership & budgets, a
+> `dotnet format` integration, and build tests for the warnings of a whole solution** are in place —
+> **the planned roadmap is complete**. Section 1 below describes the pre-Phase-0 baseline.
 
 ---
 
@@ -218,6 +218,8 @@ At functional parity, the highest-value work is making BettererNet *adoptable* a
   `dotnet format --verify-no-changes --report` JSON report (whitespace, imports, analyzer/style fixes),
   with an optional `DiagnosticId` filter; also a declarative `"type": "format"`. Adopt a strict
   `.editorconfig` one rule at a time.
+- ✅ **Build tests** — `BettererBuildTest` (`BettererNet.Sarif`; `"type": "build"`) runs `dotnet build` and
+  tracks what the compiler and the analyzers report in all projects of a solution, with no setup in them.
 - ✅ **SARIF export** — `--sarif <path>` writes a SARIF 2.1.0 report of the current issues (composes
   with any reporter; round-trips through SARIF import; feeds GitHub Code Scanning).
 
@@ -245,7 +247,7 @@ At functional parity, the highest-value work is making BettererNet *adoptable* a
 6. ✅ **`dotnet format` integration** — `BettererFormatTest` ingests a `dotnet format` report to incrementally tighten style rules.
 7. ✅ **Per-test ownership & budgets** — assign owners/teams to debt and a hard budget per test (serves the "large teams" promise).
 8. **HTML/markdown trend report** — visualize debt burning down over time.
-9. **Solution-wide discovery** — point at a `.sln`, auto-enumerate projects (the InspectCode app already gestures at this).
+9. ✅ **Solution-wide discovery** — `BettererBuildTest` takes a `.sln` and tracks the warnings of all its projects.
 
 ---
 

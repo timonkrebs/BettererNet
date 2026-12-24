@@ -18,6 +18,7 @@
       "additionalProperties": {
         "oneOf": [
           { "$ref": "#/definitions/regex" },
+          { "$ref": "#/definitions/build" },
           { "$ref": "#/definitions/coverage" },
           { "$ref": "#/definitions/sarif" },
           { "$ref": "#/definitions/format" }
@@ -68,6 +69,30 @@
           "type": "string"
         },
         "ignoreCase": { "type": "boolean", "default": false },
+        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "owner": { "$ref": "#/definitions/owner" },
+        "budget": { "$ref": "#/definitions/budget" }
+      }
+    },
+    "build": {
+      "description": "Build a project or solution and track the warnings of the compiler and the analyzers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "build" },
+        "project": {
+          "description": "Path of the project or solution, or of the directory that holds it. Defaults to the directory of this file.",
+          "type": "string"
+        },
+        "diagnostics": {
+          "description": "The diagnostic IDs to track, e.g. CA1822 or CA18*, or nullable for all warnings about nullable reference types. They count even if they are only suggestions. Defaults to all warnings.",
+          "$ref": "#/definitions/strings"
+        },
+        "configuration": {
+          "description": "The configuration to build, e.g. Release. Defaults to the one of `dotnet build`, normally Debug.",
+          "type": "string"
+        },
         "goalZero": { "$ref": "#/definitions/goalZero" },
         "owner": { "$ref": "#/definitions/owner" },
         "budget": { "$ref": "#/definitions/budget" }

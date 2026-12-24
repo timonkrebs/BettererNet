@@ -55,7 +55,7 @@ it enforced automatically — without a long-lived branch.
 | `BettererNet.Roslyn.MSBuild` | `BettererProjectTest` — analyse a real `.csproj`/`.sln` via MSBuildWorkspace; `BettererNullableTest` — nullable-adoption preset. |
 | `BettererNet.Coverage` | `BettererCoverageTest` — uncovered lines from a Cobertura report. |
 | `BettererNet.NetArchTest` | `BettererArchTest` — wrap a NetArchTest ([eNhancedEdition](https://github.com/NeVeSpl/NetArchTest.eNhancedEdition)) rule. |
-| `BettererNet.Sarif` | `BettererSarifTest` — import any SARIF report. |
+| `BettererNet.Sarif` | `BettererBuildTest` — track the warnings of a whole solution; `BettererSarifTest` — import any SARIF report. |
 | `BettererNet.Format` | `BettererFormatTest` — track a `dotnet format` report (whitespace/imports/style). |
 
 All test types live in the `BettererNet` namespace.
@@ -133,8 +133,9 @@ Input that a test cannot use **fails the run** (`Failed`) rather than counting a
 that is missing, empty or in another format, a pattern that matches no file, an analyzer that crashes.
 
 The results file is committed, so absolute paths are stored **relative to a base directory**. For SARIF
-and `dotnet format` reports that is the report's own directory, for `BettererRoslynTest` and
-`BettererRegexTest`, which also searches there, the current one. In a test framework the current directory
+and `dotnet format` reports that is the report's own directory, for `BettererBuildTest` the one of the
+project or solution, for `BettererRoslynTest` and `BettererRegexTest`, which also searches there, the
+current one. In a test framework the current directory
 is the build output, so pass another, e.g. `baseDirectory: BettererAssertions.FindProjectDirectory()`.
 
 ### Regex
@@ -149,6 +150,45 @@ BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "*
 
 A file with CRLF, as git checks it out on Windows, is searched as if it had LF, so the same baseline fits
 Windows and Linux. A pattern that asks for a carriage return, such as `\r\n`, sees the file as it is.
+
+### Build warnings
+
+Track what the compiler and the analyzers report for a whole solution — to adopt nullable reference types
+or stricter analyzer rules step by step:
+
+```json
+{
+  "tests": {
+    "Nullable": { "type": "build", "project": "App.sln", "diagnostics": ["nullable"], "goalZero": true },
+    "Warnings": { "type": "build", "project": "App.sln" }
+  }
+}
+```
+
+The test runs `dotnet build` and collects the results of all C# and Visual Basic projects. `project` is a
+solution, a project or the directory that holds it; the default is the directory of `betterer.json`.
+Without `diagnostics`, every warning counts. With it, the listed rules count **whatever their severity**, so
+you can keep a rule at `suggestion` in `.editorconfig`: the normal build stays quiet, and new violations
+still fail the test. `CA18*` stands for all rules that start like this, `nullable` for all warnings about
+nullable reference types. The same in code:
+
+```csharp
+BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal: BettererFileTest.NoIssues);
+// signature: Create(name, projectPath, diagnostics?, configuration?, goal?, deadline?, baseDirectory?)
+```
+
+- **It is a normal build in place.** Projects that did not change are not compiled again, and all build
+  tests with the same project and `configuration` share one build. In CI, run `betterernet ci` before you
+  build with the same `configuration`; the other way around, everything is compiled twice. The compiler
+  can only write one report, so an `ErrorLog` that a project sets itself is not written by this build.
+- **The build must succeed**, otherwise the run fails and shows the errors. A warning that
+  `TreatWarningsAsErrors` turns into an error therefore cannot be tracked; make it a `suggestion`.
+- **Every machine should use the same SDK**, because a newer one can report more. Pin it with a `global.json`.
+- Files that come from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
+- F# projects and the warnings of NuGet, MSBuild and the SDK (`NU…`, `MSB…`, `NETSDK…`) are not covered. If
+  `dotnet build` cannot build a project, let its own build write a report and import that with [SARIF](#sarif).
+- Do not use it inside `dotnet test` for the solution that is being tested, whose files are in use then.
+  Run it with [the CLI](#the-cli).
 
 ### Roslyn (compiler diagnostics, analyzers, syntax queries)
 
@@ -197,7 +237,8 @@ warnings, then burn them down without ever letting new ones in:
 await new Betterer().AssertAsync(BettererNullableTest.Create("Nullable", "src/App/App.csproj"));
 ```
 
-Pass `goal:` / `deadline:` to set an intermediate target or a date by which adoption must complete.
+Pass `goal:` / `deadline:` to set an intermediate target or a date by which adoption must complete. For a
+whole solution, or without code, use a [build test](#build-warnings) with `"diagnostics": ["nullable"]`.
 
 ### Coverage
 
@@ -327,7 +368,7 @@ dotnet tool install --global BettererNet.Cli --prerelease   # run as `bettererne
 ### Declarative config (`betterer.json`)
 
 The simplest setup needs **no code** — a `betterer.json` describing the data-driven test types
-(regex, coverage, SARIF, dotnet-format). `betterernet ci` auto-detects `betterer.json` in the working
+(regex, [build](#build-warnings), coverage, SARIF, dotnet-format). `betterernet ci` auto-detects `betterer.json` in the working
 directory (or pass `--config path/to/betterer.json`); relative paths resolve against the file, and so
 does the default `.betterer.results`.
 
@@ -336,6 +377,7 @@ does the default `.betterer.results`.
   "results": ".betterer.results",
   "tests": {
     "NoTodos":   { "type": "regex",    "pattern": "TODO", "includes": ["**/*.cs"], "ignoreCase": false },
+    "Nullable":  { "type": "build",    "project": "App.sln", "diagnostics": ["nullable"], "configuration": "Release" },
     "Coverage":  { "type": "coverage", "report": "coverage.cobertura.xml", "goalZero": true },
     "Analyzers": { "type": "sarif",    "report": "analysis.sarif", "levels": ["error"] },
     "Format":    { "type": "format",   "report": "format-report.json", "diagnostics": ["WHITESPACE"] }

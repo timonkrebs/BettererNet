@@ -7,10 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Build tests track the warnings of the compiler and the analyzers for a whole solution: `"type": "build"`
+  in `betterer.json`, or `BettererBuildTest` in `BettererNet.Sarif`. They run `dotnet build` themselves, so no
+  project has to write a report. `diagnostics` selects rules, also ones that are only suggestions, and
+  `"diagnostics": ["nullable"]` covers the adoption of nullable reference types.
+
 ### Fixed
 
 - `betterernet` also starts where only a newer version of .NET is installed, such as .NET 11. Before, it
   asked to install .NET 10.
+- `betterernet watch` no longer starts a run when a build writes files to `bin` or `obj`.
 
 ## [0.2.1-alpha] - 2026-12-22
 

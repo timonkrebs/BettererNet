@@ -31,6 +31,7 @@ public sealed class BettererConfigFileTests : IDisposable
               "results": ".betterer.results",
               "tests": {
                 "Todos": { "type": "regex", "pattern": "TODO", "includes": ["**/*.cs"] },
+                "Build": { "type": "build", "project": "App.sln", "diagnostics": ["CS86*"], "configuration": "Release" },
                 "Cov": { "type": "coverage", "report": "coverage.cobertura.xml" },
                 "Sarif": { "type": "sarif", "report": "a.sarif", "levels": ["error"] },
                 "Fmt": { "type": "format", "report": "format-report.json" }
@@ -40,8 +41,8 @@ public sealed class BettererConfigFileTests : IDisposable
 
         var (tests, results) = BettererConfigFile.Load(json);
 
-        Assert.Equal(4, tests.Count);
-        Assert.Equal(new[] { "Cov", "Fmt", "Sarif", "Todos" }, tests.Select(test => test.Name).OrderBy(name => name));
+        Assert.Equal(5, tests.Count);
+        Assert.Equal(new[] { "Build", "Cov", "Fmt", "Sarif", "Todos" }, tests.Select(test => test.Name).OrderBy(name => name));
         Assert.EndsWith(".betterer.results", results);
     }
 
