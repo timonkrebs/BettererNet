@@ -177,6 +177,8 @@ BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal:
 // signature: Create(name, projectPath, diagnostics?, configuration?, goal?, deadline?, baseDirectory?)
 ```
 
+- **Where to start?** After the first run, `betterernet results` lists the most frequent rules and the folders
+  with the most warnings ([example](#the-cli)).
 - **It is a normal build in place.** Projects that did not change are not compiled again, and all build
   tests with the same project and `configuration` share one build. In CI, run `betterernet ci` before you
   build with the same `configuration`; the other way around, everything is compiled twice. The compiler
