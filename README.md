@@ -250,10 +250,11 @@ betterernet merge <base> <ours> <theirs>   # resolve a .betterer.results conflic
 
 Common options: `--results <path>`, `--filter <regex>` (repeatable; a leading `!` negates),
 `--update` (accept regressions), `--workers <n>` (parallelism),
-`--reporter <console|github|silent>` (the `github` reporter emits CI annotations + a step-summary
-table), `--sarif <path>` (also write a SARIF report of current issues), `--markdown <path>` (run
-summary to post as a PR comment), `--history <path>` (append a snapshot + render a trend),
-`--cache` (skip tests whose inputs, baseline and config are unchanged), `--silent`.
+`--reporter <console|github|azure|silent>` (`github` and `azure` report new issues with file and line to
+GitHub Actions and Azure Pipelines, and add a summary to the run), `--sarif <path>` (also write a SARIF
+report of current issues), `--markdown <path>` (run summary to post as a PR comment), `--history <path>`
+(append a snapshot + render a trend), `--cache` (skip tests whose inputs, baseline and config are
+unchanged), `--silent`.
 
 > Prefer NUnit, MSTest, or TUnit? `BettererNet.NUnit`, `BettererNet.MSTest`, and `BettererNet.TUnit` expose the same `new Betterer().AssertAsync(...)` API.
 

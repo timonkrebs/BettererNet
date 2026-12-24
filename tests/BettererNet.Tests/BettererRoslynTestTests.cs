@@ -114,12 +114,20 @@ public sealed class BettererRoslynTestTests : IDisposable
     {
         var path = WriteSource("A.cs", "class A { int x = null; }");
 
-        var diagnostics = await Run(BettererRoslynTest.Diagnostics("errors", new[] { path }, baseDirectory: _dir));
-        var classes = await Run(BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax, baseDirectory: _dir));
+        BettererTest<BettererFileIssues>[] tests =
+        [
+            BettererRoslynTest.Diagnostics("errors", new[] { path }, baseDirectory: _dir),
+            BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax, baseDirectory: _dir),
+        ];
+        foreach (var test in tests)
+        {
+            var summary = await test.RunAsync(null, new BettererRunContext());
+            Assert.Equal(["A.cs"], BettererFileIssuesSerializer.Instance.Deserialize(summary.Result).Files.Keys);
+            Assert.Equal(_dir, summary.BaseDirectory);
+        }
+
         var byDefault = await Run(BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax));
 
-        Assert.Equal(new[] { "A.cs" }, diagnostics.Files.Keys);
-        Assert.Equal(new[] { "A.cs" }, classes.Files.Keys);
         // The default is the current directory. On Windows that can be another drive, where a path stays absolute.
         Assert.Equal(Path.GetRelativePath(Directory.GetCurrentDirectory(), path).Replace('\\', '/'), Assert.Single(byDefault.Files.Keys));
     }

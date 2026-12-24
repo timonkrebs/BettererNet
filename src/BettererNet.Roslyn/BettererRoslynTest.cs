@@ -92,7 +92,7 @@ public static class BettererRoslynTest
         var description = describe ?? (node => node.Kind().ToString());
         return BettererFileTest.Create(name, async cancellationToken =>
         {
-            var issues = new BettererFileIssues();
+            var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
             foreach (var path in sourcePaths)
             {
                 var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
@@ -141,7 +141,7 @@ public static class BettererRoslynTest
 
     private static BettererFileIssues ToIssues(IEnumerable<Diagnostic> diagnostics, string? baseDirectory)
     {
-        var issues = new BettererFileIssues();
+        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
         foreach (var diagnostic in diagnostics)
         {
             var span = diagnostic.Location.GetLineSpan();

@@ -65,6 +65,7 @@ internal sealed class OwnedBettererTest : IBettererTest
             Name = summary.Name,
             Status = status,
             Result = summary.Result,
+            BaseDirectory = summary.BaseDirectory,
             Baseline = summary.Baseline,
             ShouldUpdateResults = shouldUpdate,
             Error = summary.Error,

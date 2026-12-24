@@ -81,7 +81,7 @@ public static class BettererRegexTest
 
     private static BettererFileIssues Scan(Regex regex, string root, IReadOnlyList<string> includes, IReadOnlyList<string>? excludes)
     {
-        var issues = new BettererFileIssues();
+        var issues = new BettererFileIssues { BaseDirectory = root };
 
         var matches = BuildMatcher(includes, excludes).Execute(new DirectoryInfoWrapper(new DirectoryInfo(root)));
         if (!matches.HasMatches)

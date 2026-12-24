@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.Json.Nodes;
 using BettererNet.Cli;
 using Xunit;
@@ -499,6 +501,47 @@ public sealed class BettererCliTests : IDisposable
         Assert.Equal(0, code);
         Assert.True(File.Exists(Path.Combine(_dir, "betterer.json")));
         Assert.Contains("merge=betterer", File.ReadAllText(Path.Combine(_dir, ".gitattributes")));
+    }
+
+    [Theory]
+    [InlineData("github", "::error title=Betterer (Notizen),file=tool/Größe.cs,line=1,col=4::TODO für später")]
+    [InlineData("azure", "##vso[task.logissue type=error;sourcepath=tool/Größe.cs;linenumber=1;columnnumber=4;]Betterer (Notizen): TODO für später")]
+    public async Task CiReporters_WriteUtf8(string reporter, string expected)
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
+        var tool = Directory.CreateDirectory(Path.Combine(_dir, "tool")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(tool, "Größe.cs"), "// TODO für später");
+        await File.WriteAllTextAsync(Path.Combine(tool, ".betterer.results"), """{ "version": 2, "results": { "Notizen": {} } }""");
+        await File.WriteAllTextAsync(
+            Path.Combine(tool, "betterer.json"), """{ "tests": { "Notizen": { "type": "regex", "pattern": "TODO.*", "includes": ["**/*.cs"] } } }""");
+
+        var startInfo = new ProcessStartInfo(
+            "dotnet", [Path.Combine(AppContext.BaseDirectory, "betterernet.dll"), "ci", "--config", "tool/betterer.json", "--reporter", reporter])
+        {
+            WorkingDirectory = _dir,
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = Encoding.UTF8,
+        };
+        startInfo.Environment.Remove("AGENT_TEMPDIRECTORY");
+        startInfo.Environment.Remove("GITHUB_STEP_SUMMARY");
+        using var process = Process.Start(startInfo)!;
+        var output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.Equal(expected, output.TrimEnd());
+        Assert.Equal(1, process.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("azure")]
+    [InlineData("console")]
+    [InlineData("silent")]
+    public void Parse_KnowsReporter(string name)
+    {
+        var (_, options, error) = BettererCli.Parse(["ci", "--reporter", name]);
+
+        Assert.Null(error);
+        Assert.Equal(name, options.ReporterName);
     }
 
     [Fact]

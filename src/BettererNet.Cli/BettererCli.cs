@@ -362,9 +362,9 @@ public static class BettererCli
                     }
 
                     reporter = args[i].ToLowerInvariant();
-                    if (reporter is not ("github" or "console" or "silent"))
+                    if (reporter is not ("azure" or "github" or "console" or "silent"))
                     {
-                        return (command, new BettererCliOptions(), $"Unknown reporter '{args[i]}'. Expected: console, github, silent.");
+                        return (command, new BettererCliOptions(), $"Unknown reporter '{args[i]}'. Expected: console, github, azure, silent.");
                     }
 
                     break;
@@ -491,7 +491,8 @@ public static class BettererCli
             ? new BettererSilentReporter()
             : options.ReporterName?.ToLowerInvariant() switch
             {
-                "github" => new BettererGitHubActionsReporter(),
+                "azure" => new BettererAzurePipelinesReporter(OpenUtf8Output()),
+                "github" => new BettererGitHubActionsReporter(OpenUtf8Output()),
                 "silent" => new BettererSilentReporter(),
                 _ => new BettererConsoleReporter(),
             };
@@ -514,6 +515,9 @@ public static class BettererCli
 
         return extras.Count == 0 ? primary : new BettererCompositeReporter(extras.Prepend(primary).ToArray());
     }
+
+    // CI systems read UTF-8, but on Windows Console.Out writes in the code page of the console.
+    private static TextWriter OpenUtf8Output() => new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
 
     private static void Report(IBettererReporter reporter, BettererSuiteSummary summary)
     {

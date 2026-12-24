@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using BettererNet.Cli;
 using Xunit;
 
@@ -99,5 +100,70 @@ public sealed class BettererGitHubActionsReporterTests : IDisposable
         Assert.Contains("line=9", annotations);
         Assert.Contains("NEW issue", annotations);
         Assert.DoesNotContain("old", annotations); // the unchanged issue is not re-reported
+    }
+
+    [Fact]
+    public void Paths_StartAtTheRootOfTheRepository()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
+        Directory.CreateDirectory(Path.Combine(_dir, "tool", "src"));
+        File.WriteAllText(Path.Combine(_dir, "tool", "src", "A.cs"), "");
+        File.WriteAllText(Path.Combine(_dir, "B.cs"), "");
+        var issues = new BettererFileIssues().Add("../B.cs", 1, 1, 1, "x").Add("missing.cs", 1, 1, 1, "x").Add("src/A.cs", 1, 1, 1, "x");
+        var output = new StringWriter();
+
+        new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty).ReportRun(new BettererRunSummary
+        {
+            Name = "No x: never, ever",
+            Status = BettererRunStatus.Worse,
+            BaseDirectory = Path.Combine(_dir, "tool"),
+            Result = BettererFileIssuesSerializer.Instance.Serialize(issues),
+        });
+
+        Assert.Equal(
+            [
+                "::error title=Betterer (No x%3A never%2C ever),file=B.cs,line=1,col=1::x",
+                "::error title=Betterer (No x%3A never%2C ever),file=missing.cs,line=1,col=1::x",
+                "::error title=Betterer (No x%3A never%2C ever),file=tool/src/A.cs,line=1,col=1::x",
+            ],
+            output.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"] }""", "tool/A.cs")]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "baseDirectory": ".." }""", "A.cs")]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "baseDirectory": "../src", "owner": "team" }""", "src/A.cs")]
+    [InlineData("""{ "type": "sarif", "report": "a.sarif" }""", "tool/A.cs")]
+    [InlineData("""{ "type": "format", "report": "format.json" }""", "tool/A.cs")]
+    [InlineData("""{ "type": "coverage", "report": "coverage.xml" }""", "src/A.cs")] // the report names the directory
+    public async Task Paths_StartWhereTheTestSays(string test, string expected)
+    {
+        // The same file name exists in several places, so a wrong start names another file.
+        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
+        var source = Directory.CreateDirectory(Path.Combine(_dir, "src")).FullName;
+        var tool = Directory.CreateDirectory(Path.Combine(_dir, "tool")).FullName;
+        foreach (var directory in new[] { _dir, source, tool })
+        {
+            File.WriteAllText(Path.Combine(directory, "A.cs"), "class A;");
+        }
+
+        File.WriteAllText(Path.Combine(tool, "a.sarif"), """
+            { "version": "2.1.0", "runs": [ { "results": [ { "message": { "text": "x" },
+              "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" } } } ] } ] } ] }
+            """);
+        File.WriteAllText(Path.Combine(tool, "format.json"), """[ { "FilePath": "A.cs", "FileChanges": [ { "DiagnosticId": "IDE0001" } ] } ]""");
+        File.WriteAllText(Path.Combine(tool, "coverage.xml"), $"""
+            <coverage><sources><source>{source}</source></sources><packages><package><classes>
+              <class filename="A.cs"><lines><line number="1" hits="0"/></lines></class>
+            </classes></package></packages></coverage>
+            """);
+        File.WriteAllText(Path.Combine(tool, "betterer.json"), $$"""{ "tests": { "T": {{test}} } }""");
+        var output = new StringWriter();
+
+        var (tests, _) = BettererConfigFile.Load(Path.Combine(tool, "betterer.json"));
+        var summary = await Assert.Single(tests).RunAsync(new JsonObject(), new BettererRunContext());
+        new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty).ReportRun(summary);
+
+        Assert.StartsWith($"::error title=Betterer (T),file={expected},line=1,", output.ToString());
     }
 }

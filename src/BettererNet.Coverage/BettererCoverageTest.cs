@@ -25,8 +25,6 @@ public static class BettererCoverageTest
 
     private static BettererFileIssues Parse(string reportPath)
     {
-        var issues = new BettererFileIssues();
-
         // Parse the (potentially untrusted) report without resolving external entities or
         // expanding a DTD, guarding against XXE and entity-expansion (billion-laughs) attacks.
         var settings = new XmlReaderSettings
@@ -44,6 +42,10 @@ public static class BettererCoverageTest
             // Another format (e.g. OpenCover) or an empty run: no uncovered lines would pass for full coverage.
             throw new InvalidDataException($"'{reportPath}' contains no coverage data in Cobertura format.");
         }
+
+        // The report names the directory its paths start at. Several can be meant, e.g. one per drive.
+        var sources = document.Descendants("source").Select(element => element.Value).ToList();
+        var issues = new BettererFileIssues { BaseDirectory = sources.Count == 1 ? sources[0] : null };
 
         // A source file can be split across multiple <class> elements (partial classes), so
         // dedupe by (file, line) to avoid counting an uncovered line more than once.

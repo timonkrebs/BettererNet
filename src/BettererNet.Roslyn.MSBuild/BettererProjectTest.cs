@@ -73,7 +73,7 @@ public static class BettererProjectTest
     {
         ThrowIfProjectMissing(workspace);
 
-        var issues = new BettererFileIssues();
+        var issues = new BettererFileIssues { BaseDirectory = baseDir };
         var seen = new HashSet<(string? Project, string File, int Line, int Column, int Length, string Message)>();
         foreach (var project in projects)
         {
