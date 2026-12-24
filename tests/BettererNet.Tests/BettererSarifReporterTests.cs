@@ -27,6 +27,12 @@ public sealed class BettererSarifReporterTests : IDisposable
         Assert.Contains("\"version\": \"2.1.0\"", text);
         Assert.Contains("CA1822", text);
 
+        // GitHub Code Scanning shows what a rule is about.
+        var rule = Assert.Single(JsonNode.Parse(text)!["runs"]![0]!["tool"]!["driver"]!["rules"]!.AsArray())!;
+        Assert.Equal("Analyzers", rule["shortDescription"]!["text"]!.GetValue<string>());
+        Assert.Contains("'Analyzers'", rule["fullDescription"]!["text"]!.GetValue<string>());
+        Assert.Contains("betterernet start", rule["help"]!["text"]!.GetValue<string>());
+
         // Re-importing the exported SARIF yields the same two issues.
         var reimported = BettererFileIssuesSerializer.Instance.Deserialize(
             (await BettererSarifTest.Create("x", path).RunAsync(null, new BettererRunContext())).Result);
