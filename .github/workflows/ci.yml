@@ -47,7 +47,8 @@ jobs:
       - name: Test (TUnit via Microsoft.Testing.Platform)
         run: dotnet run --project tests/BettererNet.TUnit.Tests --configuration Release --no-build
 
-      # Dogfood: BettererNet guards its own codebase via betterer.json (auto-detected).
+      # Dogfood: BettererNet guards its own codebase via betterer.json (auto-detected). Its build test
+      # builds Debug, because the files of the running tool are in use, and that is the Release build.
       - name: BettererNet self-check
         run: dotnet run --project src/BettererNet.Cli --configuration Release --no-build -- ci --reporter github
 

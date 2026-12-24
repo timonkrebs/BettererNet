@@ -25,8 +25,8 @@ violations, lint findings, etc.). BettererNet records an accepted **baseline** a
   `.betterer.results` file that you commit to source control.
 
 **BettererNet uses BettererNet:** this repo's CI runs `betterernet ci` against its own committed
-baseline (see [`betterer.json`](https://github.com/timonkrebs/BettererNet/blob/main/betterer.json)), so new `#pragma warning disable`, `async void`,
-`NotImplementedException`, or sync-over-async calls fail the build.
+baseline (see [`betterer.json`](https://github.com/timonkrebs/BettererNet/blob/main/betterer.json)), so new compiler and analyzer warnings,
+`#pragma warning disable`, `async void`, `NotImplementedException`, or sync-over-async calls fail the build.
 
 ## Repository layout
 
@@ -73,6 +73,13 @@ dotnet test samples/SampleTest
 
 # TUnit (Microsoft.Testing.Platform)
 dotnet run --project tests/BettererNet.TUnit.Tests
+```
+
+CI also checks this repository with BettererNet itself. Run it with `start` instead of `ci` to record progress:
+
+```bash
+# In Release, because the check builds everything in Debug, including this tool
+dotnet run --project src/BettererNet.Cli --configuration Release -- ci
 ```
 
 ## Usage (xUnit)
