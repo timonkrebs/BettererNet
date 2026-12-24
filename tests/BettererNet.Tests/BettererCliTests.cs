@@ -379,6 +379,31 @@ public sealed class BettererCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Sarif_HasTheCurrentLines_DespiteTheCache()
+    {
+        var source = Path.Combine(_dir, "A.cs");
+        var sarif = Path.Combine(_dir, "out.sarif");
+        var test = BettererRegexTest.Create("Todos", "TODO", ["*.cs"], baseDirectory: _dir);
+        Task<int> StartAsync(string? sarifPath = null) => BettererCli.StartAsync([test], new BettererCliOptions
+        {
+            ResultsPath = ResultsPath,
+            CachePath = Path.Combine(_dir, BettererCache.DefaultFileName),
+            SarifPath = sarifPath,
+            Silent = true,
+        });
+
+        await File.WriteAllTextAsync(source, "// TODO");
+        await StartAsync();
+
+        // The issue only moved, so the results file keeps its old line, and the cache skips the test from now on.
+        await File.WriteAllTextAsync(source, "\n\n// TODO");
+        await StartAsync();
+
+        Assert.Equal(0, await StartAsync(sarif));
+        Assert.Contains("\"startLine\": 3", await File.ReadAllTextAsync(sarif));
+    }
+
+    [Fact]
     public async Task Start_RecordsImprovements_SoNothingIsOutOfDate()
     {
         await Seed("a", 5);

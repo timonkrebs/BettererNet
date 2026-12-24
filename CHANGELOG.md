@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrive damaged.
 - `--reporter github` says when a test exceeds its budget or misses its deadline. Before, it only said that the
   test got worse or expired.
+- `--sarif` writes paths that GitHub Code Scanning finds: they start at the root of the repository, and special
+  characters such as spaces are escaped. It also has the current lines if you use `--cache`, because it now
+  runs every test.
+- SARIF tests understand escaped characters in relative paths: `My%20App/A.cs` is `My App/A.cs`. If your results
+  file contains such paths, run `betterernet start --update` once.
 - Reports show both the owner and the budget if `WithOwnership` is called once for each. Before, they left out
   what the first call had set.
 

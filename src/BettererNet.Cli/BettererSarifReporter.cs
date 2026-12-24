@@ -34,6 +34,7 @@ public sealed class BettererSarifReporter : IBettererReporter
             var issues = BettererFileIssuesSerializer.Instance.Deserialize(run.Result);
             foreach (var (file, fileIssues) in issues.Files)
             {
+                var uri = ToUri(BettererRepositoryPath.Of(file, run.BaseDirectory));
                 foreach (var issue in fileIssues)
                 {
                     ruleIds.Add(run.Name);
@@ -46,7 +47,7 @@ public sealed class BettererSarifReporter : IBettererReporter
                         {
                             ["physicalLocation"] = new JsonObject
                             {
-                                ["artifactLocation"] = new JsonObject { ["uri"] = file },
+                                ["artifactLocation"] = new JsonObject { ["uri"] = uri },
                                 ["region"] = new JsonObject { ["startLine"] = issue.Line, ["startColumn"] = issue.Column },
                             },
                         }),
@@ -96,6 +97,9 @@ public sealed class BettererSarifReporter : IBettererReporter
 
         File.WriteAllText(_path, sarif.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    // In a URI, characters such as spaces and # have to be escaped.
+    private static string ToUri(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 }
 
 /// <summary>Fans a run out to several reporters (e.g. console plus a SARIF file).</summary>

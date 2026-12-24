@@ -410,7 +410,8 @@ public static class BettererCli
 
     private static async Task<BettererCache?> LoadCacheAsync(BettererCliOptions options, CancellationToken cancellationToken)
     {
-        if (options.CachePath is null)
+        // A test that is skipped only knows its recorded issues, and code above them can have moved them since.
+        if (options.CachePath is null || options.SarifPath is not null)
         {
             return null;
         }
