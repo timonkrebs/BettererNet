@@ -108,6 +108,10 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
         startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off"; // colors the errors
 
+        // `dotnet test` sets this. It makes MSBuild hand its output on to the processes that it leaves running for
+        // the next build, and then waiting for the end of that output takes many minutes.
+        startInfo.Environment.Remove("MSBUILDENSURESTDOUTFORTASKPROCESSES");
+
         var (exitCode, output) = await RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
         if (exitCode != 0)
         {
