@@ -30,7 +30,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             </ItemGroup>
           </Target>
           <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererReport)')">
-            <WriteLinesToFile File="$(BettererReports)/$([System.Guid]::NewGuid()).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath)" />
+            <WriteLinesToFile File="$(BettererReports)/$([System.Guid]::NewGuid()).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
           </Target>
         </Project>
         """;
@@ -161,11 +161,11 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         foreach (var entry in entries)
         {
             var lines = File.ReadAllLines(entry.FullName);
-            var project = Path.GetRelativePath(BaseDirectory, lines[1]).Replace('\\', '/');
+            var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
             results.AddRange(SarifReport.Read(lines[0], BaseDirectory).Select(result => result with
             {
-                File = result.File ?? project,
-                Message = MakePortable(result.Message.Split('\n')[0].TrimEnd()), // what follows is the stack trace of an analyzer
+                File = MakeRelative(result.File ?? lines[1], packages),
+                Message = MakePortable(result.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
             }));
         }
 
@@ -185,12 +185,27 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         return string.Concat((errors.Length > 0 ? errors : lines).Select(line => $"{Environment.NewLine}        {line}"));
     }
 
-    // Some messages name a file with its full path, which is different on every machine.
-    private string MakePortable(string message) =>
-        Regex.Replace(
+    // Some messages name a file with its full path, which is different on every machine. The file does not have to
+    // be in the base directory, so this replaces every path that starts with the same top directory.
+    private string MakePortable(string message, params string[] packageFolders)
+    {
+        var end = BaseDirectory.IndexOf(Path.DirectorySeparatorChar, Path.GetPathRoot(BaseDirectory)!.Length);
+        var top = (end < 0 ? BaseDirectory : BaseDirectory[..end]) + Path.DirectorySeparatorChar;
+        var starts = string.Join('|', packageFolders.Append(top).Select(Regex.Escape));
+        return Regex.Replace(
             message,
-            Regex.Escape(BaseDirectory + Path.DirectorySeparatorChar) + "[^'\":]*",
-            path => path.Value[(BaseDirectory.Length + 1)..].Replace('\\', '/'));
+            $@"(?<!\w)({starts})[^'"":]*[^'"":\s]",
+            path => MakeRelative(path.Value, packageFolders));
+    }
+
+    // Every machine keeps the NuGet packages somewhere else, so their files always get the path of the default folder.
+    private string MakeRelative(string path, string[] packageFolders)
+    {
+        path = Path.GetFullPath(path, BaseDirectory);
+        var packages = Array.Find(packageFolders, folder => path.StartsWith(folder, StringComparison.Ordinal));
+        return (packages is null ? Path.GetRelativePath(BaseDirectory, path) : "~/.nuget/packages/" + path[packages.Length..])
+            .Replace('\\', '/');
+    }
 
     // MSBuild splits a property at these characters and unescapes percent signs.
     private static string Escape(string value) => value.Replace("%", "%25").Replace(";", "%3B").Replace(",", "%2C");

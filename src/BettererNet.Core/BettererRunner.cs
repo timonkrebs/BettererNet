@@ -32,7 +32,7 @@ public static class BettererRunner
         BettererCache? cache = null,
         CancellationToken cancellationToken = default)
     {
-        context ??= new BettererRunContext();
+        context = context?.Copy() ?? new BettererRunContext();
 
         var testList = tests.ToList();
         if (testList.CountBy(test => test.Name, StringComparer.Ordinal).FirstOrDefault(name => name.Value > 1).Key is { } duplicate)

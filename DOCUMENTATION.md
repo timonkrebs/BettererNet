@@ -184,6 +184,7 @@ BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal:
 - **The build must succeed**, otherwise the run fails and shows the errors. A warning that
   `TreatWarningsAsErrors` turns into an error therefore cannot be tracked; make it a `suggestion`.
 - **Every machine should use the same SDK**, because a newer one can report more. Pin it with a `global.json`.
+- Files that come from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
 - F# projects and the warnings of NuGet, MSBuild and the SDK (`NU…`, `MSB…`, `NETSDK…`) are not covered. If
   `dotnet build` cannot build a project, let its own build write a report and import that with [SARIF](#sarif).
 - Do not use it inside `dotnet test` for the solution that is being tested, whose files are in use then.

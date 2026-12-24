@@ -113,12 +113,17 @@ public sealed class BettererBuildTestTests : IDisposable
         ];
 
         var resultsFile = BettererResultsFile.Create(Path.Combine(_dir, BettererResultsFile.DefaultFileName));
-        var suite = await BettererRunner.RunAsync(tests, resultsFile, maxDegreeOfParallelism: 3);
+        var context = new BettererRunContext();
+        var suite = await BettererRunner.RunAsync(tests, resultsFile, context, maxDegreeOfParallelism: 3);
 
         Assert.Single(File.ReadAllLines(Path.Combine(_dir, "Lib", "builds.txt")));
         Assert.Equal(["../Shared.cs:1:31 CS0219", "Lib.csproj:1:1 CA1014"], RulesOf("Warnings"));
         Assert.Equal(["Lib.cs:3:40 CS8602"], RulesOf("Nullable"));
         Assert.Equal(["../Shared.cs:1:21 CA1822", "Lib.cs:3:16 CA1822", "Lib.csproj:1:1 CA1014"], RulesOf("Others"));
+
+        // The next run looks at the code again, also with the same options.
+        await BettererRunner.RunAsync(tests, resultsFile, context, maxDegreeOfParallelism: 3);
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(_dir, "Lib", "builds.txt")).Length);
 
         IEnumerable<string> RulesOf(string name) =>
             IssuesOf(suite.Runs.Single(run => run.Name == name)).Select(issue => issue[..issue.IndexOf(": ", StringComparison.Ordinal)]);
@@ -137,19 +142,33 @@ public sealed class BettererBuildTestTests : IDisposable
     {
         // Lib shows its internal types to App, where the file they share now defines the same type again.
         Write("Lib/Friends.cs", "[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"App\")]");
-        Write("App/App.cs", "class App { Shared field; }");
-        Write("Broken.dll", "not an analyzer");
-        Write("App/Directory.Build.targets", """<Project><ItemGroup><Analyzer Include="../Broken.dll" /></ItemGroup></Project>""");
+        Write("packages/client/1.0.0/Client.cs", "class Client { Shared field; }");
+        Write("packages/broken/1.0.0/Broken.dll", "not an analyzer");
+        Write("Directory.Build.props", """
+            <Project>
+              <PropertyGroup><RestorePackagesPath>$(MSBuildThisFileDirectory)packages</RestorePackagesPath></PropertyGroup>
+            </Project>
+            """);
+        Write("App/Directory.Build.targets", """
+            <Project>
+              <ItemGroup>
+                <Compile Include="$(NuGetPackageRoot)/client/1.0.0/Client.cs" />
+                <Analyzer Include="$(NuGetPackageRoot)/broken/1.0.0/Broken.dll" />
+              </ItemGroup>
+            </Project>
+            """);
 
-        var summary = await Run(BettererBuildTest.Create("Build", Path.Combine(_dir, "App/"), ["CS0436"], baseDirectory: _dir));
+        // The results are stored next to the code, as with a configuration file in a directory of its own.
+        var tools = Path.Combine(_dir, "tools");
+        var summary = await Run(BettererBuildTest.Create("Build", Path.Combine(_dir, "App/"), ["CS0436"], baseDirectory: tools));
 
         // Without its analyzers, a project has fewer findings. That must not pass for progress.
         Assert.Equal(
             [
-                "App/App.cs:1:13 CS0436: The type 'Shared' in 'App/../Shared.cs' conflicts with the imported type 'Shared' in "
-                    + "'Lib, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'. Using the type defined in 'App/../Shared.cs'.",
-                "App/App.csproj:1:1 CS8034: Unable to load Analyzer assembly Broken.dll : "
+                "../App/App.csproj:1:1 CS8034: Unable to load Analyzer assembly ~/.nuget/packages/broken/1.0.0/Broken.dll : "
                     + "System.BadImageFormatException: PE image doesn't contain managed metadata.",
+                "~/.nuget/packages/client/1.0.0/Client.cs:1:16 CS0436: The type 'Shared' in '../Shared.cs' conflicts with the imported "
+                    + "type 'Shared' in 'Lib, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'. Using the type defined in '../Shared.cs'.",
             ],
             IssuesOf(summary));
     }
