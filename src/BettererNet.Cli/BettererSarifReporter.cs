@@ -70,7 +70,21 @@ public sealed class BettererSarifReporter : IBettererReporter
         var rules = new JsonArray();
         foreach (var id in ruleIds)
         {
-            rules.Add(new JsonObject { ["id"] = id });
+            // GitHub Code Scanning shows these texts next to the issues.
+            rules.Add(new JsonObject
+            {
+                ["id"] = id,
+                ["shortDescription"] = new JsonObject { ["text"] = id },
+                ["fullDescription"] = new JsonObject
+                {
+                    ["text"] = $"Betterer tracks this issue in the test '{id}'. A new issue fails the run, and the recorded ones can only get fewer.",
+                },
+                ["help"] = new JsonObject
+                {
+                    ["text"] = "Fix the issue and run `betterernet start`, which records that it is gone. " +
+                        "To accept a new issue instead, run `betterernet start --update`. Then commit the results file.",
+                },
+            });
         }
 
         var sarif = new JsonObject

@@ -507,6 +507,7 @@ Options:
 | `--results <path>` / `-r` | Results file path (default `.betterer.results`, beside `betterer.json` if there is one). |
 | `--filter <regex>` / `-f` | Run only matching test names; repeatable; a leading `!` negates. |
 | `--update` / `-u` | Accept regressions and record them. |
+| `--strict` | Never accept regressions, even with `--update`. |
 | `--workers <n>` / `-w` | Run up to *n* tests concurrently. |
 | `--reporter <name>` / `-R` | `console` (default), `github`, `azure`, or `silent` (case-insensitive). |
 | `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). Runs every test, even with `--cache`. |

@@ -97,6 +97,19 @@ public sealed class BettererCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Start_Strict_NeverAcceptsRegressions()
+    {
+        await Seed("a", 3);
+
+        var code = await BettererCli.StartAsync(
+            [Count("a", 5)], new BettererCliOptions { ResultsPath = ResultsPath, Update = true, Strict = true, Reporter = new FakeReporter() });
+
+        Assert.Equal(1, code);
+        var file = await BettererResultsFile.LoadAsync(ResultsPath);
+        Assert.Equal(3, file.Results["a"].GetValue<long>());
+    }
+
+    [Fact]
     public async Task Start_Update_AcceptsRegression()
     {
         await Seed("a", 2);

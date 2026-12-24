@@ -15,7 +15,7 @@ public sealed class BettererCliOptions
     /// <summary>Accept regressions and record them as the new baseline (betterer's <c>--update</c>).</summary>
     public bool Update { get; init; }
 
-    /// <summary>Hide guidance about updating results.</summary>
+    /// <summary>Never accept regressions, even with <see cref="Update"/> (betterer's <c>--strict</c>).</summary>
     public bool Strict { get; init; }
 
     /// <summary>Suppress the default reporter.</summary>
