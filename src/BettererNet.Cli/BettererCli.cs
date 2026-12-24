@@ -66,7 +66,7 @@ public static class BettererCli
 
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
         var cache = await LoadCacheAsync(options, cancellationToken).ConfigureAwait(false);
-        var context = new BettererRunContext { Update = options.Update };
+        var context = new BettererRunContext { Update = options.Update && !options.Strict };
 
         var summary = await BettererRunner
             .RunAsync(selected, resultsFile, context, write: true, maxDegreeOfParallelism: options.Workers, cache: cache, cancellationToken: cancellationToken)

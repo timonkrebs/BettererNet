@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--strict` has an effect: regressions are never accepted, even with `--update`. Before, the option was ignored.
+
 ## [0.4.0-alpha] - 2026-12-24
 
 ### Added
