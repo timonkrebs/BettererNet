@@ -158,10 +158,14 @@ public sealed class BettererBuildTestTests : IDisposable
     public async Task WhatDoesNotBuild_Fails()
     {
         Write("Lib/Broken.cs", "class Broken { int number = \"text\"; }");
-        var broken = await Run(BettererBuildTest.Create("Broken", Path.Combine(_dir, "All.slnx")));
+        var broken = await Run(BettererBuildTest.Create("Broken", Path.Combine(_dir, "All.slnx"), baseDirectory: _temp));
         Assert.Equal(BettererRunStatus.Failed, broken.Status);
         Assert.Contains("does not build", broken.Error!.Message);
-        Assert.EndsWith("  Lib/Broken.cs(1,29): error CS0029: Cannot implicitly convert type 'string' to 'int'", broken.Error.Message);
+
+        // The path is relative. On Windows, the console may not know the umlaut in it.
+        Assert.Matches(
+            @"\n +[^\s/\\]+ 100%, neu/Lib/Broken\.cs\(1,29\): error CS0029: Cannot implicitly convert type 'string' to 'int'$",
+            broken.Error.Message);
 
         var missing = await Run(BettererBuildTest.Create("Missing", Path.Combine(_dir, "Missing.sln")));
         Assert.Equal(BettererRunStatus.Failed, missing.Status);
