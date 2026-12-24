@@ -177,6 +177,8 @@ BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal:
 // signature: Create(name, projectPath, diagnostics?, configuration?, goal?, deadline?, baseDirectory?)
 ```
 
+- **Where to start?** After the first run, `betterernet results` lists the most frequent rules and the folders
+  with the most warnings ([example](#the-cli)).
 - **It is a normal build in place.** Projects that did not change are not compiled again, and all build
   tests with the same project and `configuration` share one build. In CI, run `betterernet ci` before you
   build with the same `configuration`; the other way around, everything is compiled twice. The compiler
@@ -414,9 +416,9 @@ For large teams, any test can carry two extra keys (or, in code, be wrapped with
 }
 ```
 
-- **`owner`** — a person or team responsible for the test's debt. It's surfaced in the console
-  reporter (`[worse] LegacyWarnings (owner: @platform-team)`) so a regression routes to whoever owns
-  it, rather than the whole org.
+- **`owner`** — a person or team responsible for the test's debt. It's surfaced in `betterernet results` and in
+  the console reporter (`[worse] LegacyWarnings (owner: @platform-team)`) so a regression routes to whoever
+  owns it, rather than the whole org.
 - **`budget`** — a *hard ceiling* on the issue count, distinct from the ratchet and the goal. A run
   whose count exceeds the budget **fails the suite even if it improved on (or matched) its baseline**,
   and an over-budget result is never recorded — so a baseline can't be seeded above the ceiling. Set
@@ -455,7 +457,7 @@ Build it, then:
 | `ci` | Run **without writing**; fail if the results file is out of date or regressed. |
 | `watch` | Run, then re-run on `.cs` changes. |
 | `precommit` | Run, then `git add` the results file on success. |
-| `results` | Print the current results file. |
+| `results` | Sum up the recorded issues by rule and folder, without running a test. |
 | `init` | Scaffold a starter `betterer.json` (`--automerge` also sets up the git merge driver). |
 | `merge` | Resolve a `.betterer.results` conflict (git merge-driver form). |
 
@@ -470,6 +472,29 @@ yet. Nothing is worse in that case, so the reporters name the tests concerned an
 `betterernet start` (or `precommit`) and commit the updated results file. A test that met its goal
 and still matches its recorded result passes. If there is nothing to check, because no config was found or
 `--filter` matches no test, every command that runs tests exits with `2`.
+
+`results` shows where to start with the recorded issues:
+
+```
+  - Warnings (owner: @platform-team): 39 issue(s) across 5 file(s), budget: 50
+      Most frequent:
+        16  CS8618
+        14  CS8602: Dereference of a possibly null reference.
+         5  CA1822
+         4  CS0162: Unreachable code detected
+      Most affected:
+        35  src
+        27    Shop.Data
+        16      Entities
+         9        Order.cs
+         7        Customer.cs
+        11      OrderRepository.cs
+         8    Shop.Web/Controllers/CartController.cs
+         4  tests/Shop.Tests/CartTests.cs
+```
+
+A folder counts everything below it. Both lists end after ten lines. A rule comes with its message if that is
+the same for all of its issues. `--filter` selects the tests to show.
 
 Options:
 

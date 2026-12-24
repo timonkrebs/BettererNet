@@ -232,6 +232,8 @@ At functional parity, the highest-value work is making BettererNet *adoptable* a
   `budget` keys in `betterer.json`) tag any test with a responsible person/team (surfaced by the
   console reporter) and a hard issue ceiling that fails the run when crossed — even on an improvement —
   and is never recorded above, so debt routes to its owner and can't quietly balloon.
+- ✅ **Overview of the recorded issues** — `betterernet results` lists the most frequent rules of each test and
+  the folders and files with the most issues, so that a team sees where to start.
 - ☐ **Cross-process-safe results file** — the xUnit adapter's lock is process-wide, so parallel
   test *projects* could still race.
 

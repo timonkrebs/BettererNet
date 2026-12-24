@@ -44,6 +44,19 @@ public sealed class BettererOwnershipTests
     }
 
     [Fact]
+    public async Task OwnerAndBudget_CanBeSetOneAfterTheOther()
+    {
+        var test = BettererCountTest.Create("t", () => 15).WithOwnership(owner: "team-a").WithOwnership(budget: 10).WithOwnership(owner: "team-b");
+
+        var summary = await test.RunAsync(Count(15), Context());
+
+        Assert.Equal(("team-b", 10), (test.Owner, test.Budget));
+        Assert.Equal(("team-b", 10), (summary.Owner, summary.Budget));
+        Assert.True(summary.IsOverBudget);
+        Assert.Equal("team-a", BettererCountTest.Create("t", () => 15).WithOwnership(owner: "team-a").WithOwnership(budget: 10).Owner);
+    }
+
+    [Fact]
     public async Task Budget_PassesWhenUnderBudget()
     {
         var test = BettererCountTest.Create("t", () => 5).WithOwnership(owner: "team-a", budget: 10);

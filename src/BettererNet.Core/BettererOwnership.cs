@@ -20,23 +20,25 @@ public static class BettererTestExtensions
 internal sealed class OwnedBettererTest : IBettererTest
 {
     private readonly IBettererTest _inner;
-    private readonly string? _owner;
-    private readonly int? _budget;
 
     public OwnedBettererTest(IBettererTest inner, string? owner, int? budget)
     {
         _inner = inner;
-        _owner = owner;
-        _budget = budget;
+        Owner = owner ?? inner.Owner;
+        Budget = budget ?? inner.Budget;
     }
 
     public string Name => _inner.Name;
 
     public bool IsSkipped => _inner.IsSkipped;
 
+    public string? Owner { get; }
+
+    public int? Budget { get; }
+
     // Fold the budget into the fingerprint: lowering it must invalidate a cached (now over-budget) result.
     public string? ComputeFingerprint() =>
-        _inner.ComputeFingerprint() is { } fingerprint ? $"{fingerprint}|budget={_budget?.ToString() ?? "none"}" : null;
+        _inner.ComputeFingerprint() is { } fingerprint ? $"{fingerprint}|budget={Budget?.ToString() ?? "none"}" : null;
 
     public async Task<BettererRunSummary> RunAsync(
         JsonNode? baselineValue,
@@ -47,7 +49,7 @@ internal sealed class OwnedBettererTest : IBettererTest
 
         var status = summary.Status;
         var shouldUpdate = summary.ShouldUpdateResults;
-        var overBudget = _budget is { } budget
+        var overBudget = Budget is { } budget
             && status is not (BettererRunStatus.Skipped or BettererRunStatus.Failed)
             && BettererCount.Of(summary.Result) > budget;
 
@@ -67,8 +69,8 @@ internal sealed class OwnedBettererTest : IBettererTest
             ShouldUpdateResults = shouldUpdate,
             Error = summary.Error,
             Deadline = summary.Deadline,
-            Owner = _owner,
-            Budget = _budget,
+            Owner = Owner,
+            Budget = Budget,
             IsOverBudget = overBudget,
         };
     }
