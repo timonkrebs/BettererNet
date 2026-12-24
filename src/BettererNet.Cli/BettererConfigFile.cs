@@ -5,9 +5,9 @@ using System.Text.RegularExpressions;
 namespace BettererNet.Cli;
 
 /// <summary>
-/// Loads a declarative <c>betterer.json</c> so the built-in data-driven tests (regex, coverage,
-/// SARIF) can run without compiling a C# config assembly. Relative paths resolve against the file's
-/// directory. Tests needing code (Roslyn syntax queries, NetArchTest rules) use a compiled config.
+/// Loads a declarative <c>betterer.json</c> so the built-in data-driven tests (regex, build, coverage,
+/// SARIF, dotnet-format) can run without compiling a C# config assembly. Relative paths resolve against
+/// the file's directory. Tests needing code (Roslyn syntax queries, NetArchTest rules) use a compiled config.
 /// Unknown keys and values of the wrong type are errors; <c>betterer.schema.json</c> describes the
 /// format for editors, so keep it in step with this class.
 /// </summary>
@@ -85,6 +85,14 @@ public static class BettererConfigFile
                 options: spec.Flag("ignoreCase") ? RegexOptions.IgnoreCase : RegexOptions.None,
                 goal: goal),
 
+            "build" => BettererBuildTest.Create(
+                name,
+                ResolvePath(spec.Text("project") ?? ".", baseDirectory),
+                diagnostics: spec.List("diagnostics"),
+                configuration: spec.Text("configuration"),
+                goal: goal,
+                baseDirectory: baseDirectory),
+
             "coverage" => BettererCoverageTest.Create(
                 name,
                 ResolvePath(spec.Required("report"), baseDirectory),
@@ -105,7 +113,7 @@ public static class BettererConfigFile
                 baseDirectory: baseDirectory),
 
             _ => throw new InvalidOperationException(
-                $"Test '{name}' has unknown type '{type}'. Supported declarative types: regex, coverage, sarif, format."),
+                $"Test '{name}' has unknown type '{type}'. Supported declarative types: regex, build, coverage, sarif, format."),
         };
 
         // Optional large-team triage metadata: an owner to route debt to, and a hard issue ceiling.

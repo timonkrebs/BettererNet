@@ -159,6 +159,10 @@ await new Betterer().AssertAsync(
     BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "**/*.cs" },
         baseDirectory: Path.Combine(BettererAssertions.FindProjectDirectory(), "../../src")));
 
+// Build warnings (BettererNet.Sarif): what the compiler and the analyzers report for a whole solution.
+// Best run with the CLI, where it is `"type": "build"`.
+BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"]);
+
 // Roslyn compiler diagnostics: adopt nullable reference types incrementally.
 await new Betterer().AssertAsync(BettererRoslynTest.Diagnostics(
     "Nullable", sourceFiles,
@@ -202,13 +206,14 @@ Install the tool, then define a suite — declaratively or in code:
 dotnet tool install --global BettererNet.Cli --prerelease   # run as `betterernet`
 ```
 
-**Declarative `betterer.json`** (no code; covers the data-driven tests — regex, coverage, SARIF, dotnet-format):
+**Declarative `betterer.json`** (no code; covers the data-driven tests — regex, build warnings, coverage, SARIF, dotnet-format):
 
 ```json
 {
   "results": ".betterer.results",
   "tests": {
     "NoTodos":   { "type": "regex",    "pattern": "TODO", "includes": ["**/*.cs"] },
+    "Nullable":  { "type": "build",    "project": "App.sln", "diagnostics": ["nullable"] },
     "Coverage":  { "type": "coverage", "report": "coverage.cobertura.xml", "goalZero": true },
     "Analyzers": { "type": "sarif",    "report": "analysis.sarif", "levels": ["error"],
                    "owner": "@platform-team", "budget": 50 }
