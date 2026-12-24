@@ -1,6 +1,10 @@
 {
   "results": ".betterer.results",
   "tests": {
+    "No warnings": {
+      "type": "build",
+      "project": "BettererNet.sln"
+    },
     "No sync-over-async": {
       "type": "regex",
       "pattern": "\\.GetAwaiter\\(\\)\\.GetResult\\(\\)",
