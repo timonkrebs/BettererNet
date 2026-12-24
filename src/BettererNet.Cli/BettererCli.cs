@@ -362,9 +362,9 @@ public static class BettererCli
                     }
 
                     reporter = args[i].ToLowerInvariant();
-                    if (reporter is not ("github" or "console" or "silent"))
+                    if (reporter is not ("azure" or "github" or "console" or "silent"))
                     {
-                        return (command, new BettererCliOptions(), $"Unknown reporter '{args[i]}'. Expected: console, github, silent.");
+                        return (command, new BettererCliOptions(), $"Unknown reporter '{args[i]}'. Expected: console, github, azure, silent.");
                     }
 
                     break;
@@ -487,11 +487,17 @@ public static class BettererCli
             return options.Reporter;
         }
 
+        // The paths in the results start at betterer.json, or usually at the current directory with a compiled config.
+        var baseDirectory = options.ConfigPath is { } config && BettererConfigFile.IsConfigFile(config)
+            ? Path.GetDirectoryName(Path.GetFullPath(config))
+            : null;
+
         IBettererReporter primary = options.Silent
             ? new BettererSilentReporter()
             : options.ReporterName?.ToLowerInvariant() switch
             {
-                "github" => new BettererGitHubActionsReporter(),
+                "azure" => new BettererAzurePipelinesReporter(baseDirectory: baseDirectory),
+                "github" => new BettererGitHubActionsReporter(baseDirectory: baseDirectory),
                 "silent" => new BettererSilentReporter(),
                 _ => new BettererConsoleReporter(),
             };

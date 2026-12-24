@@ -179,6 +179,8 @@ BettererNet.Core          # engine: tests, constraints, goals, results file, sta
   unlocking the whole SARIF-emitting ecosystem (Roslyn analyzers, `dotnet format`, etc.).
 - ✅ **GitHub Actions reporter** — `::error` annotations + a `$GITHUB_STEP_SUMMARY` table, selected
   with `--reporter github` (which also wired up the `--reporter` flag).
+- ✅ **Azure Pipelines reporter** — the same with `--reporter azure`: an error with file and line for every new
+  issue, and a summary in the tab "Extensions".
 - ☐ MSBuild task, reporters for other CI systems (see §6).
 
 ### Phase 6 — Adoption & insights (next) — prioritized
@@ -245,7 +247,7 @@ At functional parity, the highest-value work is making BettererNet *adoptable* a
 2. **Roslyn syntax-query test as a headline feature** — .NET's answer to `tsquery` is genuinely more powerful than the JS original; lean into it.
 3. **Nullable-reference-type adoption preset** — turnkey "incrementally enable `#nullable`" recipe (the canonical .NET migration pain point).
 4. **SARIF import/export** — ingest any analyzer that emits SARIF (huge ecosystem) and export for GitHub Code Scanning.
-5. **GitHub Actions / Azure DevOps reporters** — PR annotations and step summaries out of the box.
+5. ✅ **GitHub Actions / Azure DevOps reporters** — PR annotations and step summaries out of the box.
 6. ✅ **`dotnet format` integration** — `BettererFormatTest` ingests a `dotnet format` report to incrementally tighten style rules.
 7. ✅ **Per-test ownership & budgets** — assign owners/teams to debt and a hard budget per test (serves the "large teams" promise).
 8. **HTML/markdown trend report** — visualize debt burning down over time.
@@ -274,5 +276,5 @@ now guards its own codebase — CI runs `betterernet ci` against a committed bas
 The packages are on nuget.org since `0.1.0-alpha`; [RELEASING.md](RELEASING.md) describes the next release.
 
 **The planned roadmap is complete.** Further work would be opportunistic — an MSBuild/`dotnet build`
-task, reporters for other CI systems (Azure DevOps, TeamCity), or a cross-process-safe results file —
+task, reporters for other CI systems (such as TeamCity), or a cross-process-safe results file —
 rather than anything outstanding.

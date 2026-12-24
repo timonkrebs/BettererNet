@@ -1,98 +1,42 @@
-using System.Text;
-
 namespace BettererNet.Cli;
 
 /// <summary>
-/// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for failing tests and for
-/// an out-of-date results file, and appends a markdown summary table to the job's step summary
+/// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for every new issue, for other
+/// failures and for an out-of-date results file, and appends a markdown summary to the job's step summary
 /// (<c>$GITHUB_STEP_SUMMARY</c>).
 /// </summary>
 public sealed class BettererGitHubActionsReporter : IBettererReporter
 {
     private readonly TextWriter _output;
     private readonly string? _stepSummaryPath;
+    private readonly string _baseDirectory;
 
     /// <summary>Create the reporter.</summary>
     /// <param name="output">Where the annotations are written. Defaults to standard output.</param>
     /// <param name="stepSummaryPath">The step-summary file to append to. Defaults to <c>$GITHUB_STEP_SUMMARY</c>.</param>
-    public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null)
+    /// <param name="baseDirectory">The directory that the paths in the results are relative to. Defaults to the current one.</param>
+    public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null, string? baseDirectory = null)
     {
         _output = output ?? Console.Out;
         _stepSummaryPath = stepSummaryPath ?? Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+        _baseDirectory = baseDirectory ?? Directory.GetCurrentDirectory();
     }
 
     /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run)
-    {
-        if (run.Status == BettererRunStatus.Failed)
-        {
-            _output.WriteLine($"::error title=Betterer::{Escape($"{run.Name} failed: {run.Error?.Message}")}");
-            return;
-        }
-
-        if (run.Status is not (BettererRunStatus.Worse or BettererRunStatus.Expired))
-        {
-            return;
-        }
-
-        var newIssues = BettererRunDiff.NewIssues(run);
-        if (newIssues.Count == 0)
-        {
-            // No per-issue detail (e.g. a counting test): a single test-level annotation.
-            _output.WriteLine($"::error title=Betterer::{Escape($"{run.Name} got {Describe(run.Status)}")}");
-            return;
-        }
-
-        // One annotation per new issue so each lands on the right line in the PR diff.
-        foreach (var (file, issue) in newIssues)
-        {
-            _output.WriteLine(
-                $"::error title=Betterer ({Escape(run.Name)}),file={EscapeProperty(file)},line={issue.Line},col={issue.Column}::{Escape(issue.Message)}");
-        }
-    }
+    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, _baseDirectory));
 
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
-        // An out-of-date results file fails a CI run without any test being worse, so no per-test
-        // annotation explains the red job. Say it here.
-        var outOfDate = suite.IsOutOfDate
-            ? $"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}"
-            : null;
-
-        if (outOfDate is not null)
-        {
-            _output.WriteLine($"::error title=Betterer::{Escape(outOfDate)}");
-        }
-
+        Write(BettererCiError.Of(suite));
         if (string.IsNullOrEmpty(_stepSummaryPath))
         {
             return;
         }
 
-        var summary = new StringBuilder();
-        summary.AppendLine("## Betterer");
-        summary.AppendLine();
-        summary.AppendLine(suite.IsFailure || suite.IsOutOfDate ? "**Result: FAILED**" : "**Result: OK**");
-        summary.AppendLine();
-        if (outOfDate is not null)
-        {
-            summary.AppendLine(outOfDate);
-            summary.AppendLine();
-        }
-
-        summary.AppendLine("| Test | Status |");
-        summary.AppendLine("| --- | --- |");
-        foreach (var run in suite.Runs)
-        {
-            summary.AppendLine($"| {run.Name} | {Describe(run.Status)} |");
-        }
-
-        summary.AppendLine();
-
         try
         {
-            File.AppendAllText(_stepSummaryPath, summary.ToString());
+            File.AppendAllText(_stepSummaryPath, BettererMarkdownReporter.Render(suite) + Environment.NewLine);
         }
         catch
         {
@@ -100,7 +44,15 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
         }
     }
 
-    private static string Describe(BettererRunStatus status) => status.ToString().ToLowerInvariant();
+    private void Write(IEnumerable<BettererCiError> errors)
+    {
+        foreach (var error in errors)
+        {
+            // With its place, an error lands on the right line in the PR diff.
+            var place = error.SourcePath is { } path ? $",file={EscapeProperty(path)},line={error.Line},col={error.Column}" : "";
+            _output.WriteLine($"::error title={EscapeProperty(error.Title)}{place}::{Escape(error.Message)}");
+        }
+    }
 
     // Escape per the GitHub Actions workflow-command spec.
     private static string Escape(string value) =>

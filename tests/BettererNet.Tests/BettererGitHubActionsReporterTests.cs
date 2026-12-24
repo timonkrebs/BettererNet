@@ -100,4 +100,31 @@ public sealed class BettererGitHubActionsReporterTests : IDisposable
         Assert.Contains("NEW issue", annotations);
         Assert.DoesNotContain("old", annotations); // the unchanged issue is not re-reported
     }
+
+    [Fact]
+    public void Paths_StartAtTheRootOfTheRepository()
+    {
+        // betterer.json is in `tool`, so the paths in the results start there.
+        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
+        Directory.CreateDirectory(Path.Combine(_dir, "tool", "src"));
+        File.WriteAllText(Path.Combine(_dir, "tool", "src", "A.cs"), "");
+        File.WriteAllText(Path.Combine(_dir, "B.cs"), "");
+        var issues = new BettererFileIssues().Add("../B.cs", 1, 1, 1, "x").Add("missing.cs", 1, 1, 1, "x").Add("src/A.cs", 1, 1, 1, "x");
+        var output = new StringWriter();
+
+        new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty, baseDirectory: Path.Combine(_dir, "tool")).ReportRun(new BettererRunSummary
+        {
+            Name = "No x: never, ever",
+            Status = BettererRunStatus.Worse,
+            Result = BettererFileIssuesSerializer.Instance.Serialize(issues),
+        });
+
+        Assert.Equal(
+            [
+                "::error title=Betterer (No x%3A never%2C ever),file=B.cs,line=1,col=1::x",
+                "::error title=Betterer (No x%3A never%2C ever),file=missing.cs,line=1,col=1::x",
+                "::error title=Betterer (No x%3A never%2C ever),file=tool/src/A.cs,line=1,col=1::x",
+            ],
+            output.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+    }
 }

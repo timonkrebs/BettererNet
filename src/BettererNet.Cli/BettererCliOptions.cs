@@ -25,7 +25,7 @@ public sealed class BettererCliOptions
     public int Workers { get; init; } = 1;
 
     /// <summary>
-    /// Name of a built-in reporter (<c>console</c>, <c>github</c>, <c>silent</c>). Used only when
+    /// Name of a built-in reporter (<c>console</c>, <c>github</c>, <c>azure</c>, <c>silent</c>). Used only when
     /// <see cref="Reporter"/> is null and <see cref="Silent"/> is false.
     /// </summary>
     public string? ReporterName { get; init; }

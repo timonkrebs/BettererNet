@@ -505,7 +505,7 @@ Options:
 | `--filter <regex>` / `-f` | Run only matching test names; repeatable; a leading `!` negates. |
 | `--update` / `-u` | Accept regressions and record them. |
 | `--workers <n>` / `-w` | Run up to *n* tests concurrently. |
-| `--reporter <name>` / `-R` | `console` (default), `github`, or `silent` (case-insensitive). |
+| `--reporter <name>` / `-R` | `console` (default), `github`, `azure`, or `silent` (case-insensitive). |
 | `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). |
 | `--markdown <path>` | Also write a markdown run summary (verdict, per-test table, new issues) — post it as a PR comment from CI. |
 | `--history <path>` | Append a per-test count snapshot to a history file and render a markdown trend (burn-down) beside it. |
@@ -537,12 +537,14 @@ conflicts resolve automatically:
 - **console** (default): a per-test line plus a summary; on a regression it lists the specific new
   issues (`file:line message`).
 - **github**: per-new-issue `::error file=,line=` annotations (so they land on the PR diff), a
-  test-level error for failures, and a markdown table appended to `$GITHUB_STEP_SUMMARY` — use
+  test-level error for other failures, and a markdown summary appended to `$GITHUB_STEP_SUMMARY` — use
   `--reporter github` in GitHub Actions.
+- **azure**: the same for Azure Pipelines. Every new issue is an error with its file and line
+  (`##vso[task.logissue]`), and the summary appears in the tab *Extensions* of the run.
 - **silent**: no output.
 
-In `ci`, the console and github reporters (and `--markdown`) report an out-of-date results file as a
-failure and say how to fix it; the github reporter emits it as an `::error` annotation.
+In `ci`, `--markdown` and all reporters except `silent` report an out-of-date results file as a failure and
+say how to fix it.
 
 Additionally, `--sarif <path>` writes a SARIF 2.1.0 report of the current issues alongside the chosen
 reporter — upload it to GitHub Code Scanning, or re-import it with `BettererSarifTest`. If a test could
@@ -552,6 +554,13 @@ A minimal GitHub Actions step:
 
 ```yaml
 - run: betterernet --config path/to/MyConfig.dll ci --reporter github
+```
+
+And for Azure Pipelines:
+
+```yaml
+- script: betterernet --config path/to/MyConfig.dll ci --reporter azure
+  displayName: Betterer
 ```
 
 (For the xUnit workflow, just run `dotnet test`; failures appear as normal test failures.)

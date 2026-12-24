@@ -23,6 +23,18 @@ public sealed class BettererMarkdownReporter : IBettererReporter
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(_path));
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(_path, Render(suite));
+    }
+
+    /// <summary>The summary itself, which the reporters for CI systems use too.</summary>
+    internal static string Render(BettererSuiteSummary suite)
+    {
         var markdown = new StringBuilder();
         markdown.AppendLine("## Betterer");
         markdown.AppendLine();
@@ -63,12 +75,6 @@ public sealed class BettererMarkdownReporter : IBettererReporter
             }
         }
 
-        var directory = Path.GetDirectoryName(Path.GetFullPath(_path));
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        File.WriteAllText(_path, markdown.ToString());
+        return markdown.ToString();
     }
 }
