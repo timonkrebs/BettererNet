@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `betterernet` also starts where only a newer version of .NET is installed, such as .NET 11. Before, it
+  asked to install .NET 10.
+
 ## [0.2.1-alpha] - 2026-12-22
 
 ### Fixed
