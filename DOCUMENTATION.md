@@ -193,6 +193,7 @@ BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal:
 ### Roslyn (compiler diagnostics, analyzers, syntax queries)
 
 ```csharp
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -253,7 +254,7 @@ BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml", goal: Betterer
 ```csharp
 BettererArchTest.Create("Layering", () =>
     Types.InAssembly(assembly).That().ResideInNamespace("App.Domain")
-        .ShouldNot().HaveDependencyOn("App.Infrastructure").GetResult());
+        .ShouldNot().HaveDependencyOnAny("App.Infrastructure").GetResult());
 ```
 
 ### SARIF

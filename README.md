@@ -188,7 +188,7 @@ await new Betterer().AssertAsync(
 // Architecture (NetArchTest): baseline existing violations, fail on new ones.
 await new Betterer().AssertAsync(BettererArchTest.Create("Layering", () =>
     Types.InAssembly(assembly).That().ResideInNamespace("App.Domain")
-        .ShouldNot().HaveDependencyOn("App.Infrastructure").GetResult()));
+        .ShouldNot().HaveDependencyOnAny("App.Infrastructure").GetResult()));
 
 // SARIF: import any analyzer's report (the whole SARIF ecosystem) as a file test.
 await new Betterer().AssertAsync(BettererSarifTest.Create("Analyzers", "analysis.sarif"));
