@@ -14,6 +14,9 @@ public sealed class BettererRunSummary
     /// <summary>The serialized current result, or <c>null</c> for skipped/failed runs.</summary>
     public JsonNode? Result { get; init; }
 
+    /// <summary>The directory that the file paths in <see cref="Result"/> are relative to, if the test names one.</summary>
+    public string? BaseDirectory { get; init; }
+
     /// <summary>The serialized baseline the result was compared against, if any.</summary>
     public JsonNode? Baseline { get; init; }
 

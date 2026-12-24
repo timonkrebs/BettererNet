@@ -9,21 +9,18 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
 {
     private readonly TextWriter _output;
     private readonly string? _stepSummaryPath;
-    private readonly string _baseDirectory;
 
     /// <summary>Create the reporter.</summary>
     /// <param name="output">Where the annotations are written. Defaults to standard output.</param>
     /// <param name="stepSummaryPath">The step-summary file to append to. Defaults to <c>$GITHUB_STEP_SUMMARY</c>.</param>
-    /// <param name="baseDirectory">The directory that the paths in the results are relative to. Defaults to the current one.</param>
-    public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null, string? baseDirectory = null)
+    public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null)
     {
         _output = output ?? Console.Out;
         _stepSummaryPath = stepSummaryPath ?? Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
-        _baseDirectory = baseDirectory ?? Directory.GetCurrentDirectory();
     }
 
     /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, _baseDirectory));
+    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run));
 
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)

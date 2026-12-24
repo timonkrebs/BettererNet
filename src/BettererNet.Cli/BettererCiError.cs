@@ -6,9 +6,7 @@ internal sealed record BettererCiError(string Title, string Message, string? Sou
     private const string Tool = "Betterer";
 
     /// <summary>Why a run failed: an error for each new issue, and one for the test if the issues do not explain it.</summary>
-    /// <param name="run">The run.</param>
-    /// <param name="baseDirectory">The directory that the paths in the results are relative to.</param>
-    public static IEnumerable<BettererCiError> Of(BettererRunSummary run, string baseDirectory)
+    public static IEnumerable<BettererCiError> Of(BettererRunSummary run)
     {
         if (!run.IsFailure)
         {
@@ -31,7 +29,7 @@ internal sealed record BettererCiError(string Title, string Message, string? Sou
 
         foreach (var (file, issue) in newIssues)
         {
-            yield return new BettererCiError($"{Tool} ({run.Name})", issue.Message, PathInRepository(file, baseDirectory), issue.Line, issue.Column);
+            yield return new BettererCiError($"{Tool} ({run.Name})", issue.Message, PathInRepository(file, run.BaseDirectory), issue.Line, issue.Column);
         }
     }
 
@@ -39,15 +37,17 @@ internal sealed record BettererCiError(string Title, string Message, string? Sou
     public static IEnumerable<BettererCiError> Of(BettererSuiteSummary suite) =>
         suite.IsOutOfDate ? [new BettererCiError(Tool, $"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}")] : [];
 
-    private static string PathInRepository(string file, string baseDirectory)
+    private static string PathInRepository(string file, string? baseDirectory)
     {
-        var repository = baseDirectory;
+        // Paths of a test that does not say where they start are most likely relative to the current directory.
+        var root = Path.GetFullPath(baseDirectory ?? string.Empty, Directory.GetCurrentDirectory());
+        var repository = root;
         while (repository is not null && !Path.Exists(Path.Combine(repository, ".git")))
         {
             repository = Path.GetDirectoryName(repository);
         }
 
-        var path = Path.GetFullPath(file, baseDirectory);
+        var path = Path.GetFullPath(file, root);
         return repository is not null && File.Exists(path)
             ? Path.GetRelativePath(repository, path).Replace(Path.DirectorySeparatorChar, '/')
             : file;

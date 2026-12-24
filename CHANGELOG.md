@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `betterernet results` shows where to start: the most frequent rules of each test, and the folders and files
   with the most issues. It also names the owner and the budget of a test, and `--filter` selects tests.
 - `IBettererTest` has the optional members `Owner` and `Budget`.
+- `BettererFileIssues` and `BettererRunSummary` have a `BaseDirectory`, the directory that the paths start at.
+  Reporters use it to find the files.
 - `--reporter azure` reports to Azure Pipelines: every new issue is an error with its file and line, and the
   tab "Extensions" of the run shows a summary.
 
@@ -21,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `--reporter github` puts new issues on the right line of a pull request if `betterer.json` is in a
-  subdirectory. Before, the paths did not start at the root of the repository.
+- `--reporter github` puts new issues on the right line of a pull request if the paths in the results do not
+  start at the root of the repository, for example because `betterer.json` is in a subdirectory.
 - `--reporter github` writes UTF-8 on Windows too. Before, characters such as `ü` in a path or a message could
   arrive damaged.
 - `--reporter github` says when a test exceeds its budget or misses its deadline. Before, it only said that the

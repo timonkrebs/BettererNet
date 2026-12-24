@@ -487,17 +487,12 @@ public static class BettererCli
             return options.Reporter;
         }
 
-        // The paths in the results start at betterer.json, or usually at the current directory with a compiled config.
-        var baseDirectory = options.ConfigPath is { } config && BettererConfigFile.IsConfigFile(config)
-            ? Path.GetDirectoryName(Path.GetFullPath(config))
-            : null;
-
         IBettererReporter primary = options.Silent
             ? new BettererSilentReporter()
             : options.ReporterName?.ToLowerInvariant() switch
             {
-                "azure" => new BettererAzurePipelinesReporter(OpenUtf8Output(), baseDirectory: baseDirectory),
-                "github" => new BettererGitHubActionsReporter(OpenUtf8Output(), baseDirectory: baseDirectory),
+                "azure" => new BettererAzurePipelinesReporter(OpenUtf8Output()),
+                "github" => new BettererGitHubActionsReporter(OpenUtf8Output()),
                 "silent" => new BettererSilentReporter(),
                 _ => new BettererConsoleReporter(),
             };

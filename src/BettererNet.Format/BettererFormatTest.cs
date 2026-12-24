@@ -47,7 +47,7 @@ public static class BettererFormatTest
         // Skipping what does not look like a report would find no issues and pass for a perfect result.
         InvalidDataException NotAReport() => new($"'{reportPath}' is not a `dotnet format` report.");
 
-        var issues = new BettererFileIssues();
+        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
         foreach (var node in JsonNode.Parse(File.ReadAllText(reportPath)) as JsonArray ?? throw NotAReport())
         {
             // Prefer the full path; fall back to the file name so an issue is never dropped.

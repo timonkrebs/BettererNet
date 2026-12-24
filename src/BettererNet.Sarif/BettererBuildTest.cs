@@ -87,7 +87,7 @@ public static class BettererBuildTest
             var results = await build.RunAsync(context, cancellationToken).ConfigureAwait(false);
 
             // The compiler sees a file once per target framework, and once per project that links to it.
-            var issues = new BettererFileIssues();
+            var issues = new BettererFileIssues { BaseDirectory = build.BaseDirectory };
             foreach (var (file, line, column, length, message) in results
                 .Where(IsTracked)
                 .Select(result => (result.File!, result.Line, result.Column, result.Length, result.Message))

@@ -42,7 +42,7 @@ public static class BettererSarifTest
 
     private static BettererFileIssues Parse(string reportPath, ISet<string> levels, string baseDirectory)
     {
-        var issues = new BettererFileIssues();
+        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
         foreach (var result in SarifReport.Read(reportPath, baseDirectory))
         {
             // Results without a file location can't be tracked per file.

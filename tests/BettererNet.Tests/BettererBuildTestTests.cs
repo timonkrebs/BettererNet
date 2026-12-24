@@ -71,6 +71,7 @@ public sealed class BettererBuildTestTests : IDisposable
         var first = await Run(test);
         Assert.Equal(BettererRunStatus.New, first.Status);
         Assert.Equal([nullable, unused], IssuesOf(first));
+        Assert.Equal(_dir, first.BaseDirectory);
 
         // The next build has nothing to compile, which must not look like nothing to report.
         var compiled = File.GetLastWriteTimeUtc(Path.Combine(_dir, "Lib/obj/Debug/net10.0/Lib.betterer.sarif"));

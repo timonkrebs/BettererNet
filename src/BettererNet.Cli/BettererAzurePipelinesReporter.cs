@@ -9,21 +9,18 @@ public sealed class BettererAzurePipelinesReporter : IBettererReporter
 {
     private readonly TextWriter _output;
     private readonly string? _tempDirectory;
-    private readonly string _baseDirectory;
 
     /// <summary>Create the reporter.</summary>
     /// <param name="output">Where the commands are written. Defaults to standard output.</param>
     /// <param name="tempDirectory">Where the summary is written. Defaults to <c>$AGENT_TEMPDIRECTORY</c>.</param>
-    /// <param name="baseDirectory">The directory that the paths in the results are relative to. Defaults to the current one.</param>
-    public BettererAzurePipelinesReporter(TextWriter? output = null, string? tempDirectory = null, string? baseDirectory = null)
+    public BettererAzurePipelinesReporter(TextWriter? output = null, string? tempDirectory = null)
     {
         _output = output ?? Console.Out;
         _tempDirectory = tempDirectory ?? Environment.GetEnvironmentVariable("AGENT_TEMPDIRECTORY");
-        _baseDirectory = baseDirectory ?? Directory.GetCurrentDirectory();
     }
 
     /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, _baseDirectory));
+    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run));
 
     /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)

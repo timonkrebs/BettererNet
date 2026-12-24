@@ -5,6 +5,12 @@ public sealed class BettererFileIssues
 {
     private readonly SortedDictionary<string, List<BettererFileIssue>> _files = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The directory that the file paths are relative to, so that reporters find the files. It is not saved
+    /// with the results, because it differs between machines.
+    /// </summary>
+    public string? BaseDirectory { get; init; }
+
     /// <summary>Issues keyed by file path (ordinal-sorted).</summary>
     public IReadOnlyDictionary<string, List<BettererFileIssue>> Files => _files;
 

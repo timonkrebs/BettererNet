@@ -10,7 +10,7 @@ public sealed class BettererAzurePipelinesReporterTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private BettererAzurePipelinesReporter Reporter(string? tempDirectory = null) => new(_output, tempDirectory ?? string.Empty, baseDirectory: _dir);
+    private BettererAzurePipelinesReporter Reporter(string? tempDirectory = null) => new(_output, tempDirectory ?? string.Empty);
 
     private string[] Lines() => _output.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
 

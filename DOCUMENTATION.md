@@ -325,6 +325,9 @@ BettererFileTest.Create("MyFileTest", () =>
 }, goal: BettererFileTest.NoIssues);
 ```
 
+The paths start at the current directory. If yours start elsewhere, name the directory, so that the reporters
+for CI systems find the files: `new BettererFileIssues { BaseDirectory = root }`.
+
 Issues are recognized by file and message, so they are tracked even as code moves within a file. An
 issue that the baseline does not have makes the test worse, **however many others were fixed**. After
 renaming or moving a file its issues are therefore new; accept them with `betterernet start --update`

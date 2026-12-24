@@ -21,7 +21,8 @@ public class BettererProjectTestTests
         var issues = BettererFileIssuesSerializer.Instance.Deserialize(summary.Result);
 
         Assert.True(issues.TotalCount >= 1);
-        Assert.Contains(issues.Files.Keys, file => file.EndsWith("BadStuff.cs", StringComparison.Ordinal));
+        Assert.Contains("BadStuff.cs", issues.Files.Keys);
+        Assert.Equal(Path.GetDirectoryName(SampleProject), summary.BaseDirectory);
     }
 
     [Fact]

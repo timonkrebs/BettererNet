@@ -182,6 +182,7 @@ public sealed class BettererTest<T> : IBettererTest
             Name = Name,
             Status = status,
             Result = serialized,
+            BaseDirectory = (current as BettererFileIssues)?.BaseDirectory,
             Baseline = baselineValue,
             ShouldUpdateResults = shouldUpdate,
             Deadline = _deadline,
