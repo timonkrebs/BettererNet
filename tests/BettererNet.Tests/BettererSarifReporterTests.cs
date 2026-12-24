@@ -33,6 +33,33 @@ public sealed class BettererSarifReporterTests : IDisposable
         Assert.Equal(2, reimported.TotalCount);
     }
 
+    [Fact]
+    public async Task Paths_AreUrisFromTheRootOfTheRepository()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
+        var tool = Path.Combine(_dir, "tool");
+        Directory.CreateDirectory(Path.Combine(tool, "C#"));
+        await File.WriteAllTextAsync(Path.Combine(tool, "C#", "Größe 100%.cs"), "");
+        var path = Path.Combine(_dir, "out.sarif");
+        var reporter = new BettererSarifReporter(path);
+        var run = new BettererRunSummary
+        {
+            Name = "Todos",
+            Status = BettererRunStatus.Same,
+            Result = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("C#/Größe 100%.cs", 1, 1, 4, "TODO")),
+            BaseDirectory = tool,
+        };
+
+        reporter.ReportRun(run);
+        reporter.ReportSuite(new BettererSuiteSummary { Runs = [run] });
+
+        var location = JsonNode.Parse(await File.ReadAllTextAsync(path))!["runs"]![0]!["results"]![0]!["locations"]![0]!["physicalLocation"]!;
+        Assert.Equal("tool/C%23/Gr%C3%B6%C3%9Fe%20100%25.cs", location["artifactLocation"]!["uri"]!.GetValue<string>());
+
+        var reimported = await BettererSarifTest.Create("x", path).RunAsync(null, new BettererRunContext());
+        Assert.Equal(["tool/C#/Größe 100%.cs"], BettererFileIssuesSerializer.Instance.Deserialize(reimported.Result).Files.Keys);
+    }
+
     [Theory]
     [InlineData(BettererRunStatus.Failed, false)]
     [InlineData(BettererRunStatus.Same, true)]

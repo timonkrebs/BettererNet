@@ -82,19 +82,24 @@ public sealed class BettererSarifTestTests : IDisposable
         Assert.Equal(0, issues.TotalCount);
     }
 
-    [Fact]
-    public async Task NormalizesFileUriToRelativePath()
+    [Theory]
+    [InlineData("file:///work/src/App.cs", "src/App.cs")]
+    [InlineData("file:///work/My%20App/C%23.cs", "My App/C#.cs")]
+    [InlineData("My%20App/C%23.cs", "My App/C#.cs")]
+    [InlineData("My App/C#.cs", "My App/C#.cs")] // not every tool escapes paths
+    [InlineData("100%.cs", "100%.cs")]
+    public async Task ReadsUrisAsRelativePaths(string uri, string expected)
     {
-        var json = """
+        var json = $$"""
             { "version": "2.1.0", "runs": [ { "results": [
               { "ruleId": "X", "level": "warning", "message": { "text": "m" },
-                "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "file:///work/src/App.cs" }, "region": { "startLine": 4 } } } ] }
+                "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "{{uri}}" }, "region": { "startLine": 4 } } } ] }
             ] } ] }
             """;
 
         var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(json), baseDirectory: "/work"));
 
-        Assert.Equal(new[] { "src/App.cs" }, issues.Files.Keys);
+        Assert.Equal([expected], issues.Files.Keys);
     }
 
     [Fact]

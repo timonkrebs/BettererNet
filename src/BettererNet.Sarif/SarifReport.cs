@@ -98,8 +98,8 @@ internal static class SarifReport
     private static string NormalizePath(string uri, string baseDirectory)
     {
         // SARIF artifactLocation.uri is a URI, often emitted as file:///abs/path. Convert file URIs
-        // to a local path; leave relative URIs as-is.
-        var path = Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : uri;
+        // to a local path; in relative ones, special characters can be escaped, too.
+        var path = Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : Uri.UnescapeDataString(uri);
         return (Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory, path) : path).Replace('\\', '/');
     }
 }

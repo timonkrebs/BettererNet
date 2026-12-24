@@ -7,15 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0-alpha] - 2026-12-24
+
 ### Added
 
 - `betterernet results` shows where to start: the most frequent rules of each test, and the folders and files
   with the most issues. It also names the owner and the budget of a test, and `--filter` selects tests.
+- `--reporter azure` reports to Azure Pipelines: every new issue is an error with its file and line, and the
+  tab "Extensions" of the run shows a summary.
 - `IBettererTest` has the optional members `Owner` and `Budget`.
 - `BettererFileIssues` and `BettererRunSummary` have a `BaseDirectory`, the directory that the paths start at.
   Reporters use it to find the files.
-- `--reporter azure` reports to Azure Pipelines: every new issue is an error with its file and line, and the
-  tab "Extensions" of the run shows a summary.
 
 ### Changed
 
@@ -29,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrive damaged.
 - `--reporter github` says when a test exceeds its budget or misses its deadline. Before, it only said that the
   test got worse or expired.
+- `--sarif` writes paths that GitHub Code Scanning finds: they start at the root of the repository, and special
+  characters such as spaces are escaped. It also has the current lines if you use `--cache`, because it now
+  runs every test.
+- SARIF tests understand escaped characters in relative paths: `My%20App/A.cs` is `My App/A.cs`. If your results
+  file contains such paths, run `betterernet start --update` once.
 - Reports show both the owner and the budget if `WithOwnership` is called once for each. Before, they left out
   what the first call had set.
 
@@ -135,7 +142,8 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...HEAD
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...HEAD
+[0.4.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...62aa0a0
 [0.3.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...e8b58fc
 [0.2.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/865a68e...1df6bb7
 [0.2.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/c5c4ab8...865a68e

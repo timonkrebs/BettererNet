@@ -29,27 +29,11 @@ internal sealed record BettererCiError(string Title, string Message, string? Sou
 
         foreach (var (file, issue) in newIssues)
         {
-            yield return new BettererCiError($"{Tool} ({run.Name})", issue.Message, PathInRepository(file, run.BaseDirectory), issue.Line, issue.Column);
+            yield return new BettererCiError($"{Tool} ({run.Name})", issue.Message, BettererRepositoryPath.Of(file, run.BaseDirectory), issue.Line, issue.Column);
         }
     }
 
     /// <summary>The results file is out of date, which fails a CI run without any test being worse.</summary>
     public static IEnumerable<BettererCiError> Of(BettererSuiteSummary suite) =>
         suite.IsOutOfDate ? [new BettererCiError(Tool, $"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}")] : [];
-
-    private static string PathInRepository(string file, string? baseDirectory)
-    {
-        // Paths of a test that does not say where they start are most likely relative to the current directory.
-        var root = Path.GetFullPath(baseDirectory ?? string.Empty, Directory.GetCurrentDirectory());
-        var repository = root;
-        while (repository is not null && !Path.Exists(Path.Combine(repository, ".git")))
-        {
-            repository = Path.GetDirectoryName(repository);
-        }
-
-        var path = Path.GetFullPath(file, root);
-        return repository is not null && File.Exists(path)
-            ? Path.GetRelativePath(repository, path).Replace(Path.DirectorySeparatorChar, '/')
-            : file;
-    }
 }
