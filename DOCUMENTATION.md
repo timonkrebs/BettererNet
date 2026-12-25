@@ -34,7 +34,7 @@ however many others were fixed at the same time. If you rename a file, its issue
 |---|---|
 | `BettererNet.Cli` | The command `betterernet`, for tests in a `betterer.json`. |
 | `BettererNet.Core` | Tests in C#, for a test project or a script. |
-| `BettererNet.NetArchTest` | Rules for the architecture, written with [NetArchTest](https://github.com/NeVeSpl/NetArchTest.eNhancedEdition). |
+| `BettererNet.NetArchTest` | Rules for the architecture, written with [NetArchTest.eNhancedEdition](https://github.com/NeVeSpl/NetArchTest.eNhancedEdition). |
 | `BettererNet.Roslyn` | Tests that search C# code by its syntax. |
 
 All of them need .NET 10 or a newer version.
@@ -144,6 +144,8 @@ dotnet betterer.cs -- ci --reporter github
   tests run as well. With `--config`, all paths start in the directory of that file, also those of the script.
 - Write `--` before the arguments, or `dotnet` takes some of them for itself, such as `-f`.
 - `PublishAot=false` avoids warnings about reflection.
+- With central package management, leave out the versions in the script, and add the packages to
+  `Directory.Packages.props`.
 - `watch` does not compile anything again. After a change to the script or to its projects, start it anew.
 - Give the script a directory without a project file, and one that no project includes. Otherwise it is compiled as part
   of that project, which fails.
@@ -303,7 +305,9 @@ unless you ask for `<ErrorLog>analysis.sarif,version=2.1</ErrorLog>`.
 ### Architecture
 
 Every type that breaks a rule is an issue. A rule that selects no types fails, because somebody may have renamed a
-namespace. Only rules about slices are not checked for that. This needs the package `BettererNet.NetArchTest`.
+namespace. Only rules about slices are not checked for that. This needs the package `BettererNet.NetArchTest`, which
+uses `NetArchTest.eNhancedEdition`. If your project has the original `NetArchTest.Rules`, remove it, because both have
+the same namespace. In your rules, `HaveDependencyOn` is called `HaveDependencyOnAny` then.
 
 ```csharp
 BettererArchTest.Create("Domain does not know the database", () => Types.InAssembly(typeof(Order).Assembly)
@@ -315,7 +319,8 @@ BettererArchTest.Create("Domain does not know the database", () => Types.InAssem
 ### Syntax
 
 This finds C# code by its syntax, where a regular expression is too coarse. Every node that matches is an issue, also a
-directive such as `#pragma`, or a part of a documentation comment. This needs the package `BettererNet.Roslyn`.
+directive such as `#pragma`, or a part of a documentation comment. This needs the package `BettererNet.Roslyn`. It knows
+C# 15. For the syntax of a newer version, also add the newest `Microsoft.CodeAnalysis.CSharp`, or such code is misread.
 
 ```csharp
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -479,7 +484,10 @@ There are also reports in files, together with any reporter:
 ## Questions
 
 **A test fails on a new clone, although nobody changed anything.** Usually the results depend on the machine, such as on
-the version of the SDK. Pin it with a `global.json`.
+the version of the SDK. Pin it with a `global.json`. The messages in a report can also be in the language of the
+machine. For English ones, set `<PreferredUILang>en-US</PreferredUILang>` in the projects with an `ErrorLog`, and run
+`dotnet format` with the environment variable `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`. Set it on every machine,
+because it also changes the order of some imports, such as `My_App` and `MyApp`.
 
 **`betterernet ci` fails although nothing got worse.** The results file is out of date: something is better or new, and
 nobody has committed that. Run `betterernet start` and commit the file.

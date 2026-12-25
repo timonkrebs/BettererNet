@@ -14,21 +14,29 @@ in a script without a project. For that, most of the API and the format of the r
 
 ### Upgrading from 0.4
 
-1. Get `betterernet ci`, or your tests, to pass with the old version. The new one takes over what is recorded then.
-2. Update the tool and the packages at the same time, on every machine and on the CI system. Version 0.4 can neither read
-   nor merge the new results file. In a
+1. Get `betterernet ci`, or your tests, to pass with the old version. The new one takes over what is recorded then. A CI
+   system that always installs the newest version has the new one already. Install `--version 0.4.0-alpha` there until
+   you upgrade.
+2. Update the tool (`dotnet tool update --global BettererNet.Cli --prerelease`) and the packages at the same time, on
+   every machine and on the CI system. Version 0.4 can neither read nor merge the new results file. It says
+   `An element of type 'String' cannot be converted to a 'System.Int32'`. In a
    [tool manifest](https://learn.microsoft.com/dotnet/core/tools/local-tools-how-to-use), everybody has the same version.
+   The command is `dotnet betterernet` then, also in git hooks and CI scripts.
 3. Replace `BettererNet.Xunit`, `.NUnit`, `.MSTest`, `.TUnit`, `.Regex`, `.Coverage`, `.Format` and `.Sarif` by
    `BettererNet.Core`, and remove `BettererNet.Roslyn.MSBuild`.
 4. In `betterer.json`, write `"goal": 0` instead of `"goalZero": true`, and `"directory"` instead of `"baseDirectory"`.
+   On the command line, leave out `--cache`, `--history` and `--workers`, and write `--reporter silent` instead of
+   `--silent`.
 5. In C#, change the tests as in the table below.
 6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. Until then,
    known issues can count as new. The numbers should be about the same as before. The lists below say what counts
    differently now. The entries of tests that you moved or split stay in the old file, so delete them.
+7. If git merges the results file for you, run `betterernet init --automerge` again in every clone. If a merge stopped
+   at that file, because a branch still had the old version, run `git checkout -m .betterer.results` and `git add` it.
 
 | Version 0.4 | Now |
 |---|---|
-| `new Betterer("name", resultsPath)` | `new Betterer { ResultsPath = resultsPath }` |
+| `new Betterer("name", resultsPath)` | `new Betterer { ResultsPath = resultsPath }`. A relative path starts in the directory of the test project now, not in the build output. |
 | `AssertAsync(new BettererResult { FailingTypeNames = names })` | `AssertAsync(new BettererTest("File.Method", _ => names))`. The names of the file and the method were the default, so your results stay valid with them. |
 | `BettererAssertions.FindProjectDirectory()` | Paths start there anyway. In a test of your own, `context.GetFullPath("...")` does it. |
 | `BettererCountTest.Create("name", CountTodos, goal: 0)` | `new BettererTest("name", _ => CountTodos()) { Goal = 0 }` |
@@ -39,8 +47,7 @@ in a script without a project. For that, most of the API and the format of the r
 | `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.Create(name, ["**/*.cs"], ..., directory: "../../src")` |
 | `BettererNullableTest.Create(name, project)` | `BettererBuildTest.Create(name, project, ["nullable"]) with { Goal = 0 }`. It belongs in a script or, as `"type": "build"`, in a `betterer.json`, because it cannot run inside of `dotnet test`. |
 | `BettererProjectTest.FromProject(...)` and `.FromSolution(...)`, `BettererRoslynTest.Analyzers(...)` and `.Diagnostics(...)` | Also `BettererBuildTest.Create(...)` |
-| `IBettererSuiteProvider`, `--config My.dll` | [A script](DOCUMENTATION.md#scripts) |
-| `--silent`, `--workers`, `--cache`, `--history` | `--reporter silent`. The others are gone. |
+| `IBettererSuiteProvider`, `--config My.dll` | [A script](DOCUMENTATION.md#scripts). In the directory in which you ran `betterernet`, its paths and results stay the same. |
 
 ### Added
 
@@ -65,9 +72,11 @@ in a script without a project. For that, most of the API and the format of the r
   counted as new. Generated code in `obj` does not count any more.
 - **Architecture:** a rule that selects no types fails. After somebody renamed a namespace, all issues seemed to be fixed.
 - **Regular expressions:** the folders `bin`, `obj` and `.git` and files with the name `.betterer.results` are never
-  searched. A list of `excludes` used to bring `bin` and `obj` back, so the result depended on the last build. In C#, they
-  were searched by default.
-- **Syntax:** `BettererRoslynTest` also sees directives and documentation comments.
+  searched. A list of `excludes` used to bring `bin` and `obj` back, so the result depended on the last build. In C#,
+  they were searched by default. With a `directory`, the recorded paths do not start there any more, but in the
+  directory of the `betterer.json` or of the test project.
+- **Syntax:** `BettererRoslynTest` also sees directives and documentation comments. It knows C# 15 now. Before, it took
+  the new kinds of types for something else, without a word.
 - **SARIF export:** results have the rule and the level of the compiler or analyzer, and the name of the test is a tag. So
   GitHub Code Scanning closes its alerts and opens new ones, once. The rules have descriptions, which it shows next to them.
 - **Globs:** one that names a folder or a file, such as `src/**/*.cs`, has to match something. All issues of a renamed
@@ -75,8 +84,8 @@ in a script without a project. For that, most of the API and the format of the r
 - **`betterer.json`:** empty texts, an empty list of `diagnostics` or `levels`, negative numbers and `\b` in a pattern are
   errors. In JSON, `\b` is a backspace, so such a pattern found nothing. For the end of a word, write `\\b`.
 - **`diagnostics`:** a word in lower case is an error, except for `nullable`. Write `WHITESPACE` instead of `whitespace`.
-- **Names:** if a test returns the full path of a file, the relative one is recorded, because the full one is different on
-  every machine.
+- **Names:** the same name counts once, such as `Program` in two assemblies. If a test returns the full path of a file,
+  the relative one is recorded, because the full one is different on every machine.
 - `--update` records everything as it is now, also the current lines of known issues.
 - `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
 - `precommit` and `init --automerge` fail if git does.
