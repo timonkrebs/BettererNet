@@ -222,8 +222,18 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Write("App/.globalconfig", "is_global = true\ndotnet_diagnostic.CS8602.severity = suggestion\ndotnet_diagnostic.CA1014.severity = warning");
         Write("Wpf/Wpf_x1y2z3_wpftmp.csproj", File.ReadAllText(PathOf("App/App.csproj"))); // to compile XAML, WPF builds such a project
         Write("Wpf/Wpf.cs", "class Wpf { void M() { int unused = 1; } }");
+        Write("None/None.csproj", """
+            <Project>
+              <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+              <Target Name="CoreCompile" /><Target Name="CopyFilesToOutputDirectory" /> <!-- as in the SDK Microsoft.Build.NoTargets -->
+            </Project>
+            """);
         Write("All.slnx", $"""
-            <Solution><Project Path="App/App.csproj" /><Project Path="Wpf/Wpf_x1y2z3_wpftmp.csproj" /><Project Path="{Lib}/Lib.csproj" /></Solution>
+            <Solution>
+              <Project Path="App/App.csproj" /><Project Path="Wpf/Wpf_x1y2z3_wpftmp.csproj" /><Project Path="None/None.csproj" /><Project Path="{Lib}/Lib.csproj" />
+            </Solution>
             """);
 
         var runs = await BettererRunner.RunAsync(

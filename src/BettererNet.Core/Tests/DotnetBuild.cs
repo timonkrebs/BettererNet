@@ -36,6 +36,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             <!-- MSBuild only notices what is newer than the report, not what is gone, has its old time again, or was saved while the compiler was running. -->
             <WriteLinesToFile File="$(BettererLastReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
           </Target>
+          <!-- There is no report if a project compiles nothing, for example with the SDK Microsoft.Build.NoTargets. -->
           <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererReport)') or Exists('$(BettererLastReport)')">
             <!-- Again, because another run may have seen newer files in the meantime. -->
             <WriteLinesToFile File="$(BettererLastReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
