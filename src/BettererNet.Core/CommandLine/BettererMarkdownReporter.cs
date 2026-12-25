@@ -1,80 +1,64 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace BettererNet;
 
-/// <summary>
-/// Writes a markdown summary of the run (verdict, per-test table, and the new issues on a
-/// regression) to a file. Intended to be posted as a PR comment by CI, e.g.
-/// <c>gh pr comment --body-file betterer.md</c> or a sticky-comment action.
-/// </summary>
-public sealed class BettererMarkdownReporter : IBettererReporter
+/// <summary>Writes a summary in Markdown to a file, for example for a comment on a pull request.</summary>
+internal sealed partial class BettererMarkdownReporter(string path) : IBettererReporter
 {
     private const int MaxIssuesShown = 50;
 
-    private readonly string _path;
-    private readonly List<BettererRunSummary> _runs = new();
-
-    /// <summary>Create a reporter that writes the markdown summary to <paramref name="path"/>.</summary>
-    public BettererMarkdownReporter(string path) => _path = path;
-
-    /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => _runs.Add(run);
-
-    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(_path));
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        File.WriteAllText(_path, Render(suite));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Render(suite));
     }
 
     /// <summary>The summary itself, which the reporters for CI systems use too.</summary>
     internal static string Render(BettererSuiteSummary suite)
     {
         var markdown = new StringBuilder();
-        markdown.AppendLine("## Betterer");
-        markdown.AppendLine();
-        markdown.AppendLine(
-            suite.IsFailure ? "**Result: FAILED** — something got worse."
-            : suite.IsOutOfDate ? "**Result: FAILED** — the results file is out of date."
-            : "**Result: OK** — no regressions.");
-        markdown.AppendLine();
-        if (suite.IsOutOfDate)
-        {
-            markdown.AppendLine($"{BettererOutOfDateMessage.Describe(suite)} {BettererOutOfDateMessage.Hint}");
-            markdown.AppendLine();
-        }
-
-        markdown.AppendLine("| Test | Status |");
-        markdown.AppendLine("| --- | --- |");
+        markdown.Append($"## Betterer: {(suite.IsFailure ? "FAILED" : "OK")}\n\n| Test | Status | Result |\n| --- | --- | --- |\n");
         foreach (var run in suite.Runs)
         {
-            markdown.AppendLine($"| {run.Name} | {run.Status.ToString().ToLowerInvariant()} |");
+            markdown.Append($"| {Escape(run.Test.Name)} | {BettererConsoleReporter.NameOf(run.Status)} | {BettererConsoleReporter.DescribeChange(run)} |\n");
         }
 
-        var newIssues = suite.Runs
-            .SelectMany(run => BettererRunDiff.NewIssues(run).Select(item => (Test: run.Name, item.File, item.Issue)))
-            .ToList();
+        var failures = suite.Runs.Where(run => run.IsFailure).ToList();
+        AppendList(failures.Select(run => $"**{Escape(run.Test.Name)}** {Escape(run.Reason!)}")
+            .Concat(suite.GetOutOfDateMessage(Escape) is { } message ? [message] : []));
 
-        if (newIssues.Count > 0)
+        var issues = failures.SelectMany(run => run.NewIssues, (run, issue) => $"{Code(issue.ToString())} ({Escape(run.Test.Name)})").ToList();
+        if (issues.Count > 0)
         {
-            markdown.AppendLine();
-            markdown.AppendLine("### New issues");
-            foreach (var (test, file, issue) in newIssues.Take(MaxIssuesShown))
-            {
-                markdown.AppendLine($"- `{file}:{issue.Line}` ({test}) — {issue.Message}");
-            }
-
-            if (newIssues.Count > MaxIssuesShown)
-            {
-                markdown.AppendLine($"- ... and {newIssues.Count - MaxIssuesShown} more");
-            }
+            markdown.Append("\n### New issues\n");
+            AppendList(issues.Take(MaxIssuesShown).Concat(issues.Count > MaxIssuesShown ? [$"... and {issues.Count - MaxIssuesShown} more"] : []));
         }
 
         return markdown.ToString();
+
+        void AppendList(IEnumerable<string> items)
+        {
+            var lines = string.Concat(items.Select(item => $"- {item}\n"));
+            markdown.Append(lines.Length > 0 ? $"\n{lines}" : string.Empty);
+        }
     }
+
+    // Names and messages contain types such as List<string>, which would pass for HTML, and a | would start a new column.
+    private static string Escape(string text) => SpecialCharacter().Replace(text.ReplaceLineEndings(" "), @"\$0");
+
+    // As code, because a line number such as :100: would become an emoji, and a name such as @media somebody to notify.
+    private static string Code(string text)
+    {
+        text = text.ReplaceLineEndings(" ");
+        var fence = new string('`', Backticks().Matches(text).Select(match => match.Length).DefaultIfEmpty().Max() + 1);
+        var space = text.StartsWith('`') || text.EndsWith('`') ? " " : string.Empty;
+        return $"{fence}{space}{text}{space}{fence}";
+    }
+
+    [GeneratedRegex(@"[\\`*_\[\]<>|&~]")]
+    private static partial Regex SpecialCharacter();
+
+    [GeneratedRegex("`+")]
+    private static partial Regex Backticks();
 }

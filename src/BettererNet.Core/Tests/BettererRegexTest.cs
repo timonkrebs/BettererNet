@@ -1,156 +1,79 @@
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.FileSystemGlobbing;
-using Microsoft.Extensions.FileSystemGlobbing.Abstractions;
 
 namespace BettererNet;
 
-/// <summary>
-/// Factory for regex tests: count matches of a pattern across globbed files. The .NET analog of
-/// betterer's <c>regexp</c> test — handy for banning APIs or burning down TODOs.
-/// </summary>
-public static class BettererRegexTest
+/// <summary>Finds a pattern in files, for example to ban an API step by step, or to work off TODOs.</summary>
+public static partial class BettererRegexTest
 {
-    // Fixed, safe pattern — compiled once and reused rather than recompiled per match.
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None, TimeSpan.FromSeconds(1));
+    private const int MaxLength = 80;
 
-    // Every way to write a carriage return in a pattern: as it is, \r, \x0D, \u000D, \cM and the octal \015.
-    private static readonly Regex CarriageReturn =
-        new(@"\r|\\(r|x0[dD]|u000[dD]|c[mM]|0?15)", RegexOptions.None, TimeSpan.FromSeconds(1));
+    // A pattern that backtracks too much on some file must not hang the run.
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
-    /// <summary>
-    /// Create a regex test. Each match becomes a file issue, so the test fails when new matches
-    /// appear and ratchets down as they are removed.
-    /// </summary>
-    /// <param name="name">The key the result is stored under in the results file.</param>
+    /// <summary>Create a test in which every match of a regular expression is an issue.</summary>
+    /// <param name="name">The name of the test. Its result is recorded under this name.</param>
     /// <param name="pattern">
-    /// The regular expression to search for. CRLF counts as LF, unless the pattern asks for a carriage return,
-    /// e.g. with <c>\r</c>.
+    /// The regular expression. <c>^</c> and <c>$</c> stand for the start and the end of a file, or of each line with
+    /// <see cref="RegexOptions.Multiline"/>. CRLF counts as LF, unless the pattern asks for a carriage return, for example with
+    /// <c>\r</c>.
     /// </param>
-    /// <param name="includes">Glob patterns (e.g. <c>"**/*.cs"</c>) relative to <paramref name="baseDirectory"/>.</param>
-    /// <param name="excludes">
-    /// Glob patterns to skip (e.g. <c>"**/obj/**"</c>). Without this, <c>**/*.cs</c> would also scan
-    /// generated build output, so real .NET repos should exclude <c>bin</c>/<c>obj</c>.
+    /// <param name="includes">Globs of the files to search, such as <c>**/*.cs</c>.</param>
+    /// <param name="excludes">Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>.</param>
+    /// <param name="directory">
+    /// The directory to search, in which the globs start. Defaults to <see cref="BettererRunContext.BaseDirectory"/>.
     /// </param>
-    /// <param name="baseDirectory">Root to glob from. Defaults to the current directory.</param>
-    /// <param name="options">Options for the regular expression, e.g. <see cref="RegexOptions.IgnoreCase"/>.</param>
-    /// <param name="matchTimeout">Per-match timeout guarding against ReDoS. Defaults to 2 seconds.</param>
-    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
-    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
-    public static BettererTest<BettererFileIssues> Create(
+    /// <param name="options">Options for the regular expression, such as <see cref="RegexOptions.IgnoreCase"/>.</param>
+    public static BettererTest Create(
         string name,
         string pattern,
-        IReadOnlyList<string> includes,
-        IReadOnlyList<string>? excludes = null,
-        string? baseDirectory = null,
-        RegexOptions options = RegexOptions.None,
-        TimeSpan? matchTimeout = null,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null)
+        IEnumerable<string> includes,
+        IEnumerable<string>? excludes = null,
+        string? directory = null,
+        RegexOptions options = RegexOptions.None)
     {
-        // Compile once, with a match timeout, so a pathological pattern over large files can't
-        // hang via catastrophic backtracking (ReDoS).
-        var regex = new Regex(pattern, options, matchTimeout ?? TimeSpan.FromSeconds(2));
-        var root = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
-        return BettererFileTest.Create(
-            name,
-            () => Scan(regex, root, includes, excludes),
-            goal,
-            deadline);
+        if (!includes.Any())
+        {
+            throw new ArgumentException("The list of includes is empty.");
+        }
+
+        // Upper and lower case do not belong together in the same way in all languages, but the results are shared.
+        var regex = new Regex(pattern, options | RegexOptions.CultureInvariant, Timeout);
+        return new BettererTest(name, context => context.FindFiles(includes, excludes, directory).SelectMany(file => Search(file, regex)));
     }
 
-    private static Matcher BuildMatcher(IReadOnlyList<string> includes, IReadOnlyList<string>? excludes)
+    private static IEnumerable<BettererIssue> Search(string file, Regex regex)
     {
-        var matcher = new Matcher();
-        foreach (var include in includes)
+        var text = File.ReadAllText(file);
+
+        // Git checks out CRLF on Windows and LF elsewhere, but the results are shared. In .NET, `$` does not match
+        // before \r while `.` matches it, so they would differ. Leave \r to patterns that ask for it.
+        if (!CarriageReturn().IsMatch(regex.ToString()))
         {
-            matcher.AddInclude(include);
+            text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         }
 
-        foreach (var exclude in excludes ?? [])
+        foreach (Match match in regex.Matches(text))
         {
-            matcher.AddExclude(exclude);
-        }
-
-        return matcher;
-    }
-
-    private static IEnumerable<string> MatchedFiles(string root, IReadOnlyList<string> includes, IReadOnlyList<string>? excludes) =>
-        BuildMatcher(includes, excludes).Execute(new DirectoryInfoWrapper(new DirectoryInfo(root))).Files
-            .Select(file => Path.Combine(root, file.Path));
-
-    private static BettererFileIssues Scan(Regex regex, string root, IReadOnlyList<string> includes, IReadOnlyList<string>? excludes)
-    {
-        var issues = new BettererFileIssues { BaseDirectory = root };
-
-        var matches = BuildMatcher(includes, excludes).Execute(new DirectoryInfoWrapper(new DirectoryInfo(root)));
-        if (!matches.HasMatches)
-        {
-            // Scanning nothing (a typo, a moved folder) would pass for a perfect result.
-            throw new InvalidDataException($"No file in '{root}' matches {string.Join(", ", includes)}.");
-        }
-
-        // Git checks out CRLF on Windows and LF elsewhere, but the baseline is shared. In .NET, `$` does not
-        // match before \r while `.` matches it, so the results would differ. Leave \r to patterns that ask for it.
-        var readsCarriageReturns = CarriageReturn.IsMatch(regex.ToString());
-
-        foreach (var file in matches.Files)
-        {
-            var text = File.ReadAllText(Path.Combine(root, file.Path));
-            if (!readsCarriageReturns)
+            var before = text.AsSpan(0, match.Index);
+            yield return new BettererIssue(Shorten(match.Value))
             {
-                text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
-            }
-
-            var lineStarts = ComputeLineStarts(text);
-
-            foreach (Match match in regex.Matches(text))
-            {
-                var (line, column) = LineColumn(lineStarts, match.Index);
-                issues.Add(file.Path, line, column, match.Length, Summarize(match.Value));
-            }
+                File = file,
+                Line = before.Count('\n') + 1,
+                Column = match.Index - before.LastIndexOf('\n'),
+            };
         }
-
-        return issues;
     }
 
-    private static int[] ComputeLineStarts(string text)
+    private static string Shorten(string value)
     {
-        var starts = new List<int> { 0 };
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (text[i] == '\n')
-            {
-                starts.Add(i + 1);
-            }
-        }
-
-        return starts.ToArray();
+        var line = Whitespace().Replace(value, " ").Trim();
+        return line.Length <= MaxLength ? line : $"{line[..(MaxLength - 3)]}...";
     }
 
-    private static (int Line, int Column) LineColumn(int[] lineStarts, int index)
-    {
-        // Largest line start <= index, via binary search. Line and column are 1-based.
-        int low = 0, high = lineStarts.Length - 1, line = 0;
-        while (low <= high)
-        {
-            var mid = (low + high) / 2;
-            if (lineStarts[mid] <= index)
-            {
-                line = mid;
-                low = mid + 1;
-            }
-            else
-            {
-                high = mid - 1;
-            }
-        }
+    // Every way to write a carriage return in a pattern: as it is, \r, \x0D, \u000D, \cM and the octal \015.
+    [GeneratedRegex(@"\r|\\(r|x0[dD]|u000[dD]|c[mM]|0?15)")]
+    private static partial Regex CarriageReturn();
 
-        return (line + 1, index - lineStarts[line] + 1);
-    }
-
-    private static string Summarize(string value)
-    {
-        var collapsed = Whitespace.Replace(value, " ").Trim();
-        return collapsed.Length <= 80 ? collapsed : collapsed[..77] + "...";
-    }
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
 }

@@ -1,110 +1,101 @@
-using System.Text.Json.Nodes;
-
 namespace BettererNet;
 
-/// <summary>
-/// Runs a suite of tests against a results file using Betterer's default semantics: new results
-/// are recorded, improvements ratchet the baseline, and regressions fail the suite without
-/// overwriting the baseline (unless <see cref="BettererRunContext.Update"/> is set).
-/// </summary>
-public static class BettererRunner
+/// <summary>What a run may do.</summary>
+internal sealed record BettererRunOptions
 {
-    /// <summary>Run the tests against the results file and return one summary per test, in order.</summary>
-    /// <param name="tests">The tests to run.</param>
-    /// <param name="resultsFile">The baseline to compare against, and to update when <paramref name="write"/> is set.</param>
-    /// <param name="context">Run options such as update mode. Defaults to a plain run.</param>
-    /// <param name="write">
-    /// Whether to persist new and improved results. Pass <c>false</c> for a read-only (CI) run: the file
-    /// is left untouched and the tests it no longer matches are listed in
-    /// <see cref="BettererSuiteSummary.OutOfDateTests"/>.
-    /// </param>
-    /// <param name="maxDegreeOfParallelism">How many tests may run concurrently. 1 (the default) runs them one after another.</param>
-    /// <param name="cancellationToken">Cancels the run.</param>
-    /// <exception cref="ArgumentException">Two tests have the same name.</exception>
-    public static async Task<BettererSuiteSummary> RunAsync(
-        IEnumerable<IBettererTest> tests,
-        BettererResultsFile resultsFile,
-        BettererRunContext? context = null,
-        bool write = true,
-        int maxDegreeOfParallelism = 1,
-        CancellationToken cancellationToken = default)
-    {
-        context = context?.Copy() ?? new BettererRunContext();
+    /// <summary>The directory in which relative paths start.</summary>
+    public required string BaseDirectory { get; init; }
 
-        var testList = tests.ToList();
-        if (testList.CountBy(test => test.Name, StringComparer.Ordinal).FirstOrDefault(name => name.Value > 1).Key is { } duplicate)
+    /// <summary>Whether to accept results that got worse, and to record everything as it is now.</summary>
+    public bool Update { get; init; }
+
+    /// <summary>Whether to accept the first result of a test, whatever it is.</summary>
+    public bool AcceptsNew { get; init; }
+
+    /// <summary>Whether to leave the results file as it is.</summary>
+    public bool IsReadOnly { get; init; }
+
+    /// <summary>Called after each test.</summary>
+    public Action<BettererRunSummary>? Finished { get; init; }
+}
+
+/// <summary>Runs tests one after the other, compares them with the results file and records progress there.</summary>
+internal static class BettererRunner
+{
+    /// <exception cref="ArgumentException">Two tests have the same name, or one has a deadline but no goal.</exception>
+    /// <exception cref="InvalidDataException">The results file is damaged.</exception>
+    public static async Task<IReadOnlyList<BettererRunSummary>> RunAsync(
+        IReadOnlyCollection<BettererTest> tests, string resultsPath, BettererRunOptions options)
+    {
+        if (tests.CountBy(test => test.Name, StringComparer.Ordinal).FirstOrDefault(name => name.Value > 1).Key is { } duplicate)
         {
-            // Results are stored by name, so these tests would overwrite each other's baseline.
             throw new ArgumentException($"Test names must be unique, but '{duplicate}' is used more than once.");
         }
 
-        var summaries = new BettererRunSummary[testList.Count];
-
-        async Task RunAtAsync(int index)
+        if (tests.FirstOrDefault(test => test.Deadline is not null && test.Goal is null) is { } aimless)
         {
-            var test = testList[index];
-            resultsFile.TryGet(test.Name, out var baseline);
-            try
-            {
-                summaries[index] = await test.RunAsync(baseline, context, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
-            {
-                // For example a goal that throws. The other tests can still be checked.
-                summaries[index] = BettererRunSummary.Failed(test.Name, error);
-            }
+            throw new ArgumentException($"'{aimless.Name}' has a deadline, but no goal to meet by then.");
         }
 
-        if (maxDegreeOfParallelism <= 1 || testList.Count <= 1)
+        // Tests can take long, so find out before that the file is damaged.
+        BettererFileLock.Run(resultsPath, () => BettererResultsFile.Read(resultsPath));
+
+        var context = new BettererRunContext(options.BaseDirectory);
+        var runs = new List<BettererRunSummary>();
+        foreach (var test in tests)
         {
-            for (var index = 0; index < testList.Count; index++)
-            {
-                await RunAtAsync(index).ConfigureAwait(false);
-            }
-        }
-        else
-        {
-            using var throttle = new SemaphoreSlim(maxDegreeOfParallelism);
-            await Task.WhenAll(Enumerable.Range(0, testList.Count).Select(async index =>
-            {
-                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    // Most tests are synchronous functions, which would run one after another on this thread.
-                    await Task.Run(() => RunAtAsync(index), cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    throttle.Release();
-                }
-            })).ConfigureAwait(false);
+            var run = await RunAsync(test, context, resultsPath, options).ConfigureAwait(false);
+            options.Finished?.Invoke(run);
+            runs.Add(run);
         }
 
-        // Apply results single-threaded so the file stays consistent.
-        var resultsChanged = false;
-        var outOfDate = new List<string>();
-        for (var i = 0; i < testList.Count; i++)
-        {
-            var summary = summaries[i];
-            if (summary.ShouldUpdateResults && summary.Result is not null)
-            {
-                if (write)
-                {
-                    resultsChanged |= resultsFile.Set(summary.Name, summary.Result);
-                }
-                else if (resultsFile.WouldChange(summary.Name, summary.Result))
-                {
-                    // A read-only run leaves the file alone, so remember that it no longer matches.
-                    outOfDate.Add(summary.Name);
-                }
-            }
-        }
-
-        if (write && resultsChanged)
-        {
-            resultsFile.Save();
-        }
-
-        return new BettererSuiteSummary { Runs = summaries.ToList(), OutOfDateTests = outOfDate };
+        return runs;
     }
+
+    private static async Task<BettererRunSummary> RunAsync(
+        BettererTest test, BettererRunContext context, string resultsPath, BettererRunOptions options)
+    {
+        if (test.IsSkipped)
+        {
+            return new BettererRunSummary(test, BettererRunStatus.Skipped);
+        }
+
+        BettererResult result;
+        try
+        {
+            result = MakeComparable(await test.MeasureAsync(context).ConfigureAwait(false), context);
+        }
+        catch (Exception error)
+        {
+            return BettererRunSummary.Failed(test, error);
+        }
+
+        // Other runs can use the same file. While this one compares and records, they wait. Otherwise, a slow test
+        // could replace what a faster one has improved in the meantime.
+        return BettererFileLock.Run(resultsPath, () =>
+        {
+            var results = BettererResultsFile.Read(resultsPath);
+            var run = BettererJudge.Judge(test, result, results.GetValueOrDefault(test.Name), options);
+            if (run.ShouldRecord && !options.IsReadOnly)
+            {
+                results[test.Name] = result;
+                BettererResultsFile.Write(resultsPath, results);
+            }
+
+            return run;
+        });
+    }
+
+    // Name the files the same way on every machine, and count an issue once that two projects report for a file they share.
+    // If they do not agree how severe it is, the worse counts. A recorded result is not touched: after a merge, two
+    // different issues can seem to be at the same place.
+    private static BettererResult MakeComparable(BettererResult? result, BettererRunContext context) => result switch
+    {
+        null => throw new InvalidOperationException("It returned nothing."),
+        BettererIssues issues => new BettererIssues(issues.All
+            .Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) })
+            .OrderByDescending(issue => issue.Severity)
+            .DistinctBy(issue => (issue.File, issue.Line, issue.Column, issue.Text))),
+        _ => result,
+    };
 }

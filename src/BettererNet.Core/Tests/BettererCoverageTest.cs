@@ -4,46 +4,21 @@ using System.Xml.Linq;
 namespace BettererNet;
 
 /// <summary>
-/// Factory for coverage tests backed by a Cobertura XML report (e.g. produced by coverlet via
-/// <c>dotnet test --collect:"XPlat Code Coverage"</c>). Each uncovered line becomes a file issue,
-/// so the test fails when coverage drops and ratchets up as lines become covered.
+/// Tracks uncovered lines with a report in the Cobertura format, such as the one that
+/// <c>dotnet test --collect:"XPlat Code Coverage"</c> writes.
 /// </summary>
 public static class BettererCoverageTest
 {
-    /// <summary>Create a coverage test from a Cobertura report path. Goal of zero = full coverage.</summary>
-    /// <param name="name">The key the result is stored under in the results file.</param>
-    /// <param name="coberturaReportPath">Path of the report.</param>
-    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
-    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
-    /// <param name="baseDirectory">
-    /// File paths are stored relative to this directory, so that the results file fits every machine.
-    /// Defaults to the directory of the report.
-    /// </param>
-    public static BettererTest<BettererFileIssues> Create(
-        string name,
-        string coberturaReportPath,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null,
-        string? baseDirectory = null)
-    {
-        var root = Path.GetFullPath(baseDirectory ?? Path.GetDirectoryName(Path.GetFullPath(coberturaReportPath))!);
-        return BettererFileTest.Create(
-            name,
-            () => Parse(coberturaReportPath, root),
-            goal,
-            deadline);
-    }
+    /// <summary>Create a test in which every uncovered line of a report is an issue.</summary>
+    /// <param name="name">The name of the test. Its result is recorded under this name.</param>
+    /// <param name="reportPath">The path of the report. A relative one starts at <see cref="BettererRunContext.BaseDirectory"/>.</param>
+    public static BettererTest Create(string name, string reportPath) =>
+        new(name, context => Read(context.GetFullPath(reportPath), context.BaseDirectory));
 
-    private static BettererFileIssues Parse(string reportPath, string baseDirectory)
+    private static IEnumerable<BettererIssue> Read(string reportPath, string baseDirectory)
     {
-        // Parse the (potentially untrusted) report without resolving external entities or
-        // expanding a DTD, guarding against XXE and entity-expansion (billion-laughs) attacks.
-        var settings = new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Ignore,
-            XmlResolver = null,
-            MaxCharactersFromEntities = 0,
-        };
+        // The report may come from somewhere else, so do not load or expand what it refers to.
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
         using var reader = XmlReader.Create(reportPath, settings);
         var document = XDocument.Load(reader);
 
@@ -55,39 +30,15 @@ public static class BettererCoverageTest
         }
 
         // The report can name directories that its paths start at. coverlet names the deepest one that holds every
-        // covered file, so it moves as soon as another project is covered and is no base for the results.
+        // covered file, so it moves as soon as another project is covered.
         var sources = document.Descendants("source").Select(element => element.Value).ToList();
-        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
 
-        // A source file can be split across multiple <class> elements (partial classes), so
-        // dedupe by (file, line) to avoid counting an uncovered line more than once.
-        var seen = new HashSet<(string File, int Line)>();
-
-        foreach (var classElement in classes)
-        {
-            var name = classElement.Attribute("filename")!.Value;
-            var path = sources.Select(source => Path.Combine(baseDirectory, source, name)).FirstOrDefault(File.Exists) ?? name;
-            var lines = classElement.Element("lines");
-            if (lines is null)
-            {
-                continue;
-            }
-
-            foreach (var line in lines.Elements("line"))
-            {
-                if (((int?)line.Attribute("hits") ?? 0) != 0)
-                {
-                    continue;
-                }
-
-                var number = (int?)line.Attribute("number") ?? 0;
-                if (seen.Add((path, number)))
-                {
-                    issues.Add(path, number, column: 1, length: 0, message: "Uncovered line");
-                }
-            }
-        }
-
-        return issues;
+        return
+            from element in classes
+            let name = element.Attribute("filename")!.Value
+            let file = sources.Select(source => Path.Combine(baseDirectory, source, name)).FirstOrDefault(File.Exists) ?? name
+            from line in element.Elements("lines").Elements("line")
+            where (long?)line.Attribute("hits") is null or 0
+            select new BettererIssue("Uncovered line") { File = file, Line = (int?)line.Attribute("number") ?? 0 };
     }
 }

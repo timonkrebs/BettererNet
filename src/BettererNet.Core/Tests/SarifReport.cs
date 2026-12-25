@@ -1,23 +1,14 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace BettererNet;
-
-/// <summary>One result of a SARIF report.</summary>
-/// <param name="RuleId">The rule that reported it, if the tool names one.</param>
-/// <param name="Level">The SARIF level: <c>error</c>, <c>warning</c>, <c>note</c> or <c>none</c>.</param>
-/// <param name="File">The file it is about, or <c>null</c> if it concerns no particular one.</param>
-/// <param name="Line">The line, starting at 1.</param>
-/// <param name="Column">The column, starting at 1.</param>
-/// <param name="Length">The length on that line, or 0 if unknown.</param>
-/// <param name="Message">The rule and its message.</param>
-internal sealed record SarifResult(string? RuleId, string Level, string? File, int Line, int Column, int Length, string Message);
 
 /// <summary>Reads SARIF 2.x reports.</summary>
 internal static class SarifReport
 {
     /// <summary>All results that are not suppressed in the source, with the paths of the report.</summary>
     /// <exception cref="InvalidDataException">The file is not a SARIF 2.x report.</exception>
-    public static IEnumerable<SarifResult> Read(string reportPath)
+    public static IEnumerable<BettererIssue> Read(string reportPath)
     {
         var root = JsonNode.Parse(File.ReadAllText(reportPath)) as JsonObject;
         if (root?["runs"] is not JsonArray runs || root["version"]?.ToString().StartsWith("2.", StringComparison.Ordinal) != true)
@@ -28,63 +19,49 @@ internal static class SarifReport
                 "set <ErrorLog>report.sarif,version=2.1</ErrorLog> in the project.");
         }
 
-        foreach (var run in runs.OfType<JsonObject>())
-        {
-            if (run["results"] is not JsonArray results)
-            {
-                continue;
-            }
-
-            var defaultLevels = ReadDefaultLevels(run);
-            foreach (var result in results.OfType<JsonObject>().Where(result => !IsSuppressed(result)))
-            {
-                var ruleId = result["ruleId"]?.GetValue<string>();
-
-                // SARIF omits `level` when it matches the default of the rule.
-                var level = result["level"]?.GetValue<string>() ?? defaultLevels.GetValueOrDefault(ruleId ?? string.Empty, "warning");
-
-                var physical = (result["locations"] as JsonArray)?
-                    .OfType<JsonObject>().FirstOrDefault()?["physicalLocation"] as JsonObject;
-                var uri = (physical?["artifactLocation"] as JsonObject)?["uri"]?.GetValue<string>();
-
-                var region = physical?["region"] as JsonObject;
-                // SARIF positions are 1-based; clamp so a missing/malformed region never yields line 0.
-                var startLine = Math.Max(1, region?["startLine"]?.GetValue<int>() ?? 1);
-                var startColumn = Math.Max(1, region?["startColumn"]?.GetValue<int>() ?? 1);
-                var endColumn = region?["endColumn"]?.GetValue<int>();
-                var length = endColumn is int end && end > startColumn ? end - startColumn : 0;
-
-                var text = result["message"]?["text"]?.GetValue<string>() ?? string.Empty;
-
-                yield return new SarifResult(
-                    ruleId,
-                    level,
-                    string.IsNullOrEmpty(uri) ? null : ToPath(uri),
-                    startLine,
-                    startColumn,
-                    length,
-                    string.IsNullOrEmpty(ruleId) ? text : $"{ruleId}: {text}");
-            }
-        }
+        return
+            from run in runs.OfType<JsonObject>()
+            let files = ObjectsIn(run["artifacts"]).Select(artifact => artifact["location"]).ToList()
+            let rules = ObjectsIn(run["tool"]?["extensions"]).Prepend(run["tool"]?["driver"])
+                .SelectMany(component => ObjectsIn(component?["rules"]))
+                .ToLookup(rule => rule["id"]?.GetValue<string>())
+            from result in ObjectsIn(run["results"])
+            where !IsSuppressed(result)
+            let ruleId = result["ruleId"]?.GetValue<string>()
+            select ToIssue(result, ruleId, rules[ruleId].FirstOrDefault(), files);
     }
 
-    // The level each rule declares for results that do not state their own.
-    private static Dictionary<string, string> ReadDefaultLevels(JsonObject run)
+    private static BettererIssue ToIssue(JsonObject result, string? ruleId, JsonObject? rule, List<JsonNode?> files)
     {
-        var tool = run["tool"] as JsonObject;
-        var levels = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var component in (tool?["extensions"] as JsonArray ?? []).Prepend(tool?["driver"]).OfType<JsonObject>())
+        var place = ObjectsIn(result["locations"]).FirstOrDefault()?["physicalLocation"];
+        var file = place?["artifactLocation"];
+        var uri = (file?["uri"] ?? files.ElementAtOrDefault(file?["index"]?.GetValue<int>() ?? -1)?["uri"])?.GetValue<string>();
+        return new BettererIssue(ReadMessage(result["message"], rule))
         {
-            foreach (var rule in (component["rules"] as JsonArray ?? []).OfType<JsonObject>())
-            {
-                if (rule["id"]?.GetValue<string>() is { } id && rule["defaultConfiguration"]?["level"]?.GetValue<string>() is { } level)
-                {
-                    levels.TryAdd(id, level);
-                }
-            }
+            File = string.IsNullOrEmpty(uri) ? null : ToPath(uri),
+            Line = place?["region"]?["startLine"]?.GetValue<int>() ?? 0,
+            Column = place?["region"]?["startColumn"]?.GetValue<int>() ?? 0,
+            Rule = string.IsNullOrEmpty(ruleId) ? null : ruleId,
+
+            // SARIF omits the level if it is the default of the rule, or if the result is not about a problem.
+            Level = result["level"]?.GetValue<string>()
+                ?? (result["kind"]?.GetValue<string>() is null or "fail" ? rule?["defaultConfiguration"]?["level"]?.GetValue<string>() ?? "warning" : "none"),
+        };
+    }
+
+    // The text itself, or the ID of a text that the rule declares, and what to put into its placeholders.
+    private static string ReadMessage(JsonNode? message, JsonObject? rule)
+    {
+        if (message?["text"] is { } text)
+        {
+            return text.GetValue<string>();
         }
 
-        return levels;
+        var id = message?["id"]?.GetValue<string>() ?? string.Empty;
+        object[] arguments = [.. (message?["arguments"] as JsonArray ?? []).Select(argument => argument?.ToString() ?? string.Empty)];
+        return rule?["messageStrings"]?[id]?["text"] is { } format
+            ? string.Format(CultureInfo.InvariantCulture, format.GetValue<string>(), arguments)
+            : string.Join(' ', arguments.Prepend(id));
     }
 
     // Somebody decided to live with this result. A suppression without a status counts as accepted.
@@ -92,8 +69,11 @@ internal static class SarifReport
         result["suppressions"] is JsonArray { Count: > 0 } suppressions
         && suppressions.All(suppression => suppression?["status"]?.GetValue<string>() is null or "accepted");
 
-    // SARIF artifactLocation.uri is a URI, often emitted as file:///abs/path. Convert file URIs
-    // to a local path; in relative ones, special characters can be escaped, too.
+    // The location is a URI, often file:///..., and special characters in it can be escaped.
     private static string ToPath(string uri) =>
-        Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : Uri.UnescapeDataString(uri);
+        uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+            ? parsed.LocalPath
+            : Uri.UnescapeDataString(uri);
+
+    private static IEnumerable<JsonObject> ObjectsIn(JsonNode? array) => (array as JsonArray ?? []).OfType<JsonObject>();
 }

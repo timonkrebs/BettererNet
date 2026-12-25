@@ -1,43 +1,31 @@
 namespace BettererNet;
 
 /// <summary>
-/// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for every new issue, for other
-/// failures and for an out-of-date results file, and appends a markdown summary to the job's step summary
-/// (<c>$GITHUB_STEP_SUMMARY</c>).
+/// Writes errors for GitHub Actions, which shows them at their place in a pull request, and adds a summary to the page of the
+/// run.
 /// </summary>
-public sealed class BettererGitHubActionsReporter : IBettererReporter
+/// <param name="output">The log of the job.</param>
+/// <param name="baseDirectory">The directory in which the paths of the issues start.</param>
+/// <param name="summaryPath">The file for the summary, <c>$GITHUB_STEP_SUMMARY</c>.</param>
+internal sealed class BettererGitHubActionsReporter(TextWriter output, string baseDirectory, string? summaryPath) : IBettererReporter
 {
-    private readonly TextWriter _output;
-    private readonly string? _stepSummaryPath;
+    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, baseDirectory));
 
-    /// <summary>Create the reporter.</summary>
-    /// <param name="output">Where the annotations are written. Defaults to standard output.</param>
-    /// <param name="stepSummaryPath">The step-summary file to append to. Defaults to <c>$GITHUB_STEP_SUMMARY</c>.</param>
-    public BettererGitHubActionsReporter(TextWriter? output = null, string? stepSummaryPath = null)
-    {
-        _output = output ?? Console.Out;
-        _stepSummaryPath = stepSummaryPath ?? Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
-    }
-
-    /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run));
-
-    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         Write(BettererCiError.Of(suite));
-        if (string.IsNullOrEmpty(_stepSummaryPath))
+        if (string.IsNullOrEmpty(summaryPath))
         {
             return;
         }
 
         try
         {
-            File.AppendAllText(_stepSummaryPath, BettererMarkdownReporter.Render(suite) + Environment.NewLine);
+            File.AppendAllText(summaryPath, BettererMarkdownReporter.Render(suite) + "\n");
         }
-        catch
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // Best effort: a missing/unwritable step-summary file shouldn't fail the run.
+            output.WriteLine($"::warning title=Betterer::{Escape($"Cannot write the summary. {error.Message}")}");
         }
     }
 
@@ -45,16 +33,15 @@ public sealed class BettererGitHubActionsReporter : IBettererReporter
     {
         foreach (var error in errors)
         {
-            // With its place, an error lands on the right line in the PR diff.
-            var place = error.SourcePath is { } path ? $",file={EscapeProperty(path)},line={error.Line},col={error.Column}" : "";
-            _output.WriteLine($"::error title={EscapeProperty(error.Title)}{place}::{Escape(error.Message)}");
+            var place = (error.SourcePath is null ? string.Empty : $",file={EscapeProperty(error.SourcePath)}")
+                + (error.Line == 0 ? string.Empty : $",line={error.Line}")
+                + (error.Column == 0 ? string.Empty : $",col={error.Column}");
+            output.WriteLine($"::error title={EscapeProperty(error.Title)}{place}::{Escape(error.Message)}");
         }
     }
 
-    // Escape per the GitHub Actions workflow-command spec.
-    private static string Escape(string value) =>
-        value.Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
+    // As GitHub's own library for actions does it (@actions/core).
+    private static string Escape(string value) => value.Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
 
-    private static string EscapeProperty(string value) =>
-        Escape(value).Replace(":", "%3A").Replace(",", "%2C");
+    private static string EscapeProperty(string value) => Escape(value).Replace(":", "%3A").Replace(",", "%2C");
 }

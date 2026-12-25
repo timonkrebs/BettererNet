@@ -1,185 +1,160 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace BettererNet;
 
 /// <summary>
-/// Reader/writer for the single <c>.betterer.results</c> baseline file. Each test's serialized
-/// result is stored under its name; values are kept canonical (see <see cref="JsonCanonicalizer"/>)
-/// so the file is deterministic and diff-stable, and writes are atomic.
+/// Reads and writes the results file: what each test found last, under the name of the test. The file is committed, so the
+/// same results always give the same text, and every issue has its own line, for diffs and merges.
 /// </summary>
-public sealed class BettererResultsFile
+internal static partial class BettererResultsFile
 {
-    /// <summary>The conventional file name for a Betterer results file.</summary>
     public const string DefaultFileName = ".betterer.results";
 
-    private const int CurrentVersion = 2;
+    // In quotes, because version 0.4 and older ones do not check the number. They would overwrite what they cannot read.
+    private const string Version = "3";
 
-    private static readonly JsonSerializerOptions WriteOptions = new()
+    // People read the file, so umlauts and quotes in a message stay readable.
+    private static readonly JavaScriptEncoder Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
+    private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = Encoder };
+
+    /// <summary>Read the results by the names of their tests. Without a file there are none.</summary>
+    /// <exception cref="InvalidDataException">The file is damaged, or comes from a newer version.</exception>
+    public static SortedDictionary<string, BettererResult> Read(string path)
     {
-        WriteIndented = true,
-        // The default is CRLF on Windows, which would change every line of the committed file.
-        NewLine = "\n",
-        // Results files are read and merged by humans; keep `+`, backticks etc. unescaped.
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
-    private readonly SortedDictionary<string, JsonNode> _results;
-
-    private BettererResultsFile(string path, SortedDictionary<string, JsonNode> results)
-    {
-        Path = path;
-        _results = results;
-    }
-
-    /// <summary>Path of the results file on disk.</summary>
-    public string Path { get; }
-
-    /// <summary>The stored results, keyed by test name (ordinal-sorted). Values are canonical.</summary>
-    public IReadOnlyDictionary<string, JsonNode> Results => _results;
-
-    /// <inheritdoc cref="Load"/>
-    public static Task<BettererResultsFile> LoadAsync(string path) => Task.FromResult(Load(path));
-
-    /// <summary>Load the results file, returning an empty instance if it does not yet exist or is empty.</summary>
-    /// <exception cref="InvalidDataException">The file is not a valid results file, e.g. because it contains merge conflict markers.</exception>
-    public static BettererResultsFile Load(string path)
-    {
-        var results = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
         var text = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-
-        if (!string.IsNullOrWhiteSpace(text))
+        try
         {
-            try
+            return string.IsNullOrWhiteSpace(text) ? new(StringComparer.Ordinal) : Parse(text);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            throw new InvalidDataException(text.Contains("<<<<<<<", StringComparison.Ordinal)
+                ? $"'{path}' contains conflict markers. Merge both versions of the file with `betterernet merge <base> <ours> <theirs>`. " +
+                    "After `betterernet init --automerge`, git does that by itself."
+                : $"'{path}' is not a valid results file: {error.Message}", error);
+        }
+    }
+
+    /// <summary>Write the results.</summary>
+    /// <param name="path">The full path of the file.</param>
+    /// <param name="results">The results by the names of their tests.</param>
+    public static void Write(string path, IReadOnlyDictionary<string, BettererResult> results)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        // A run that is stopped in between must not leave half a file.
+        var temporary = $"{path}.tmp";
+        try
+        {
+            File.WriteAllText(temporary, Format(results));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary); // is still there if the path is a directory, for example
+        }
+    }
+
+    private static SortedDictionary<string, BettererResult> Parse(string text)
+    {
+        var root = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("Expected a JSON object.");
+        var version = root["version"]?.ToString();
+        if (version is not ("2" or Version))
+        {
+            throw new JsonException($"Its version is {version ?? "missing"}, but this version of BettererNet reads 2 and {Version}.");
+        }
+
+        var results = new SortedDictionary<string, BettererResult>(StringComparer.Ordinal);
+        foreach (var (name, result) in root["results"] as JsonObject ?? [])
+        {
+            results[name] = result switch
             {
-                Read(text, results);
-            }
-            catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException or ArgumentException)
-            {
-                throw new InvalidDataException(text.Contains("<<<<<<<", StringComparison.Ordinal)
-                    ? $"'{path}' contains merge conflict markers. Combine both versions with `betterernet merge <base> <ours> <theirs>`; " +
-                        "`betterernet init --automerge` makes git do that from now on."
-                    : $"'{path}' is not a valid results file: {exception.Message}", exception);
-            }
+                JsonValue number when number.TryGetValue(out double value) => new BettererNumber(value),
+                JsonArray names when names.All(IsText) => new BettererIssues(names.Select(name => new BettererIssue(name!.GetValue<string>()))),
+                JsonObject files when files.All(file => file.Value is JsonArray issues && issues.All(IsIssue)) =>
+                    new BettererIssues(files.SelectMany(file => file.Value!.AsArray(), (file, issue) => ReadIssue(file.Key, issue!, version))),
+                _ => new UnknownResult(result?.ToJsonString(JsonOptions) ?? "null"),
+            };
         }
 
-        return new BettererResultsFile(path, results);
+        return results;
+
+        static bool IsText(JsonNode? value) => value?.GetValueKind() == JsonValueKind.String;
+
+        static bool IsNumber(JsonNode? value) => value is JsonValue number && number.TryGetValue(out int _);
+
+        static bool IsIssue(JsonNode? issue) => issue is JsonObject json
+            && IsText(json["message"])
+            && (json["rule"] is not { } rule || IsText(rule))
+            && (json["line"] is not { } line || IsNumber(line))
+            && (json["column"] is not { } column || IsNumber(column));
     }
 
-    private static void Read(string text, SortedDictionary<string, JsonNode> results)
+    private static BettererIssue ReadIssue(string file, JsonNode issue, string version)
     {
-        if (JsonNode.Parse(text) is not JsonObject root)
+        var message = issue["message"]!.GetValue<string>();
+        var rule = issue["rule"]?.GetValue<string>();
+        if (version == "2" && RuleInMessage().Match(message) is { Success: true } match)
         {
-            throw new JsonException("expected a JSON object.");
+            (rule, message) = (match.Groups["rule"].Value, message[match.Length..]);
         }
 
-        // Reading a newer format as if it were this one would lose what this version does not know.
-        if (root["version"]?.GetValue<int>() is not CurrentVersion and var version)
+        return new BettererIssue(message)
         {
-            throw new JsonException(version > CurrentVersion
-                ? $"it has version {version}, which needs a newer version of BettererNet."
-                : $"it has no supported version. Expected: {CurrentVersion}.");
-        }
-
-        foreach (var (name, node) in root["results"] as JsonObject ?? [])
-        {
-            if (JsonCanonicalizer.Canonicalize(node) is { } canonical)
-            {
-                results[name] = canonical;
-            }
-        }
-    }
-
-    /// <summary>Create an empty, in-memory results file for <paramref name="path"/>; persist it with <see cref="SaveAsync"/>.</summary>
-    public static BettererResultsFile Create(string path) =>
-        new(path, new SortedDictionary<string, JsonNode>(StringComparer.Ordinal));
-
-    /// <summary>Get the stored (canonical) result for a test, if one exists.</summary>
-    public bool TryGet(string name, [NotNullWhen(true)] out JsonNode? value)
-    {
-        if (_results.TryGetValue(name, out var node))
-        {
-            value = node;
-            return true;
-        }
-
-        value = null;
-        return false;
-    }
-
-    /// <summary>
-    /// Store a test's result (canonicalized). A <c>null</c> value removes the entry.
-    /// Returns <c>true</c> if the stored content actually changed.
-    /// </summary>
-    public bool Set(string name, JsonNode? value)
-    {
-        if (value is null)
-        {
-            return Remove(name);
-        }
-
-        if (!WouldChange(name, value))
-        {
-            return false;
-        }
-
-        _results[name] = JsonCanonicalizer.Canonicalize(value)!;
-        return true;
-    }
-
-    /// <summary>
-    /// Whether storing <paramref name="value"/> as a test's result would change the stored content:
-    /// there is no result under <paramref name="name"/> yet, or it differs from <paramref name="value"/>
-    /// (compared canonically). Lets a read-only run tell that the file is out of date without writing it.
-    /// </summary>
-    public bool WouldChange(string name, JsonNode value) =>
-        !_results.TryGetValue(name, out var existing) || !JsonCanonicalizer.AreEqual(existing, value);
-
-    /// <summary>Remove a test's result. Returns <c>true</c> if one was removed.</summary>
-    public bool Remove(string name) => _results.Remove(name);
-
-    /// <inheritdoc cref="Save"/>
-    public Task SaveAsync()
-    {
-        Save();
-        return Task.CompletedTask;
-    }
-
-    /// <summary>Persist the results to disk atomically. An empty set deletes the file.</summary>
-    public void Save()
-    {
-        var directory = System.IO.Path.GetDirectoryName(Path);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        if (_results.Count == 0)
-        {
-            if (File.Exists(Path))
-            {
-                File.Delete(Path);
-            }
-
-            return;
-        }
-
-        var results = new JsonObject();
-        foreach (var (name, value) in _results)
-        {
-            results[name] = value.DeepClone();
-        }
-
-        var root = new JsonObject
-        {
-            ["version"] = CurrentVersion,
-            ["results"] = results,
+            File = file.Length == 0 ? null : file,
+            Line = issue["line"]?.GetValue<int>() ?? 0,
+            Column = issue["column"]?.GetValue<int>() ?? 0,
+            Rule = rule,
         };
+    }
 
-        var tempPath = Path + ".tmp";
-        File.WriteAllText(tempPath, root.ToJsonString(WriteOptions));
-        File.Move(tempPath, Path, overwrite: true);
+    // The JSON writer puts either everything on its own line or nothing.
+    private static string Format(IReadOnlyDictionary<string, BettererResult> results)
+    {
+        var entries = results.Select(result => $"{Quote(result.Key)}: {FormatResult(result.Value)}");
+        return $"{{\n  \"version\": \"{Version}\",\n  \"results\": {Lines("  ", '{', entries, '}')}\n}}\n";
+
+        static string FormatResult(BettererResult result) =>
+            result is not BettererIssues { All: var issues } ? result.ToString()!
+            : issues.All(issue => issue is { File: null, Line: 0, Column: 0, Rule: null })
+                ? Lines("    ", '[', issues.Select(issue => Quote(issue.Message)), ']')
+            : Lines("    ", '{', issues.GroupBy(issue => issue.File).Select(FormatFile), '}');
+
+        static string FormatFile(IGrouping<string?, BettererIssue> file) =>
+            $"{Quote(file.Key ?? string.Empty)}: {Lines("      ", '[', file.Select(FormatIssue), ']')}";
+
+        static string FormatIssue(BettererIssue issue)
+        {
+            var line = issue.Line == 0 ? string.Empty : $"\"line\": {issue.Line}, ";
+            var column = issue.Column == 0 ? string.Empty : $"\"column\": {issue.Column}, ";
+            var rule = issue.Rule is null ? string.Empty : $"\"rule\": {Quote(issue.Rule)}, ";
+            return $"{{ {line}{column}{rule}\"message\": {Quote(issue.Message)} }}";
+        }
+
+        static string Lines(string indentation, char start, IEnumerable<string> items, char end)
+        {
+            var lines = string.Join(",", items.Select(item => $"\n{indentation}  {item}"));
+            return lines.Length == 0 ? $"{start}{end}" : $"{start}{lines}\n{indentation}{end}";
+        }
+
+        static string Quote(string text) => $"\"{JsonEncodedText.Encode(text, Encoder)}\"";
+    }
+
+    // Version 2 had the rule in the message, such as "CS8602: Dereference of a possibly null reference." Some findings of
+    // `dotnet format` had it twice, and the level: "IDE0040: warning IDE0040: Accessibility modifiers required".
+    [GeneratedRegex(@"^(?<rule>[A-Za-z]+\d+): (\w+ \k<rule>: )?")]
+    private static partial Regex RuleInMessage();
+
+    /// <summary>
+    /// A result of a kind that does not exist any more. Until its test replaces it, it stays in the file as it is.
+    /// </summary>
+    private sealed class UnknownResult(string json) : BettererResult
+    {
+        internal override double Size => 0;
+
+        public override string ToString() => json;
     }
 }

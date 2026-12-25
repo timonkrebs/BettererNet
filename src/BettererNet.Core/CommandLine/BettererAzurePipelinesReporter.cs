@@ -1,32 +1,17 @@
 namespace BettererNet;
 
-/// <summary>
-/// Reporter for Azure Pipelines: logs an error for every new issue, for other failures and for an
-/// out-of-date results file (<c>##vso[task.logissue]</c>), and attaches a markdown summary to the run,
-/// which the tab "Extensions" shows.
-/// </summary>
-public sealed class BettererAzurePipelinesReporter : IBettererReporter
+/// <summary>Writes errors for Azure Pipelines, and adds a summary to the run, which the tab "Extensions" shows.</summary>
+/// <param name="output">The log of the job.</param>
+/// <param name="baseDirectory">The directory in which the paths of the issues start.</param>
+/// <param name="temporaryDirectory">Where to write the summary, <c>$AGENT_TEMPDIRECTORY</c>.</param>
+internal sealed class BettererAzurePipelinesReporter(TextWriter output, string baseDirectory, string? temporaryDirectory) : IBettererReporter
 {
-    private readonly TextWriter _output;
-    private readonly string? _tempDirectory;
+    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, baseDirectory));
 
-    /// <summary>Create the reporter.</summary>
-    /// <param name="output">Where the commands are written. Defaults to standard output.</param>
-    /// <param name="tempDirectory">Where the summary is written. Defaults to <c>$AGENT_TEMPDIRECTORY</c>.</param>
-    public BettererAzurePipelinesReporter(TextWriter? output = null, string? tempDirectory = null)
-    {
-        _output = output ?? Console.Out;
-        _tempDirectory = tempDirectory ?? Environment.GetEnvironmentVariable("AGENT_TEMPDIRECTORY");
-    }
-
-    /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run));
-
-    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
         Write(BettererCiError.Of(suite));
-        if (string.IsNullOrEmpty(_tempDirectory))
+        if (string.IsNullOrEmpty(temporaryDirectory))
         {
             return;
         }
@@ -34,13 +19,13 @@ public sealed class BettererAzurePipelinesReporter : IBettererReporter
         try
         {
             // The agent uploads the file later, and cleans this directory after the job.
-            var path = Path.Combine(_tempDirectory, $"betterer-{Guid.NewGuid():N}.md");
+            var path = Path.Combine(temporaryDirectory, $"betterer-{Guid.NewGuid():N}.md");
             File.WriteAllText(path, BettererMarkdownReporter.Render(suite));
-            _output.WriteLine($"##vso[task.addattachment type=Distributedtask.Core.Summary;name=Betterer;]{Escape(path)}");
+            output.WriteLine($"##vso[task.addattachment type=Distributedtask.Core.Summary;name=Betterer;]{Escape(path)}");
         }
-        catch
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            // Best effort: the run shouldn't fail because of its summary.
+            output.WriteLine($"##vso[task.logissue type=warning;]{Escape($"Betterer: Cannot write the summary. {error.Message}")}");
         }
     }
 
@@ -48,15 +33,15 @@ public sealed class BettererAzurePipelinesReporter : IBettererReporter
     {
         foreach (var error in errors)
         {
-            var place = error.SourcePath is { } path ? $"sourcepath={EscapeProperty(path)};linenumber={error.Line};columnnumber={error.Column};" : "";
-            _output.WriteLine($"##vso[task.logissue type=error;{place}]{Escape($"{error.Title}: {error.Message}")}");
+            var place = (error.SourcePath is null ? string.Empty : $"sourcepath={EscapeProperty(error.SourcePath)};")
+                + (error.Line == 0 ? string.Empty : $"linenumber={error.Line};")
+                + (error.Column == 0 ? string.Empty : $"columnnumber={error.Column};");
+            output.WriteLine($"##vso[task.logissue type=error;{place}]{Escape($"{error.Title}: {error.Message}")}");
         }
     }
 
-    // Escape like Microsoft's library for pipeline tasks (azure-pipelines-task-lib).
-    private static string Escape(string value) =>
-        value.Replace("%", "%AZP25").Replace("\r", "%0D").Replace("\n", "%0A");
+    // As Microsoft's own library for pipeline tasks does it (azure-pipelines-task-lib).
+    private static string Escape(string value) => value.Replace("%", "%AZP25").Replace("\r", "%0D").Replace("\n", "%0A");
 
-    private static string EscapeProperty(string value) =>
-        Escape(value).Replace("]", "%5D").Replace(";", "%3B");
+    private static string EscapeProperty(string value) => Escape(value).Replace("]", "%5D").Replace(";", "%3B");
 }

@@ -2,85 +2,63 @@ using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererCoverageTestTests : IDisposable
+public sealed class BettererCoverageTestTests : TestInDirectory
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    // In a folder of its own, to show that relative paths in it start in the base directory.
+    private const string Report = "out/coverage.cobertura.xml";
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    private static readonly BettererTest Test = BettererCoverageTest.Create("coverage", Report);
 
-    private string WriteReport(string xml)
-    {
-        var path = Path.Combine(_dir, "coverage.cobertura.xml");
-        File.WriteAllText(path, xml);
-        return path;
-    }
+    private void WriteReport(string classes, string sources = "") => Write(Report, $"""
+        <coverage>{sources}<packages><package name="P"><classes>{classes}</classes></package></packages></coverage>
+        """);
 
-    private static async Task<BettererFileIssues> Run(BettererTest<BettererFileIssues> test) =>
-        BettererFileIssuesSerializer.Instance.Deserialize((await test.RunAsync(null, new BettererRunContext())).Result);
+    private void WriteReportFor(string source, string fileName) => WriteReport(
+        $"""<class name="A" filename="{fileName}"><lines><line number="4" hits="0"/></lines></class>""",
+        $"<sources><source>{source}</source></sources>");
 
     [Fact]
-    public async Task CountsUncoveredLinesPerFile()
+    public async Task EveryUncoveredLine_IsAnIssue()
     {
-        var path = WriteReport("""
-            <coverage>
-              <packages><package name="P"><classes>
-                <class name="A" filename="src/A.cs"><lines>
-                  <line number="1" hits="1"/><line number="2" hits="0"/><line number="3" hits="0"/>
-                </lines></class>
-                <class name="B" filename="src/B.cs"><lines>
-                  <line number="10" hits="5"/>
-                </lines></class>
-              </classes></package></packages>
-            </coverage>
+        WriteReport("""
+            <class name="A" filename="src/A.cs"><lines>
+              <line number="1" hits="1"/><line number="2" hits="0"/><line number="3" hits="0"/>
+            </lines></class>
+            <class name="B" filename="src/B.cs"><lines><line number="10" hits="5"/></lines></class>
             """);
 
-        var issues = await Run(BettererCoverageTest.Create("cov", path));
+        var issues = await FindAsync(Test);
 
-        Assert.Equal(2, issues.TotalCount);
-        Assert.Equal(2, issues.Files["src/A.cs"].Count);
-        Assert.False(issues.Files.ContainsKey("src/B.cs"));
+        Assert.Equal(["src/A.cs:2 Uncovered line", "src/A.cs:3 Uncovered line"], issues.Select(issue => issue.ToString()));
     }
 
     [Fact]
     public async Task FullyCovered_IsClean()
     {
-        var path = WriteReport("""
-            <coverage><packages><package name="P"><classes>
-              <class name="A" filename="A.cs"><lines><line number="1" hits="2"/></lines></class>
-            </classes></package></packages></coverage>
-            """);
+        // A long run can hit a line more often than an int can count.
+        WriteReport("""<class name="A" filename="A.cs"><lines><line number="1" hits="2"/><line number="2" hits="3000000000"/></lines></class>""");
 
-        var issues = await Run(BettererCoverageTest.Create("cov", path));
-
-        Assert.Equal(0, issues.TotalCount);
+        Assert.Empty(await FindAsync(Test));
     }
-
-    private string WriteReport(string source, string fileName) => WriteReport($"""
-        <coverage><sources><source>{source}</source></sources><packages><package name="P"><classes>
-          <class name="A" filename="{fileName}"><lines><line number="4" hits="0"/></lines></class>
-        </classes></package></packages></coverage>
-        """);
 
     [Fact]
     public async Task Path_IsRelativeToTheBaseDirectory_HoweverTheReportNamesIt()
     {
-        var file = Path.Combine(_dir, "App", "Order.cs");
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        await File.WriteAllTextAsync(file, string.Empty);
-        var root = Path.GetPathRoot(_dir)!;
+        var file = Write("App/Order.cs");
+        var root = Path.GetPathRoot(Root)!;
         (string Source, string FileName)[] reports =
         [
-            (Path.Combine(_dir, "App"), "Order.cs"), // coverlet, while only one project is covered
-            (_dir, Path.Combine("App", "Order.cs")), // coverlet, as soon as there are two
+            (PathOf("App"), "Order.cs"), // coverlet, while only one project is covered
+            (Root, Path.Combine("App", "Order.cs")), // coverlet, as soon as there are two
             (root, file[root.Length..]), // coverlet, while only one file is covered
             (string.Empty, file), // the collector of Microsoft
         ];
 
         foreach (var (source, fileName) in reports)
         {
-            var issues = await Run(BettererCoverageTest.Create("cov", WriteReport(source, fileName), baseDirectory: _dir));
+            WriteReportFor(source, fileName);
 
-            Assert.Equal(["App/Order.cs"], issues.Files.Keys);
+            Assert.Equal("App/Order.cs", Assert.Single(await FindAsync(Test)).File);
         }
     }
 
@@ -88,11 +66,12 @@ public sealed class BettererCoverageTestTests : IDisposable
     [InlineData("/container/src/", "App/Order.cs")]
     [InlineData("", "/container/src/App/Order.cs")]
     [InlineData("", "/_/App/Order.cs")] // coverlet with DeterministicReport
-    public async Task PathFromAnotherMachine_StaysAsItIs(string source, string fileName)
+    [InlineData("", @"C:\container\App\Order.cs")]
+    public async Task PathFromAnotherMachine_StaysAsItIs_ExceptForTheSlashes(string source, string fileName)
     {
-        var issues = await Run(BettererCoverageTest.Create("cov", WriteReport(source, fileName), baseDirectory: _dir));
+        WriteReportFor(source, fileName);
 
-        Assert.Equal([fileName], issues.Files.Keys);
+        Assert.Equal(fileName.Replace('\\', '/'), Assert.Single(await FindAsync(Test)).File);
     }
 
     [Theory]
@@ -100,42 +79,39 @@ public sealed class BettererCoverageTestTests : IDisposable
     [InlineData("<CoverageSession><Modules><Module><Classes><Class><FullName>A</FullName></Class></Classes></Module></Modules></CoverageSession>")] // OpenCover
     public async Task ReportWithoutCoberturaData_Fails_InsteadOfLookingFullyCovered(string xml)
     {
-        var summary = await BettererCoverageTest.Create("cov", WriteReport(xml)).RunAsync(null, new BettererRunContext());
+        Write(Report, xml);
 
-        Assert.Equal(BettererRunStatus.Failed, summary.Status);
-        Assert.Contains("coverage.cobertura.xml", summary.Error!.Message);
+        var run = await RunAsync(Test);
+
+        Assert.Equal(BettererRunStatus.Failed, run.Status);
+        Assert.Contains("coverage.cobertura.xml", run.Reason);
     }
 
     [Fact]
-    public async Task DedupesLinesSharedAcrossClasses()
+    public async Task LineOfSeveralClasses_CountsOnce()
     {
-        var path = WriteReport("""
-            <coverage><packages><package name="P"><classes>
-              <class name="A1" filename="A.cs"><lines><line number="5" hits="0"/></lines></class>
-              <class name="A2" filename="A.cs"><lines><line number="5" hits="0"/></lines></class>
-            </classes></package></packages></coverage>
+        // A merged report can name the same file in several ways.
+        WriteReport($"""
+            <class name="A1" filename="A.cs"><lines><line number="5" hits="0"/></lines></class>
+            <class name="A2" filename="A.cs"><lines><line number="5" hits="0"/></lines></class>
+            <class name="A3" filename="{PathOf("A.cs")}"><lines><line number="5" hits="0"/></lines></class>
             """);
 
-        var issues = await Run(BettererCoverageTest.Create("cov", path));
-
-        Assert.Equal(1, issues.TotalCount);
+        Assert.Equal("A.cs:5 Uncovered line", Assert.Single(await FindAsync(Test)).ToString());
     }
 
     [Fact]
-    public async Task ParsesReportWithExternalDoctype_WithoutFetchingIt()
+    public async Task ExternalDoctype_IsNotFetched()
     {
-        // Real Cobertura reports often carry a SYSTEM DOCTYPE; the hardened reader must tolerate
-        // it without resolving the external DTD (no network, no XXE).
-        var path = WriteReport("""
+        // Reports often refer to a DTD on a server. This one does not exist.
+        Write(Report, """
             <?xml version="1.0"?>
-            <!DOCTYPE coverage SYSTEM "http://cobertura.sourceforge.net/xml/coverage-04.dtd">
+            <!DOCTYPE coverage SYSTEM "http://cobertura.invalid/xml/coverage-04.dtd">
             <coverage><packages><package name="P"><classes>
               <class name="A" filename="A.cs"><lines><line number="1" hits="0"/></lines></class>
             </classes></package></packages></coverage>
             """);
 
-        var issues = await Run(BettererCoverageTest.Create("cov", path));
-
-        Assert.Equal(1, issues.TotalCount);
+        Assert.Single(await FindAsync(Test));
     }
 }

@@ -23,7 +23,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>betterer;incremental;code-quality;analyzers;architecture;technical-debt;legacy</PackageTags>
-    <Description>Incremental code-quality improvement tracking for .NET, inspired by betterer.</Description>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsPackable)' != 'false'">

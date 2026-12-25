@@ -2,156 +2,147 @@ using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererSarifTestTests : IDisposable
+public sealed class BettererSarifTestTests : TestInDirectory
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    // In a folder of its own, to show that relative paths in it start in the base directory.
+    private const string Report = "out/report.sarif";
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string WriteSarif(string json)
-    {
-        var path = Path.Combine(_dir, "report.sarif");
-        File.WriteAllText(path, json);
-        return path;
-    }
-
-    private static async Task<BettererFileIssues> Run(BettererTest<BettererFileIssues> test) =>
-        BettererFileIssuesSerializer.Instance.Deserialize((await test.RunAsync(null, new BettererRunContext())).Result);
-
-    private const string Sample = """
+    private void WriteReport(params IEnumerable<string> results) => Write(Report, $$"""
         {
           "version": "2.1.0",
           "runs": [
             {
-              "tool": { "driver": { "name": "TestAnalyzer" } },
-              "results": [
-                { "ruleId": "CA1822", "level": "warning", "message": { "text": "Mark static" },
-                  "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "src/Foo.cs" }, "region": { "startLine": 10, "startColumn": 5, "endColumn": 9 } } } ] },
-                { "ruleId": "CS0168", "level": "error", "message": { "text": "Unused variable" },
-                  "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "src/Bar.cs" }, "region": { "startLine": 3 } } } ] },
-                { "ruleId": "IDE0001", "level": "note", "message": { "text": "Simplify name" },
-                  "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "src/Foo.cs" }, "region": { "startLine": 1 } } } ] }
-              ]
-            }
-          ]
-        }
-        """;
-
-    [Fact]
-    public async Task ImportsWarningsAndErrors_ExcludesNotes()
-    {
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(Sample)));
-
-        Assert.Equal(2, issues.TotalCount);
-        Assert.True(issues.Files.ContainsKey("src/Foo.cs"));
-        Assert.True(issues.Files.ContainsKey("src/Bar.cs"));
-    }
-
-    [Fact]
-    public async Task ParsesLineColumnAndMessage()
-    {
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(Sample)));
-
-        var issue = Assert.Single(issues.Files["src/Foo.cs"]);
-        Assert.Equal(10, issue.Line);
-        Assert.Equal(5, issue.Column);
-        Assert.Equal(4, issue.Length);
-        Assert.Contains("CA1822", issue.Message);
-    }
-
-    [Fact]
-    public async Task RespectsLevelFilter()
-    {
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(Sample), levels: new HashSet<string> { "error" }));
-
-        Assert.Equal(1, issues.TotalCount);
-        Assert.True(issues.Files.ContainsKey("src/Bar.cs"));
-    }
-
-    [Fact]
-    public void UnknownLevel_IsRejected_InsteadOfMatchingNothing()
-    {
-        var error = Assert.Throws<ArgumentException>(
-            () => BettererSarifTest.Create("Analyzers", "report.sarif", levels: new HashSet<string> { "Error", "eror" }));
-
-        Assert.Equal("Test 'Analyzers': 'eror' is not a level. Expected: none, note, warning, error.", error.Message);
-    }
-
-    [Fact]
-    public async Task SkipsResultsWithoutLocation()
-    {
-        var json = """
-            { "version": "2.1.0", "runs": [ { "results": [
-              { "ruleId": "X", "level": "warning", "message": { "text": "no location" } }
-            ] } ] }
-            """;
-
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(json)));
-
-        Assert.Equal(0, issues.TotalCount);
-    }
-
-    [Theory]
-    [InlineData("file:///work/src/App.cs", "src/App.cs")]
-    [InlineData("file:///work/My%20App/C%23.cs", "My App/C#.cs")]
-    [InlineData("My%20App/C%23.cs", "My App/C#.cs")]
-    [InlineData("My App/C#.cs", "My App/C#.cs")] // not every tool escapes paths
-    [InlineData("100%.cs", "100%.cs")]
-    public async Task ReadsUrisAsRelativePaths(string uri, string expected)
-    {
-        var json = $$"""
-            { "version": "2.1.0", "runs": [ { "results": [
-              { "ruleId": "X", "level": "warning", "message": { "text": "m" },
-                "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "{{uri}}" }, "region": { "startLine": 4 } } } ] }
-            ] } ] }
-            """;
-
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(json), baseDirectory: "/work"));
-
-        Assert.Equal([expected], issues.Files.Keys);
-    }
-
-    [Fact]
-    public async Task SkipsSuppressedResults_UnlessTheSuppressionIsNotAccepted()
-    {
-        const string location = """[ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" }, "region": { "startLine": 1 } } } ]""";
-        var json = $$"""
-            { "version": "2.1.0", "runs": [ { "results": [
-              { "ruleId": "Open", "level": "warning", "message": { "text": "m" }, "suppressions": [], "locations": {{location}} },
-              { "ruleId": "InSource", "level": "warning", "message": { "text": "m" }, "suppressions": [ { "kind": "inSource" } ], "locations": {{location}} },
-              { "ruleId": "Accepted", "level": "warning", "message": { "text": "m" }, "suppressions": [ { "kind": "external", "status": "accepted" } ], "locations": {{location}} },
-              { "ruleId": "Rejected", "level": "warning", "message": { "text": "m" }, "suppressions": [ { "kind": "external", "status": "rejected" } ], "locations": {{location}} }
-            ] } ] }
-            """;
-
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(json)));
-
-        Assert.Equal(new[] { "Open: m", "Rejected: m" }, issues.Files["A.cs"].Select(issue => issue.Message).Order());
-    }
-
-    [Fact]
-    public async Task MissingLevel_IsTheDefaultOfTheRule()
-    {
-        const string location = """[ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" }, "region": { "startLine": 1 } } } ]""";
-        var json = $$"""
-            { "version": "2.1.0", "runs": [ {
               "tool": {
                 "driver": { "name": "A", "rules": [ { "id": "Note", "defaultConfiguration": { "level": "note" } }, { "id": "Plain" } ] },
                 "extensions": [ { "name": "B", "rules": [ { "id": "Error", "defaultConfiguration": { "level": "error" } } ] } ]
               },
-              "results": [
-                { "ruleId": "Note", "message": { "text": "m" }, "locations": {{location}} },
-                { "ruleId": "Plain", "message": { "text": "m" }, "locations": {{location}} },
-                { "ruleId": "Error", "message": { "text": "m" }, "locations": {{location}} }
+              "results": [ {{string.Join(", ", results)}} ]
+            }
+          ]
+        }
+        """);
+
+    private static string Result(string properties, string uri = "A.cs", string region = """{ "startLine": 1 }""") => $$"""
+        { {{properties}}, "message": { "text": "m" }, "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "{{uri}}" }, "region": {{region}} } } ] }
+        """;
+
+    private async Task<IEnumerable<string>> ListAsync(string[]? levels = null) =>
+        (await FindAsync(BettererSarifTest.Create("sarif", Report, levels))).Select(issue => $"{issue} [{issue.Level}]");
+
+    [Fact]
+    public async Task WarningsAndErrors_AreIssues_UnlessTheLevelsSayOtherwise()
+    {
+        WriteReport(
+            Result(""" "ruleId": "CA1822", "level": "warning" """, "src/Foo.cs", """{ "startLine": 10, "startColumn": 5, "endColumn": 9 }"""),
+            Result(""" "ruleId": "CS0168", "level": "error" """, "src/Bar.cs", """{ "startLine": 3 }"""),
+            Result(""" "ruleId": "IDE0001", "level": "note" """, "src/Foo.cs"));
+
+        Assert.Equal(["src/Bar.cs:3 CS0168: m [error]", "src/Foo.cs:10:5 CA1822: m [warning]"], await ListAsync());
+        Assert.Equal(["src/Bar.cs:3 CS0168: m [error]"], await ListAsync(["Error"]));
+        Assert.Equal(["src/Foo.cs:1 IDE0001: m [note]"], await ListAsync(["none", "note"]));
+    }
+
+    [Theory]
+    [InlineData(new[] { "Error", "eror" }, "'eror' is not a level. Expected: none, note, warning, error.")]
+    [InlineData(new string[0], "The list of levels is empty.")]
+    public void LevelsThatMatchNothing_AreRejected(string[] levels, string expected)
+    {
+        var error = Assert.Throws<ArgumentException>(() => BettererSarifTest.Create("Analyzers", Report, levels));
+
+        Assert.Equal(expected, error.Message);
+    }
+
+    [Fact]
+    public async Task ResultWithoutARuleOrAPlace_IsKept()
+    {
+        WriteReport(
+            """{ "ruleId": "X", "message": { "text": "no location" } }""",
+            """{ "ruleId": "X", "message": { "text": "no region" }, "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" } } } ] }""",
+            """{ "message": { "text": "only text" } }""");
+
+        Assert.Equal(["X: no location [warning]", "only text [warning]", "A.cs X: no region [warning]"], await ListAsync());
+    }
+
+    // Instead of repeating a path or a text, a result can say where the run has it.
+    [Fact]
+    public async Task PathsAndTexts_CanBeElsewhereInTheReport()
+    {
+        Write(Report, """
+            {
+              "version": "2.1.0",
+              "runs": [
+                {
+                  "tool": { "driver": { "rules": [ { "id": "X", "messageStrings": { "default": { "text": "'{0}' hides '{1}', {{see}} the docs" } } } ] } },
+                  "artifacts": [ { "location": { "uri": "A.cs" } }, { "location": { "uri": "src/B%20C.cs" } } ],
+                  "results": [
+                    {
+                      "ruleId": "X",
+                      "message": { "id": "default", "arguments": [ "a", "b" ] },
+                      "locations": [ { "physicalLocation": { "artifactLocation": { "index": 1 }, "region": { "startLine": 4 } } } ]
+                    },
+                    { "ruleId": "X", "message": { "id": "unknown", "arguments": [ "a" ] }, "locations": [ { "physicalLocation": { "artifactLocation": { "index": 9 } } } ] }
+                  ]
+                }
               ]
-            } ] }
-            """;
+            }
+            """);
 
-        var all = await Run(BettererSarifTest.Create("sarif", WriteSarif(json)));
-        var errors = await Run(BettererSarifTest.Create("sarif", WriteSarif(json), levels: new HashSet<string> { "error" }));
+        Assert.Equal(["X: unknown a [warning]", "src/B C.cs:4 X: 'a' hides 'b', {see} the docs [warning]"], await ListAsync());
+    }
 
-        Assert.Equal(new[] { "Error: m", "Plain: m" }, all.Files["A.cs"].Select(issue => issue.Message).Order());
-        Assert.Equal(new[] { "Error: m" }, errors.Files["A.cs"].Select(issue => issue.Message));
+    [Theory]
+    [InlineData("ROOT/src/App.cs", "src/App.cs")]
+    [InlineData("ROOT/My%20App/C%23.cs", "My App/C#.cs")]
+    [InlineData("My%20App/C%23.cs", "My App/C#.cs")]
+    [InlineData("My App/C#.cs", "My App/C#.cs")] // not every tool escapes paths
+    [InlineData("100%.cs", "100%.cs")]
+    [InlineData("https://example.com/login", "https://example.com/login")] // a scanner for web sites
+    public async Task Uri_BecomesAPathInTheBaseDirectory(string uri, string expected)
+    {
+        WriteReport(Result(""" "ruleId": "X" """, uri.Replace("ROOT", new Uri(Root).AbsoluteUri)));
+
+        Assert.Equal([$"{expected}:1 X: m [warning]"], await ListAsync());
+    }
+
+    [Fact]
+    public async Task SuppressedResults_AreLeftOut_UnlessTheSuppressionIsNotAccepted()
+    {
+        WriteReport(
+            Result(""" "ruleId": "Open", "suppressions": [] """),
+            Result(""" "ruleId": "InSource", "suppressions": [ { "kind": "inSource" } ] """),
+            Result(""" "ruleId": "Accepted", "suppressions": [ { "kind": "external", "status": "accepted" } ] """),
+            Result(""" "ruleId": "Rejected", "suppressions": [ { "kind": "external", "status": "rejected" } ] """),
+            Result(""" "ruleId": "Reviewed", "suppressions": [ { "kind": "inSource" }, { "kind": "external", "status": "underReview" } ] """));
+
+        Assert.Equal(["A.cs:1 Open: m [warning]", "A.cs:1 Rejected: m [warning]", "A.cs:1 Reviewed: m [warning]"], await ListAsync());
+    }
+
+    [Fact]
+    public async Task MissingLevel_IsTheDefaultOfTheRule_OrNoneIfThereIsNoProblem()
+    {
+        WriteReport(
+            Result(""" "ruleId": "Note" """),
+            Result(""" "ruleId": "Plain" """),
+            Result(""" "ruleId": "Error", "kind": "fail" """),
+            Result(""" "ruleId": "Error", "kind": "pass" """, "Passed.cs"));
+
+        Assert.Equal(["A.cs:1 Error: m [error]", "A.cs:1 Plain: m [warning]"], await ListAsync());
+        Assert.Equal(["A.cs:1 Error: m [error]"], await ListAsync(["error"]));
+        Assert.Equal(["Passed.cs:1 Error: m [none]"], await ListAsync(["none"]));
+    }
+
+    [Fact]
+    public async Task SameIssueAtTwoLevels_CountsOnce_AndStaysTheSame()
+    {
+        // Two projects can compile the same file with different settings.
+        WriteReport(
+            Result(""" "ruleId": "CA1822", "level": "warning" """),
+            Result(""" "ruleId": "CA1822", "level": "error" """));
+        var test = BettererSarifTest.Create("sarif", Report);
+
+        Assert.Single(await FindAsync(test));
+        Assert.Equal(BettererRunStatus.New, (await RunAsync(test)).Status);
+        Assert.Equal(BettererRunStatus.Same, (await RunAsync(test)).Status);
     }
 
     [Theory]
@@ -161,26 +152,11 @@ public sealed class BettererSarifTestTests : IDisposable
     [InlineData("""{ "version": "1.0.0", "runs": [ { "results": [] } ] }""")] // what the C# compiler writes by default
     public async Task UnsupportedReport_Fails_InsteadOfLookingClean(string json)
     {
-        var summary = await BettererSarifTest.Create("sarif", WriteSarif(json)).RunAsync(null, new BettererRunContext());
+        Write(Report, json);
 
-        Assert.Equal(BettererRunStatus.Failed, summary.Status);
-        Assert.Contains("report.sarif", summary.Error!.Message);
-    }
+        var run = await RunAsync(BettererSarifTest.Create("sarif", Report));
 
-    [Fact]
-    public async Task ClampsMissingRegionToLineOne()
-    {
-        var json = """
-            { "version": "2.1.0", "runs": [ { "results": [
-              { "ruleId": "X", "level": "warning", "message": { "text": "m" },
-                "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" } } } ] }
-            ] } ] }
-            """;
-
-        var issues = await Run(BettererSarifTest.Create("sarif", WriteSarif(json)));
-
-        var issue = Assert.Single(issues.Files["A.cs"]);
-        Assert.Equal(1, issue.Line);
-        Assert.Equal(1, issue.Column);
+        Assert.Equal(BettererRunStatus.Failed, run.Status);
+        Assert.Contains("report.sarif", run.Reason);
     }
 }

@@ -2,103 +2,106 @@ using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererConsoleReporterTests
+public sealed class BettererConsoleReporterTests : ReporterTest
 {
+    private BettererConsoleReporter Reporter => new(Output);
+
     [Fact]
-    public void PrintsNewIssues_OnRegression()
+    public async Task EachTest_HasALine_AndAFailedOneItsReason()
     {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
-        var baseline = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("A.cs", 1, 1, 1, "old"));
-        var current = BettererFileIssuesSerializer.Instance.Serialize(
-            new BettererFileIssues().Add("A.cs", 1, 1, 1, "old").Add("B.cs", 5, 2, 3, "regression"));
+        await ReportEverythingAsync(Reporter);
 
-        reporter.ReportRun(new BettererRunSummary { Name = "T", Status = BettererRunStatus.Worse, Result = current, Baseline = baseline });
-
-        var text = output.ToString();
-        Assert.Contains("B.cs:5:2", text);
-        Assert.Contains("regression", text);
-        Assert.DoesNotContain("A.cs", text); // the unchanged issue is not listed
+        AssertOutput("""
+              [worse] Nullable warnings: 1 -> 2 (owner: @platform)
+                  got worse: 1 new issue(s)
+                  + src/B.cs:14:20 CS8603: Possible null reference return.
+              [worse] Installer in MB: 3.5 -> 4.25
+                  got worse: 4.25 instead of 3.5
+              [worse] TODOs: 2 -> 3
+                  is over budget: 3 issue(s) instead of at most 2
+                  + c
+              [worse] Coverage: 71.5
+                  is over budget: 71.5 instead of at least 80.5
+              [expired] Seconds to start: 1.5
+                  did not meet its goal of 0.5 by 2020-01-31
+              [expired] Layers: 1 -> 2
+                  did not meet its goal of 0 by 2020-01-31
+                  + App.Price
+              [failed] Hits per line
+                  failed: NaN cannot be compared with other numbers.
+              [new] Goto: 1
+              [better] Async void: 10.5 -> 7
+              [same] Suppressions: 4
+              [complete] Console: 0
+              [skipped] Format
+            FAILED: 12 test(s), 1 new, 1 better, 1 same, 4 worse, 1 complete, 2 expired, 1 skipped, 1 failed.
+            """);
     }
 
     [Fact]
-    public void PassingRun_ListsNoIssues()
+    public async Task PassingSuite_SaysOk_WithoutMentioningTheResultsFile()
     {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
+        await RunAsync(new BettererTest("Coverage", () => 3));
 
-        reporter.ReportRun(new BettererRunSummary { Name = "T", Status = BettererRunStatus.Same });
+        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
 
-        var text = output.ToString();
-        Assert.Contains("[same] T", text);
-        Assert.DoesNotContain("+", text);
+        AssertOutput("""
+              [same] Coverage: 3
+            OK: 1 test(s), 1 same.
+            """);
     }
 
     [Fact]
-    public void PassingSuite_SaysOk_WithoutMentioningTheResultsFile()
+    public async Task OutOfDateResultsFile_FailsTheVerdict_AndSaysWhatToDo()
     {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
-        var same = new BettererRunSummary { Name = "T", Status = BettererRunStatus.Same };
+        await RunAsync(new BettererTest("Analyzer", () => 2));
+        await RunAsync(new BettererTest("Coverage", () => 3));
 
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { same } });
+        await ReportAsync(Reporter, [new("Analyzer", () => 1), new("Coverage", () => 3)], isReadOnly: true);
 
-        var text = output.ToString();
-        Assert.StartsWith("OK: 1 test(s)", text);
-        Assert.DoesNotContain("out of date", text);
+        AssertOutput("""
+              [better] Analyzer: 2 -> 1
+              [same] Coverage: 3
+            FAILED: 2 test(s), 1 better, 1 same.
+            The results file is out of date for 1 test(s): Analyzer. Run `betterernet start` and commit the updated results file.
+            """);
+    }
+
+    [Theory]
+    [InlineData(10, "T10")]
+    [InlineData(12, "T10, and 2 more")]
+    public async Task LongListOfOutOfDateTests_IsCutShort(int count, string end)
+    {
+        var tests = Enumerable.Range(1, count).Select(i => new BettererTest($"T{i:D2}", () => i)).ToArray();
+
+        await ReportAsync(Reporter, tests, isReadOnly: true, startCommand: "dotnet betterer.cs -- start");
+
+        Assert.EndsWith(
+            $"FAILED: {count} test(s), {count} new.\n" +
+            $"The results file is out of date for {count} test(s): T01, T02, T03, T04, T05, T06, T07, T08, T09, {end}. " +
+            "Run `dotnet betterer.cs -- start` and commit the updated results file.\n",
+            Output.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData(10, "+ T10")]
+    [InlineData(12, "+ T10\n      ... and 2 more")]
+    public async Task LongListOfNewIssues_IsCutShort(int count, string end)
+    {
+        await RunAsync(new BettererTest("Layers", () => []));
+
+        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", () => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))));
+
+        Assert.EndsWith($"      + T09\n      {end}\n", Output.ToString().ReplaceLineEndings("\n"));
     }
 
     [Fact]
-    public void OutOfDateResultsFile_FailsTheVerdict_AndSaysWhatToDo()
+    public async Task AcceptedRegression_IsNoFailure()
     {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
-        var better = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Better };
-        var same = new BettererRunSummary { Name = "Coverage", Status = BettererRunStatus.Same };
+        await RunAsync(new BettererTest("Layers", () => ["App.Order"]));
 
-        // What a read-only (CI) run reports when a test improved but the baseline was not updated.
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { better, same }, OutOfDateTests = new[] { "Analyzer" } });
+        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", () => ["App.Order", "App.Price"]), update: true));
 
-        var text = output.ToString();
-        Assert.StartsWith("FAILED: 2 test(s) — 1 better, 0 worse", text); // the process exits non-zero, so not "OK"
-        Assert.Contains("The results file is out of date for 1 test(s): Analyzer.", text);
-        Assert.Contains("Run `betterernet start` and commit the updated results file.", text);
-    }
-
-    [Fact]
-    public void LongListOfOutOfDateTests_IsCutShort()
-    {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
-        var names = Enumerable.Range(1, 12).Select(i => $"T{i:D2}").ToArray();
-        var runs = names.Select(name => new BettererRunSummary { Name = name, Status = BettererRunStatus.New }).ToArray();
-
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = runs, OutOfDateTests = names });
-
-        var text = output.ToString();
-        Assert.Contains("for 12 test(s): T01, T02, T03, T04, T05, T06, T07, T08, T09, T10, and 2 more.", text);
-        Assert.DoesNotContain("T11", text);
-    }
-
-    [Fact]
-    public void SurfacesOwnerAndBudgetBreach()
-    {
-        var output = new StringWriter();
-        var reporter = new BettererConsoleReporter(output);
-        var current = System.Text.Json.Nodes.JsonValue.Create(15L);
-
-        reporter.ReportRun(new BettererRunSummary
-        {
-            Name = "Warnings",
-            Status = BettererRunStatus.Worse,
-            Result = current,
-            Owner = "team-platform",
-            Budget = 10,
-            IsOverBudget = true,
-        });
-
-        var text = output.ToString();
-        Assert.Contains("owner: team-platform", text);
-        Assert.Contains("over budget: 15 exceeds budget of 10", text);
+        AssertOutput("  [updated] Layers: 1 -> 2");
     }
 }

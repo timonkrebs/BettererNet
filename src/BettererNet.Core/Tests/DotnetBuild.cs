@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace BettererNet;
@@ -38,28 +36,17 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
     // Builds of the same projects write to the same files, so there is only ever one at a time.
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
-    // The tests of one run judge the same code, so they share a build.
-    private static readonly ConditionalWeakTable<BettererRunContext, ConcurrentDictionary<DotnetBuild, Lazy<Task<IReadOnlyList<SarifResult>>>>> Runs = [];
-
-    /// <summary>The directory of a project or solution, or the path itself if it is a directory.</summary>
-    public static string DirectoryOf(string project) => Directory.Exists(project) ? project : Path.GetDirectoryName(project)!;
-
-    /// <summary>What the compiler reported for all projects. Results without a location are about the project file.</summary>
+    /// <summary>What the compiler reported for all projects. An issue without a location is about the project file.</summary>
     /// <exception cref="InvalidOperationException">The build failed, or compiled nothing.</exception>
-    public Task<IReadOnlyList<SarifResult>> RunAsync(BettererRunContext context, CancellationToken cancellationToken) =>
-        Runs.GetOrCreateValue(context)
-            .GetOrAdd(this, build => new Lazy<Task<IReadOnlyList<SarifResult>>>(() => build.BuildAsync(cancellationToken)))
-            .Value;
-
-    private async Task<IReadOnlyList<SarifResult>> BuildAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<BettererIssue>> RunAsync()
     {
-        await OneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await OneAtATime.WaitAsync().ConfigureAwait(false);
         try
         {
             var directory = Directory.CreateTempSubdirectory("betterernet-");
             try
             {
-                await BuildAsync(directory.FullName, cancellationToken).ConfigureAwait(false);
+                await BuildAsync(directory.FullName).ConfigureAwait(false);
                 return ReadReports(directory);
             }
             finally
@@ -73,7 +60,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         }
     }
 
-    private async Task BuildAsync(string reports, CancellationToken cancellationToken)
+    private async Task BuildAsync(string reports)
     {
         if (!Path.Exists(Project))
         {
@@ -81,12 +68,12 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         }
 
         var targets = Path.Combine(reports, "betterer.targets");
-        await File.WriteAllTextAsync(targets, Targets, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(targets, Targets).ConfigureAwait(false);
         File.SetLastWriteTimeUtc(targets, DateTime.UnixEpoch); // a new file in a project makes MSBuild compile it again
 
         var startInfo = new ProcessStartInfo("dotnet")
         {
-            WorkingDirectory = DirectoryOf(Project), // where the search for global.json starts
+            WorkingDirectory = Directory.Exists(Project) ? Project : Path.GetDirectoryName(Project), // where the search for global.json starts
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -112,14 +99,14 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         // the next build, and then waiting for the end of that output takes many minutes.
         startInfo.Environment.Remove("MSBUILDENSURESTDOUTFORTASKPROCESSES");
 
-        var (exitCode, output) = await RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
+        var (exitCode, output) = await RunAsync(startInfo).ConfigureAwait(false);
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"'{Project}' does not build, so its warnings are unknown.{DescribeErrors(output)}");
         }
     }
 
-    private static async Task<(int ExitCode, string Output)> RunAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+    private static async Task<(int ExitCode, string Output)> RunAsync(ProcessStartInfo startInfo)
     {
         Process process;
         try
@@ -133,22 +120,14 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
 
         using (process)
         {
-            try
-            {
-                var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-                var errors = process.StandardError.ReadToEndAsync(cancellationToken);
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-                return (process.ExitCode, await errors.ConfigureAwait(false) + await output.ConfigureAwait(false));
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                throw;
-            }
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            return (process.ExitCode, await errors.ConfigureAwait(false) + await output.ConfigureAwait(false));
         }
     }
 
-    private List<SarifResult> ReadReports(DirectoryInfo directory)
+    private List<BettererIssue> ReadReports(DirectoryInfo directory)
     {
         var entries = directory.GetFiles("*.txt");
         if (entries.Length == 0)
@@ -157,19 +136,19 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             throw new InvalidOperationException($"'{Project}' contains no C# or Visual Basic project, so there is nothing to check.");
         }
 
-        var results = new List<SarifResult>();
+        var issues = new List<BettererIssue>();
         foreach (var entry in entries)
         {
             var lines = File.ReadAllLines(entry.FullName);
             var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
-            results.AddRange(SarifReport.Read(lines[0]).Select(result => result with
+            issues.AddRange(SarifReport.Read(lines[0]).Select(issue => issue with
             {
-                File = MakeRelative(result.File ?? lines[1], packages),
-                Message = MakePortable(result.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
+                File = MakeRelative(issue.File ?? lines[1], packages),
+                Message = MakePortable(issue.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
             }));
         }
 
-        return results;
+        return issues;
     }
 
     private string DescribeErrors(string output)

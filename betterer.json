@@ -1,5 +1,5 @@
 {
-  "results": ".betterer.results",
+  "$schema": "src/BettererNet.Cli/betterer.schema.json",
   "tests": {
     "No warnings": {
       "type": "build",

@@ -2,30 +2,13 @@ using NetArchTest.Rules;
 
 namespace BettererNet;
 
-/// <summary>
-/// Factory for architecture tests built on NetArchTest (the maintained eNhancedEdition fork). The
-/// failing type names of a rule become the tracked issues, so existing violations are baselined and
-/// only new ones fail the test.
-/// </summary>
+/// <summary>Enforces the architecture step by step, with rules for NetArchTest (the maintained eNhancedEdition fork).</summary>
 public static class BettererArchTest
 {
-    /// <summary>Wrap a NetArchTest rule (a function returning its <see cref="TestResult"/>) as a Betterer test.</summary>
-    public static BettererTest<List<string>> Create(
-        string name,
-        Func<TestResult> rule,
-        Func<List<string>, bool>? goal = null,
-        DateTimeOffset? deadline = null) =>
-        new(
-            name,
-            () => FailingTypeNames(rule()),
-            BettererConstraints.SetBased<string>(),
-            goal: goal,
-            deadline: deadline);
-
-    // Prefer the reflection name so nested types keep the familiar "Outer+Nested" form and names
-    // match baselines recorded with the original NetArchTest.Rules (which reported System.Type.FullName).
-    private static List<string> FailingTypeNames(TestResult result) =>
-        result.FailingTypes?
-            .Select(t => t.ReflectionType?.FullName ?? t.FullName)
-            .ToList() ?? new List<string>();
+    /// <summary>Create a test in which every type that breaks a rule is an issue.</summary>
+    /// <param name="name">The name of the test. Its result is recorded under this name.</param>
+    /// <param name="rule">Returns the result of the rule, which ends with <c>GetResult()</c>.</param>
+    public static BettererTest Create(string name, Func<TestResult> rule) =>
+        // NetArchTest separates a nested type with a slash, but reflection and the documentation of .NET with a plus.
+        new(name, () => rule().FailingTypes?.Select(type => type.FullName.Replace('/', '+')) ?? []);
 }

@@ -1,46 +1,40 @@
-using System;
-using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using BettererNet;
 using NetArchTest.Rules;
 using Xunit;
 
-namespace SampleTest
+namespace SampleTest;
+
+/// <summary>
+/// SampleProject breaks all of these rules. The known issues are in .betterer.results. A new one fails its test, and a
+/// fixed one is removed from the file.
+/// </summary>
+public class SampleTests
 {
-    public class SampleTests
-    {
-        private readonly Assembly assembly = Assembly.GetAssembly(typeof(SampleProject.Program));
+    private static readonly Assembly Sample = typeof(SampleProject.Program).Assembly;
 
-        [Fact]
-        public async Task DoNotHaveInterfacePrefix_MatchesFound()
-        {
-            var result = Types.InAssembly(assembly)
-                .That()
-                .AreInterfaces()
-                .Should()
-                .HaveNameStartingWith("I")
-                .GetResult();
+    [Fact]
+    public Task InterfacesStartWithI() => new Betterer().AssertAsync(BettererArchTest.Create(
+        "Interfaces start with I",
+        () => Types.InAssembly(Sample).That().AreInterfaces().Should().HaveNameStartingWith("I").GetResult()));
 
-            await new Betterer().AssertAsync(result.ToBetterer());
-        }
+    // Any code can find issues. It only has to return their names.
+    [Fact]
+    public Task AsyncMethodsEndWithAsync() => new Betterer().AssertAsync(new BettererTest(
+        "Async methods end with Async",
+        () =>
+            from type in Sample.GetTypes()
+            from method in type.GetRuntimeMethods()
+            where method.ReturnType.IsAssignableTo(typeof(Task)) && !method.Name.EndsWith("Async")
+            select $"{type.FullName}.{method.Name}"));
 
-        [Fact]
-        public async Task AsyncMethodsMustEndWithSuffix_MatchesFound()
-        {
-            var result = new BettererResult();
+    // Paths start in the directory of this project.
+    [Fact]
+    public Task NoConsoleWriteLine() => new Betterer().AssertAsync(BettererRegexTest.Create(
+        "No Console.WriteLine", @"Console\.WriteLine", ["**/*.cs"], directory: "../SampleProject"));
 
-            // eNhancedEdition's GetTypes() yields IType; ReflectionType gives the System.Type back.
-            foreach (var type in Types.InAssembly(assembly).GetTypes().Select(t => t.ReflectionType).OfType<Type>())
-            {
-                var missingSuffixMethods = type.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public)
-                    .Where(m => m.ReturnType.IsSubclassOf(typeof(Task)) && !m.Name.EndsWith("Async"))
-                    .Select(m => $"{type.FullName ?? ""}.{m.Name}");
-
-                result.FailingTypeNames.AddRange(missingSuffixMethods);
-            }
-
-            await new Betterer().AssertAsync(result);
-        }
-    }
+    // A number may go down, but not up.
+    [Fact]
+    public Task PublicTypes() => new Betterer().AssertAsync(new BettererTest(
+        "Public types", () => Sample.GetExportedTypes().Length));
 }

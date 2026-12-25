@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>BettererNet</RootNamespace>
-    <AssemblyName>BettererNet.Roslyn</AssemblyName>
+    <Description>Tests for BettererNet that find C# code by its syntax, to get rid of it step by step.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -4,21 +4,24 @@ namespace BettererNet;
 internal static class BettererRepositoryPath
 {
     /// <summary>The path from the root of the repository, or the path as it is if there is no such file.</summary>
-    /// <param name="file">The path in the result of a test.</param>
-    /// <param name="baseDirectory">The directory that the path is relative to, if the test names one.</param>
-    public static string Of(string file, string? baseDirectory)
+    /// <param name="file">The path of an issue.</param>
+    /// <param name="baseDirectory">The directory in which it starts.</param>
+    public static string Of(string file, string baseDirectory)
     {
-        // Paths of a test that does not say where they start are most likely relative to the current directory.
-        var root = Path.GetFullPath(baseDirectory ?? string.Empty, Directory.GetCurrentDirectory());
-        var repository = root;
-        while (repository is not null && !Path.Exists(Path.Combine(repository, ".git")))
+        var path = Path.GetFullPath(file, baseDirectory);
+        return FindRoot(baseDirectory) is { } root && File.Exists(path)
+            ? Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/')
+            : file;
+    }
+
+    /// <summary>The root of the repository that a directory belongs to, if there is one.</summary>
+    public static string? FindRoot(string? directory)
+    {
+        while (directory is not null && !Path.Exists(Path.Combine(directory, ".git")))
         {
-            repository = Path.GetDirectoryName(repository);
+            directory = Path.GetDirectoryName(directory);
         }
 
-        var path = Path.GetFullPath(file, root);
-        return repository is not null && File.Exists(path)
-            ? Path.GetRelativePath(repository, path).Replace(Path.DirectorySeparatorChar, '/')
-            : file;
+        return directory;
     }
 }

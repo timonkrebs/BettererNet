@@ -1,128 +1,48 @@
-using System.Collections.Immutable;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererRoslynTestTests : IDisposable
+public sealed class BettererRoslynTestTests : TestInDirectory
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string WriteSource(string name, string content)
-    {
-        var path = Path.Combine(_dir, name);
-        File.WriteAllText(path, content);
-        return path;
-    }
-
-    private static async Task<BettererFileIssues> Run(BettererTest<BettererFileIssues> test) =>
-        BettererFileIssuesSerializer.Instance.Deserialize((await test.RunAsync(null, new BettererRunContext())).Result);
-
     [Fact]
-    public async Task SyntaxQuery_CountsMatchingNodes()
+    public async Task SyntaxQuery_FindsNodes_WithTheirPlace()
     {
-        var path = WriteSource("Three.cs", "class A {} class B {} class C {}");
+        Write("src/Three.cs", "class A {} class B {}\r\n    class C {}");
+        Write("src/obj/Generated.cs", "class D {}");
 
-        var test = BettererRoslynTest.SyntaxQuery(
-            "classes",
-            new[] { path },
-            node => node is ClassDeclarationSyntax,
-            describe: node => ((ClassDeclarationSyntax)node).Identifier.Text);
+        var kinds = await FindAsync(BettererRoslynTest.SyntaxQuery("classes", ["**/*.cs"], node => node is ClassDeclarationSyntax));
+        var names = await FindAsync(BettererRoslynTest.SyntaxQuery(
+            "classes", ["*.cs"], node => node is ClassDeclarationSyntax, node => ((ClassDeclarationSyntax)node).Identifier.Text, directory: "src"));
 
-        var issues = await Run(test);
-
-        Assert.Equal(3, issues.TotalCount);
+        Assert.Equal(
+            ["src/Three.cs:1:1 ClassDeclaration", "src/Three.cs:1:12 ClassDeclaration", "src/Three.cs:2:5 ClassDeclaration"],
+            kinds.Select(issue => issue.ToString()));
+        Assert.Equal(["A", "B", "C"], names.Select(issue => issue.Message));
     }
 
     [Fact]
-    public async Task Analyzers_ReportDiagnostics()
+    public async Task SyntaxQuery_SeesTheCodeThatTheOptionsSelect()
     {
-        var path = WriteSource("Two.cs", "class A {} class B {}");
-        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new ClassDeclarationAnalyzer());
+        Write("A.cs", "#if DEBUG\nclass Debug {}\n#else\nclass Release {}\n#endif");
 
-        var issues = await Run(BettererRoslynTest.Analyzers("classes", new[] { path }, analyzers));
+        Assert.Equal([4], await FindLinesAsync(null));
+        Assert.Equal([2], await FindLinesAsync(new CSharpParseOptions(preprocessorSymbols: ["DEBUG"])));
 
-        Assert.Equal(2, issues.TotalCount);
+        async Task<IEnumerable<int>> FindLinesAsync(CSharpParseOptions? options) =>
+            (await FindAsync(BettererRoslynTest.SyntaxQuery("classes", ["**/*.cs"], node => node is ClassDeclarationSyntax, options: options)))
+                .Select(issue => issue.Line);
     }
 
     [Fact]
-    public async Task CrashingAnalyzer_FailsTheRun_InsteadOfLookingClean()
+    public async Task SyntaxQuery_WithoutAFile_Fails_InsteadOfLookingClean()
     {
-        var path = WriteSource("Two.cs", "class A {} class B {}");
-        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new ClassDeclarationAnalyzer(), new ClassDeclarationAnalyzer(crashes: true));
+        Write("bin/Generated.cs", "class A {}");
 
-        // The filter only lets the analyzer's own findings through, so it hides the diagnostic about the crash.
-        var summary = await BettererRoslynTest.Analyzers("classes", new[] { path }, analyzers, filter: d => d.Id == "TEST001")
-            .RunAsync(null, new BettererRunContext());
+        var run = await RunAsync(BettererRoslynTest.SyntaxQuery("classes", ["**/*.cs"], node => node is ClassDeclarationSyntax));
 
-        Assert.Equal(BettererRunStatus.Failed, summary.Status);
-        Assert.Contains("boom", summary.Error!.Message);
-    }
-
-    [Fact]
-    public async Task DiagnosticWithoutALocation_IsReported()
-    {
-        var path = WriteSource("A.cs", "class A {}");
-
-        var issues = await Run(BettererRoslynTest.Analyzers("whole", new[] { path }, [new ClassDeclarationAnalyzer(hasLocation: false)]));
-
-        Assert.Contains("TEST001", Assert.Single(issues.Files["(compilation)"]).Message);
-    }
-
-    [Fact]
-    public async Task Paths_AreRelativeToTheBaseDirectory()
-    {
-        var path = WriteSource("A.cs", "class A {}");
-
-        BettererTest<BettererFileIssues>[] tests =
-        [
-            BettererRoslynTest.Analyzers("analyzer", new[] { path }, [new ClassDeclarationAnalyzer()], baseDirectory: _dir),
-            BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax, baseDirectory: _dir),
-        ];
-        foreach (var test in tests)
-        {
-            var summary = await test.RunAsync(null, new BettererRunContext());
-            Assert.Equal(["A.cs"], BettererFileIssuesSerializer.Instance.Deserialize(summary.Result).Files.Keys);
-            Assert.Equal(_dir, summary.BaseDirectory);
-        }
-    }
-}
-
-/// <summary>A trivial analyzer that flags every class declaration, used to exercise the analyzer path.</summary>
-[DiagnosticAnalyzer(LanguageNames.CSharp)]
-public sealed class ClassDeclarationAnalyzer(bool crashes = false, bool hasLocation = true) : DiagnosticAnalyzer
-{
-    private static readonly DiagnosticDescriptor Rule = new(
-        "TEST001",
-        "Class declaration",
-        "Class '{0}'",
-        "Test",
-        DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
-
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
-
-    public override void Initialize(AnalysisContext context)
-    {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
-        context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(
-            analysis =>
-            {
-                if (crashes)
-                {
-                    throw new InvalidOperationException("boom");
-                }
-
-                var declaration = (ClassDeclarationSyntax)analysis.Node;
-                analysis.ReportDiagnostic(Diagnostic.Create(
-                    Rule, hasLocation ? declaration.Identifier.GetLocation() : Location.None, declaration.Identifier.Text));
-            },
-            SyntaxKind.ClassDeclaration);
+        Assert.Equal(BettererRunStatus.Failed, run.Status);
+        Assert.Contains("**/*.cs", run.Reason);
     }
 }

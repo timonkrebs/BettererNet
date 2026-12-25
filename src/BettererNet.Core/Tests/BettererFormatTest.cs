@@ -1,80 +1,57 @@
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace BettererNet;
 
 /// <summary>
-/// Factory for tests backed by a <c>dotnet format</c> report. Run
-/// <c>dotnet format --verify-no-changes --report format-report.json</c> in CI (it lists every
-/// whitespace, import-ordering, and analyzer/style fix it would make without applying them), then
-/// ingest the report here to baseline existing formatting debt and burn it down incrementally —
-/// the .NET analog of adopting a strict lint config one rule at a time.
+/// Tracks what <c>dotnet format</c> would change, with the report that <c>dotnet format --verify-no-changes --report</c>
+/// writes. Use it to adopt a code style step by step.
 /// </summary>
-public static class BettererFormatTest
+public static partial class BettererFormatTest
 {
-    /// <summary>
-    /// Create a test from a <c>dotnet format</c> JSON report. When <paramref name="diagnostics"/> is
-    /// given, only changes whose <c>DiagnosticId</c> is in the set are tracked (e.g. just
-    /// <c>WHITESPACE</c>, or a specific <c>IDExxxx</c> rule); otherwise every reported change counts.
-    /// </summary>
-    /// <param name="name">The key the result is stored under in the results file.</param>
-    /// <param name="formatReportPath">Path of the report.</param>
-    /// <param name="diagnostics">The diagnostic IDs to track. Defaults to all.</param>
-    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
-    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
-    /// <param name="baseDirectory">
-    /// The absolute paths in the report are stored relative to this directory, so that the results file fits
-    /// every machine. Defaults to the directory of the report.
+    /// <summary>Create a test in which every change that <c>dotnet format</c> would make is an issue.</summary>
+    /// <param name="name">The name of the test. Its result is recorded under this name.</param>
+    /// <param name="reportPath">The path of the report. A relative one starts at <see cref="BettererRunContext.BaseDirectory"/>.</param>
+    /// <param name="diagnostics">
+    /// The diagnostic IDs to track, such as <c>WHITESPACE</c> or <c>IDE0055</c>. <c>*</c> stands for any characters.
+    /// Defaults to all.
     /// </param>
-    public static BettererTest<BettererFileIssues> Create(
-        string name,
-        string formatReportPath,
-        ISet<string>? diagnostics = null,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null,
-        string? baseDirectory = null)
+    /// <exception cref="ArgumentException">One of them is no diagnostic ID, or the list is empty.</exception>
+    public static BettererTest Create(string name, string reportPath, IEnumerable<string>? diagnostics = null)
     {
-        var root = Path.GetFullPath(baseDirectory ?? Path.GetDirectoryName(Path.GetFullPath(formatReportPath))!);
-        return BettererFileTest.Create(
-            name,
-            () => Parse(formatReportPath, diagnostics, root),
-            goal,
-            deadline);
+        var filter = diagnostics is null ? null : new DiagnosticFilter(diagnostics);
+        return new BettererTest(name, context => Read(context.GetFullPath(reportPath)).Where(issue => filter?.Includes(issue.Rule) ?? true));
     }
 
-    private static BettererFileIssues Parse(string reportPath, ISet<string>? diagnostics, string baseDirectory)
+    private static IEnumerable<BettererIssue> Read(string reportPath)
     {
         // Skipping what does not look like a report would find no issues and pass for a perfect result.
         InvalidDataException NotAReport() => new($"'{reportPath}' is not a `dotnet format` report.");
 
-        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
-        foreach (var node in JsonNode.Parse(File.ReadAllText(reportPath)) as JsonArray ?? throw NotAReport())
+        foreach (var document in JsonNode.Parse(File.ReadAllText(reportPath)) as JsonArray ?? throw NotAReport())
         {
-            // Prefer the full path; fall back to the file name so an issue is never dropped.
-            var document = node as JsonObject;
-            var path = document?["FilePath"]?.GetValue<string>() ?? document?["FileName"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(path) || document?["FileChanges"] is not JsonArray changes)
+            if (document is not JsonObject || document["FilePath"] is not JsonValue file || document["FileChanges"] is not JsonArray changes)
             {
                 throw NotAReport();
             }
 
-            foreach (var change in changes.OfType<JsonObject>())
+            foreach (var change in changes)
             {
-                var diagnosticId = change["DiagnosticId"]?.GetValue<string>() ?? string.Empty;
-                if (diagnostics is not null && !diagnostics.Contains(diagnosticId))
+                var description = change?["FormatDescription"]?.GetValue<string>() ?? throw NotAReport();
+                var analyzer = FindingOfAnAnalyzer().Match(description);
+                yield return new BettererIssue(description[analyzer.Length..])
                 {
-                    continue;
-                }
-
-                // dotnet format positions are 1-based; clamp so a missing field never yields line 0.
-                var line = Math.Max(1, change["LineNumber"]?.GetValue<int>() ?? 1);
-                var column = Math.Max(1, change["CharNumber"]?.GetValue<int>() ?? 1);
-                var description = change["FormatDescription"]?.GetValue<string>() ?? string.Empty;
-                var message = string.IsNullOrEmpty(diagnosticId) ? description : $"{diagnosticId}: {description}";
-
-                issues.Add(path, line, column, length: 0, message);
+                    File = file.GetValue<string>(),
+                    Line = change["LineNumber"]?.GetValue<int>() ?? 0,
+                    Column = change["CharNumber"]?.GetValue<int>() ?? 0,
+                    Rule = change["DiagnosticId"]?.GetValue<string>(),
+                    Level = analyzer.Groups["severity"].Value switch { "hidden" => "none", "info" => "note", "error" => "error", _ => "warning" },
+                };
             }
         }
-
-        return issues;
     }
+
+    // For the changes of an analyzer, the description starts with its severity and its ID, which is the rule already.
+    [GeneratedRegex(@"^(?<severity>hidden|info|warning|error) \w+: ")]
+    private static partial Regex FindingOfAnAnalyzer();
 }

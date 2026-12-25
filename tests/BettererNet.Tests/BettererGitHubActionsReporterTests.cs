@@ -1,168 +1,147 @@
-using System.Text.Json.Nodes;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererGitHubActionsReporterTests : IDisposable
+public sealed class BettererGitHubActionsReporterTests : ReporterTest
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    private string SummaryPath => PathOf("summary.md");
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    private BettererGitHubActionsReporter Reporter => new(Output, Root, SummaryPath);
 
     [Fact]
-    public void EmitsErrorAnnotationsAndStepSummary()
+    public async Task EachFailure_IsAnError_AndInTheSummary()
     {
-        var output = new StringWriter();
-        var summaryPath = Path.Combine(_dir, "summary.md");
-        var reporter = new BettererGitHubActionsReporter(output, summaryPath);
+        var suite = await ReportEverythingAsync(Reporter);
 
-        var worse = new BettererRunSummary { Name = "BadTest", Status = BettererRunStatus.Worse };
-        var same = new BettererRunSummary { Name = "GoodTest", Status = BettererRunStatus.Same };
-        reporter.ReportRun(worse);
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { worse, same } });
-
-        var annotations = output.ToString();
-        Assert.Contains("::error", annotations);
-        Assert.Contains("BadTest got worse", annotations);
-        Assert.DoesNotContain("GoodTest", annotations); // passing tests get no error annotation
-
-        var summary = File.ReadAllText(summaryPath);
-        Assert.Contains("FAILED", summary);
-        Assert.Contains("| BadTest | worse |", summary);
-        Assert.Contains("| GoodTest | same |", summary);
+        AssertOutput("""
+            ::error title=Betterer (Nullable warnings),file=src/B.cs,line=14,col=20::CS8603: Possible null reference return.
+            ::error title=Betterer::Installer in MB got worse: 4.25 instead of 3.5
+            ::error title=Betterer::TODOs is over budget: 3 issue(s) instead of at most 2
+            ::error title=Betterer (TODOs)::c
+            ::error title=Betterer::Coverage is over budget: 71.5 instead of at least 80.5
+            ::error title=Betterer::Seconds to start did not meet its goal of 0.5 by 2020-01-31
+            ::error title=Betterer::Layers did not meet its goal of 0 by 2020-01-31
+            ::error title=Betterer (Layers)::App.Price
+            ::error title=Betterer::Hits per line failed: NaN cannot be compared with other numbers.
+            """);
+        Assert.Equal(BettererMarkdownReporter.Render(suite) + "\n", File.ReadAllText(SummaryPath));
     }
 
     [Fact]
-    public void PassingSuite_HasNoAnnotations_AndAnOkSummary()
+    public async Task PassingSuite_HasNoErrors_AndAddsAnOkSummary()
     {
-        var output = new StringWriter();
-        var summaryPath = Path.Combine(_dir, "summary.md");
-        var reporter = new BettererGitHubActionsReporter(output, summaryPath);
-        var same = new BettererRunSummary { Name = "GoodTest", Status = BettererRunStatus.Same };
+        Write("summary.md", "What the step wrote before.\n");
+        await RunAsync(new BettererTest("Coverage", () => 3));
 
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { same } });
+        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
 
-        Assert.Empty(output.ToString());
-        Assert.Contains("**Result: OK**", File.ReadAllText(summaryPath));
+        AssertOutput(string.Empty);
+        Assert.StartsWith("What the step wrote before.\n## Betterer: OK\n", File.ReadAllText(SummaryPath));
     }
 
     [Fact]
-    public void OutOfDateResultsFile_GetsAnAnnotation_AndAFailedSummary()
+    public async Task OutOfDateResultsFile_IsAnError_AndFailsTheSummary()
     {
-        var output = new StringWriter();
-        var summaryPath = Path.Combine(_dir, "summary.md");
-        var reporter = new BettererGitHubActionsReporter(output, summaryPath);
-        var better = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Better };
+        await RunAsync(new BettererTest("Analyzer", () => 2));
 
-        // No test is worse, so without this the job would be red with nothing explaining why.
-        reporter.ReportRun(better);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { better }, OutOfDateTests = new[] { "Analyzer" } });
+        await ReportAsync(Reporter, [new("Analyzer", () => 1)], isReadOnly: true);
 
-        var annotation = Assert.Single(output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Analyzer.", annotation);
-        Assert.Contains("betterernet start", annotation);
-
-        var summary = File.ReadAllText(summaryPath);
-        Assert.Contains("**Result: FAILED**", summary);
-        Assert.DoesNotContain("Result: OK", summary);
-        Assert.Contains("The results file is out of date for 1 test(s): Analyzer.", summary);
-        Assert.Contains("| Analyzer | better |", summary);
-    }
-
-    [Fact]
-    public void OutOfDateAnnotation_IsEmitted_WithoutAStepSummaryFile()
-    {
-        var output = new StringWriter();
-        var reporter = new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty);
-        var created = new BettererRunSummary { Name = "Fresh", Status = BettererRunStatus.New };
-
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { created }, OutOfDateTests = new[] { "Fresh" } });
-
-        Assert.Contains("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", output.ToString());
-    }
-
-    [Fact]
-    public void EmitsPerIssueAnnotations_ForNewFileIssues()
-    {
-        var output = new StringWriter();
-        var reporter = new BettererGitHubActionsReporter(output);
-        var baseline = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("A.cs", 1, 1, 1, "old"));
-        var current = BettererFileIssuesSerializer.Instance.Serialize(
-            new BettererFileIssues().Add("A.cs", 1, 1, 1, "old").Add("B.cs", 9, 3, 2, "NEW issue"));
-
-        reporter.ReportRun(new BettererRunSummary { Name = "T", Status = BettererRunStatus.Worse, Result = current, Baseline = baseline });
-
-        var annotations = output.ToString();
-        Assert.Contains("file=B.cs", annotations);
-        Assert.Contains("line=9", annotations);
-        Assert.Contains("NEW issue", annotations);
-        Assert.DoesNotContain("old", annotations); // the unchanged issue is not re-reported
-    }
-
-    [Fact]
-    public void Paths_StartAtTheRootOfTheRepository()
-    {
-        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
-        Directory.CreateDirectory(Path.Combine(_dir, "tool", "src"));
-        File.WriteAllText(Path.Combine(_dir, "tool", "src", "A.cs"), "");
-        File.WriteAllText(Path.Combine(_dir, "B.cs"), "");
-        var issues = new BettererFileIssues().Add("../B.cs", 1, 1, 1, "x").Add("missing.cs", 1, 1, 1, "x").Add("src/A.cs", 1, 1, 1, "x");
-        var output = new StringWriter();
-
-        new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty).ReportRun(new BettererRunSummary
-        {
-            Name = "No x: never, ever",
-            Status = BettererRunStatus.Worse,
-            BaseDirectory = Path.Combine(_dir, "tool"),
-            Result = BettererFileIssuesSerializer.Instance.Serialize(issues),
-        });
-
-        Assert.Equal(
-            [
-                "::error title=Betterer (No x%3A never%2C ever),file=B.cs,line=1,col=1::x",
-                "::error title=Betterer (No x%3A never%2C ever),file=missing.cs,line=1,col=1::x",
-                "::error title=Betterer (No x%3A never%2C ever),file=tool/src/A.cs,line=1,col=1::x",
-            ],
-            output.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        // No test is worse, so without this the job would be red with nothing that explains why.
+        AssertOutput(
+            "::error title=Betterer::The results file is out of date for 1 test(s): Analyzer. " +
+            "Run `betterernet start` and commit the updated results file.");
+        var summary = File.ReadAllText(SummaryPath);
+        Assert.StartsWith("## Betterer: FAILED\n", summary);
+        Assert.Contains("\n| Analyzer | better | 2 -> 1 |\n", summary);
+        Assert.Contains("\n- The results file is out of date for 1 test(s): Analyzer.", summary);
     }
 
     [Theory]
-    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"] }""", "tool/A.cs")]
-    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "baseDirectory": ".." }""", "A.cs")]
-    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "baseDirectory": "../src", "owner": "team" }""", "src/A.cs")]
-    [InlineData("""{ "type": "sarif", "report": "a.sarif" }""", "tool/A.cs")]
-    [InlineData("""{ "type": "format", "report": "format.json" }""", "tool/A.cs")]
-    [InlineData("""{ "type": "coverage", "report": "coverage.xml" }""", "src/A.cs")] // the report names the directory
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task WithoutASummaryFile_TheErrorsAreStillWritten(string? summaryPath)
+    {
+        await ReportAsync(new BettererGitHubActionsReporter(Output, Root, summaryPath), [new("Fresh", () => 1)], isReadOnly: true);
+
+        Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", Output.ToString());
+    }
+
+    [Fact]
+    public async Task SummaryThatCannotBeWritten_DoesNotStopTheRun()
+    {
+        // In a container, the variable can name a file that only exists outside. The other reports still have to be written.
+        var reporter = new BettererGitHubActionsReporter(Output, Root, PathOf("missing/summary.md"));
+
+        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", () => 3)])));
+    }
+
+    [Fact]
+    public async Task LongListOfNewIssues_IsNotCutShort()
+    {
+        await RunAsync(new BettererTest("Layers", () => []));
+
+        await ReportAsync(Reporter, [new("Layers", () => Enumerable.Range(1, 12).Select(i => $"T{i:D2}"))]);
+
+        Assert.Equal(12, Output.ToString().TrimEnd().Split('\n').Length);
+    }
+
+    [Fact]
+    public async Task SpecialCharacters_AreEscaped()
+    {
+        await RunAsync(new BettererTest("100% x: never, ever", () => []));
+
+        await ReportAsync(Reporter, [new("100% x: never, ever", _ => [new("50%: a, b\r\n::c") { File = "C:/a,b%.cs", Line = 1, Column = 2 }])]);
+
+        // Only the properties end at a colon or a comma, not the message.
+        AssertOutput("::error title=Betterer (100%25 x%3A never%2C ever),file=C%3A/a%2Cb%25.cs,line=1,col=2::50%25: a, b%0D%0A::c");
+    }
+
+    [Fact]
+    public async Task UnknownPositions_AreLeftOut()
+    {
+        await RunAsync(new BettererTest("T", () => []));
+
+        await ReportAsync(Reporter, [new("T", _ => [new("no line") { File = "A.cs" }, new("no column") { File = "A.cs", Line = 7 }, new("no file")])]);
+
+        AssertOutput("""
+            ::error title=Betterer (T)::no file
+            ::error title=Betterer (T),file=A.cs::no line
+            ::error title=Betterer (T),file=A.cs,line=7::no column
+            """);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"] }""", "tool/A.cs,line=1,col=1::class")]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "directory": ".." }""", "A.cs,line=1,col=1::class")]
+    [InlineData("""{ "type": "regex", "pattern": "class", "includes": ["*.cs"], "directory": "../src", "owner": "team" }""", "src/A.cs,line=1,col=1::class")]
+    [InlineData("""{ "type": "sarif", "report": "a.sarif" }""", "tool/A.cs,line=1::x")]
+    [InlineData("""{ "type": "format", "report": "format.json" }""", "tool/A.cs,line=1,col=1::IDE0001: x")]
+    [InlineData("""{ "type": "coverage", "report": "coverage.xml" }""", "src/A.cs,line=1::Uncovered line")] // the report names the directory
     public async Task Paths_StartWhereTheTestSays(string test, string expected)
     {
         // The same file name exists in several places, so a wrong start names another file.
-        Directory.CreateDirectory(Path.Combine(_dir, ".git"));
-        var source = Directory.CreateDirectory(Path.Combine(_dir, "src")).FullName;
-        var tool = Directory.CreateDirectory(Path.Combine(_dir, "tool")).FullName;
-        foreach (var directory in new[] { _dir, source, tool })
-        {
-            File.WriteAllText(Path.Combine(directory, "A.cs"), "class A;");
-        }
-
-        File.WriteAllText(Path.Combine(tool, "a.sarif"), """
+        Directory.CreateDirectory(PathOf(".git"));
+        Write("A.cs", "class A;");
+        Write("src/A.cs", "class A;");
+        Write("tool/A.cs", "class A;");
+        Write("tool/a.sarif", """
             { "version": "2.1.0", "runs": [ { "results": [ { "message": { "text": "x" },
-              "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" } } } ] } ] } ] }
+              "locations": [ { "physicalLocation": { "artifactLocation": { "uri": "A.cs" }, "region": { "startLine": 1 } } } ] } ] } ] }
             """);
-        File.WriteAllText(Path.Combine(tool, "format.json"), """[ { "FilePath": "A.cs", "FileChanges": [ { "DiagnosticId": "IDE0001" } ] } ]""");
-        File.WriteAllText(Path.Combine(tool, "coverage.xml"), $"""
-            <coverage><sources><source>{source}</source></sources><packages><package><classes>
+        Write("tool/format.json", """
+            [ { "FilePath": "A.cs", "FileChanges": [ { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "IDE0001", "FormatDescription": "x" } ] } ]
+            """);
+        Write("tool/coverage.xml", $"""
+            <coverage><sources><source>{PathOf("src")}</source></sources><packages><package><classes>
               <class filename="A.cs"><lines><line number="1" hits="0"/></lines></class>
             </classes></package></packages></coverage>
             """);
-        File.WriteAllText(Path.Combine(tool, "betterer.json"), $$"""{ "tests": { "T": {{test}} } }""");
-        var output = new StringWriter();
+        Write("tool/.betterer.results", """{ "version": "3", "results": { "T": {} } }""");
+        var (tests, resultsPath) = BettererConfigFile.Load(Write("tool/betterer.json", $$"""{ "tests": { "T": {{test}} } }"""));
+        var reporter = new BettererGitHubActionsReporter(Output, PathOf("tool"), summaryPath: null);
 
-        var (tests, _) = BettererConfigFile.Load(Path.Combine(tool, "betterer.json"));
-        var summary = await Assert.Single(tests).RunAsync(new JsonObject(), new BettererRunContext());
-        new BettererGitHubActionsReporter(output, stepSummaryPath: string.Empty).ReportRun(summary);
+        await BettererRunner.RunAsync(tests, resultsPath, new BettererRunOptions { BaseDirectory = PathOf("tool"), Finished = reporter.ReportRun });
 
-        Assert.StartsWith($"::error title=Betterer (T),file={expected},line=1,", output.ToString());
+        AssertOutput($"::error title=Betterer (T),file={expected}");
     }
 }

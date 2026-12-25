@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -5,161 +6,129 @@ using System.Text.RegularExpressions;
 namespace BettererNet;
 
 /// <summary>
-/// Loads a declarative <c>betterer.json</c> so the built-in data-driven tests (regex, build, coverage,
-/// SARIF, dotnet-format) can run without compiling a C# config assembly. Relative paths resolve against
-/// the file's directory. Tests needing code (Roslyn syntax queries, NetArchTest rules) use a compiled config.
-/// Unknown keys and values of the wrong type are errors; <c>betterer.schema.json</c> describes the
-/// format for editors, so keep it in step with this class.
+/// Reads a <c>betterer.json</c>, which defines tests without any code. <c>betterer.schema.json</c> describes the format for
+/// editors, so keep it in step with this class.
 /// </summary>
-public static class BettererConfigFile
+internal static class BettererConfigFile
 {
-    // Regex tests glob the repo, so skip generated build output by default; an explicit "excludes"
-    // overrides this.
-    private static readonly string[] DefaultExcludes = ["**/bin/**", "**/obj/**"];
-
-    /// <summary>Whether <paramref name="path"/> looks like a declarative config rather than an assembly.</summary>
-    public static bool IsConfigFile(string path) =>
-        path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
-        path.EndsWith(".jsonc", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Parse the config into tests and the results-file path, which defaults to <c>.betterer.results</c> beside it.</summary>
-    /// <exception cref="InvalidOperationException">The config is not valid.</exception>
-    public static (IReadOnlyList<IBettererTest> Tests, string ResultsPath) Load(string path)
+    /// <summary>Read the tests and the path of the results file.</summary>
+    /// <param name="path">The full path of the configuration. The paths in it start in its directory.</param>
+    /// <exception cref="InvalidDataException">The configuration is not valid.</exception>
+    public static (IReadOnlyList<BettererTest> Tests, string ResultsPath) Load(string path)
     {
-        var fullPath = Path.GetFullPath(path);
-        var baseDirectory = Path.GetDirectoryName(fullPath) ?? Directory.GetCurrentDirectory();
-
-        // Tolerate comments and trailing commas so `.json` and `.jsonc` both parse.
-        var documentOptions = new JsonDocumentOptions
+        if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
-            AllowDuplicateProperties = false,
-        };
-
-        if (JsonNode.Parse(File.ReadAllText(fullPath), documentOptions: documentOptions) is not JsonObject root)
-        {
-            throw new InvalidOperationException($"'{path}' is not a JSON object.");
+            throw new InvalidDataException(
+                "Compiled configurations are gone. Define the tests in a script instead: https://github.com/timonkrebs/BettererNet/blob/main/DOCUMENTATION.md#scripts");
         }
 
-        var config = new Section(root, $"'{path}'");
-        config.Node("$schema"); // for editors only
-        var results = ResolvePath(config.Text("results") is { Length: > 0 } file ? file : BettererResultsFile.DefaultFileName, baseDirectory);
-
-        var tests = new List<IBettererTest>();
-        if (config.Node("tests") is { } testsNode)
+        try
         {
-            if (testsNode is not JsonObject testsObject)
-            {
-                throw new InvalidOperationException("'tests' must be a JSON object of name -> test.");
-            }
-
-            foreach (var (name, node) in testsObject)
-            {
-                if (node is not JsonObject spec)
-                {
-                    throw new InvalidOperationException($"Test '{name}' must be a JSON object.");
-                }
-
-                tests.Add(Build(name, new Section(spec, $"Test '{name}'"), baseDirectory));
-            }
+            var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, AllowDuplicateProperties = false };
+            var config = new Section(JsonNode.Parse(File.ReadAllText(path), documentOptions: options));
+            config.Node("$schema"); // only for editors
+            var results = Path.GetFullPath(config.Text("results") ?? BettererResultsFile.DefaultFileName, Path.GetDirectoryName(path)!);
+            var tests = config.Object("tests").Select(test => ReadTest(test.Key, test.Value)).ToList();
+            config.RejectUnknownKeys();
+            return (tests, results);
         }
-
-        config.RejectUnknownKeys();
-        return (tests, results);
-    }
-
-    private static IBettererTest Build(string name, Section spec, string baseDirectory)
-    {
-        var type = spec.Required("type").ToLowerInvariant();
-        var goal = spec.Flag("goalZero") ? BettererFileTest.NoIssues : null;
-
-        IBettererTest test = type switch
+        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException)
         {
-            "regex" => BettererRegexTest.Create(
-                name,
-                spec.Required("pattern"),
-                spec.List("includes") ?? ["**/*.cs"],
-                excludes: spec.List("excludes") ?? DefaultExcludes,
-                baseDirectory: spec.Text("baseDirectory") is { Length: > 0 } directory ? ResolvePath(directory, baseDirectory) : baseDirectory,
-                options: spec.Flag("ignoreCase") ? RegexOptions.IgnoreCase : RegexOptions.None,
-                goal: goal),
-
-            "build" => BettererBuildTest.Create(
-                name,
-                ResolvePath(spec.Text("project") ?? ".", baseDirectory),
-                diagnostics: spec.List("diagnostics"),
-                configuration: spec.Text("configuration"),
-                goal: goal,
-                baseDirectory: baseDirectory),
-
-            "coverage" => BettererCoverageTest.Create(
-                name,
-                ResolvePath(spec.Required("report"), baseDirectory),
-                goal: goal,
-                baseDirectory: baseDirectory),
-
-            "sarif" => BettererSarifTest.Create(
-                name,
-                ResolvePath(spec.Required("report"), baseDirectory),
-                levels: spec.List("levels")?.ToHashSet(StringComparer.OrdinalIgnoreCase),
-                goal: goal,
-                baseDirectory: baseDirectory),
-
-            "format" => BettererFormatTest.Create(
-                name,
-                ResolvePath(spec.Required("report"), baseDirectory),
-                diagnostics: spec.List("diagnostics")?.ToHashSet(StringComparer.OrdinalIgnoreCase),
-                goal: goal,
-                baseDirectory: baseDirectory),
-
-            _ => throw new InvalidOperationException(
-                $"Test '{name}' has unknown type '{type}'. Supported declarative types: regex, build, coverage, sarif, format."),
-        };
-
-        // Optional large-team triage metadata: an owner to route debt to, and a hard issue ceiling.
-        test = test.WithOwnership(spec.Text("owner"), spec.Number("budget"));
-
-        spec.RejectUnknownKeys();
-        return test;
+            throw new InvalidDataException($"'{path}' is not valid. {error.Message}", error);
+        }
     }
 
-    private static string ResolvePath(string path, string baseDirectory) =>
-        Path.IsPathRooted(path) ? path : Path.Combine(baseDirectory, path);
+    private static BettererTest ReadTest(string name, JsonNode? json)
+    {
+        try
+        {
+            var test = new Section(json);
+            var result = test.Required("type").ToLowerInvariant() switch
+            {
+                "regex" => BettererRegexTest.Create(
+                    name,
+                    ReadPattern(test),
+                    test.List("includes") ?? ["**/*.cs"],
+                    test.List("excludes"),
+                    test.Text("directory"),
+                    test.Flag("ignoreCase") ? RegexOptions.IgnoreCase : RegexOptions.None),
+                "build" => BettererBuildTest.Create(name, test.Text("project") ?? ".", test.List("diagnostics"), test.Text("configuration")),
+                "coverage" => BettererCoverageTest.Create(name, test.Required("report")),
+                "sarif" => BettererSarifTest.Create(name, test.Required("report"), test.List("levels")),
+                "format" => BettererFormatTest.Create(name, test.Required("report"), test.List("diagnostics")),
+                var type => throw new FormatException($"'{type}' is not a type of test. Expected: regex, build, coverage, sarif, format."),
+            };
 
-    // One JSON object of the config. It remembers which keys were read, so that a key nothing reads, usually
-    // a typo, can be reported instead of silently changing what is checked.
-    private sealed class Section(JsonObject json, string name)
+            result = result with
+            {
+                Goal = test.Number("goal"),
+                Deadline = test.Date("deadline"),
+                Budget = test.Number("budget"),
+                Owner = test.Text("owner"),
+                IsSkipped = test.Flag("skip"),
+            };
+            test.RejectUnknownKeys();
+            return result;
+        }
+        catch (Exception error) when (error is FormatException or ArgumentException or InvalidOperationException)
+        {
+            // An argument can be wrong, too, such as a pattern that is no regular expression.
+            throw new FormatException($"Test '{name}': {error.Message}", error);
+        }
+    }
+
+    // No file contains a backspace, so such a pattern would find nothing, which passes for a perfect result.
+    private static string ReadPattern(Section test) => test.Required("pattern") is var pattern && !pattern.Contains('\b')
+        ? pattern
+        : throw new FormatException(@"'pattern' contains \b, which is a backspace in JSON. Write \\b for the start or the end of a word.");
+
+    // An object in the configuration. It remembers which keys were read, so that a key that nothing reads, usually a typo, can
+    // be reported instead of silently changing what is checked.
+    private sealed class Section(JsonNode? node)
     {
         private readonly List<string> _known = [];
+        private readonly JsonObject _json = node as JsonObject ?? throw new FormatException("Expected an object.");
 
         public JsonNode? Node(string key)
         {
             _known.Add(key);
-            return json[key];
+            return _json[key];
         }
 
-        public string? Text(string key) => Read<string>(key, "a string");
+        public string? Text(string key) =>
+            Read<string>(key, "a string") is not "" and var text ? text : throw WrongType(key, "a string that is not empty");
 
-        public string Required(string key) =>
-            Text(key) ?? throw new InvalidOperationException($"{name} is missing '{key}'.");
+        public string Required(string key) => Text(key) ?? throw new FormatException($"'{key}' is missing.");
 
         public bool Flag(string key) => Read<bool?>(key, "true or false") ?? false;
 
-        public int? Number(string key) => Read<int?>(key, "an integer");
+        public int? Number(string key) =>
+            Read<int?>(key, "a whole number") is not < 0 and var number ? number : throw WrongType(key, "a whole number that is not negative");
+
+        public DateOnly? Date(string key) =>
+            Text(key) is not { } text ? null
+            : DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date
+            : throw WrongType(key, "a date such as 2027-06-30");
 
         public IReadOnlyList<string>? List(string key) => Node(key) switch
         {
             null => null,
-            JsonArray array when array.All(item => item?.GetValueKind() == JsonValueKind.String) => array.Select(item => item!.GetValue<string>()).ToList(),
+            JsonArray array when array.All(item => item?.GetValueKind() == JsonValueKind.String) => [.. array.Select(item => item!.GetValue<string>())],
             _ => throw WrongType(key, "a list of strings"),
+        };
+
+        public JsonObject Object(string key) => Node(key) switch
+        {
+            null => [],
+            JsonObject json => json,
+            _ => throw WrongType(key, "an object"),
         };
 
         public void RejectUnknownKeys()
         {
-            if (json.FirstOrDefault(pair => !_known.Contains(pair.Key)).Key is { } unknown)
+            if (_json.Select(pair => pair.Key).Except(_known).FirstOrDefault() is { } unknown)
             {
-                throw new InvalidOperationException($"{name}: unknown key '{unknown}'. Expected: {string.Join(", ", _known)}.");
+                throw new FormatException($"The key '{unknown}' is unknown. Expected: {string.Join(", ", _known)}.");
             }
         }
 
@@ -168,6 +137,6 @@ public static class BettererConfigFile
             : node is JsonValue value && value.TryGetValue<T>(out var result) ? result
             : throw WrongType(key, expected);
 
-        private InvalidOperationException WrongType(string key, string expected) => new($"{name}: '{key}' must be {expected}.");
+        private static FormatException WrongType(string key, string expected) => new($"'{key}' must be {expected}.");
     }
 }

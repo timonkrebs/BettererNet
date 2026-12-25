@@ -1,135 +1,41 @@
-using System.Collections.Immutable;
-using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace BettererNet;
 
 /// <summary>
-/// Factories for file tests over C# source files: syntax queries, and analyzers that no project uses yet. The
-/// files are compiled without the settings and references of their project, so use a build test
-/// (<c>BettererBuildTest</c>) for what the compiler and the analyzers of a project report.
+/// Finds C# code by its syntax, where a regular expression is too coarse. For what the compiler and the analyzers of a
+/// project report, use <see cref="BettererBuildTest"/>.
 /// </summary>
-/// <remarks>
-/// Absolute source paths are stored relative to the <c>baseDirectory</c> of a test (by default the current
-/// directory), so that the committed results file fits every machine.
-/// </remarks>
 public static class BettererRoslynTest
 {
-    // Diagnostics about the compilation as a whole, e.g. a missing entry point, are filed under this name.
-    private const string NoFile = "(compilation)";
-
-    private static readonly Lazy<IReadOnlyList<MetadataReference>> DefaultReferences = new(() =>
-        ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-            .ToArray());
-
-    /// <summary>Track diagnostics reported by the given Roslyn analyzers.</summary>
-    public static BettererTest<BettererFileIssues> Analyzers(
+    /// <summary>Create a test in which every syntax node with some property is an issue.</summary>
+    /// <param name="name">The name of the test. Its result is recorded under this name.</param>
+    /// <param name="includes">Globs of the files to search, such as <c>**/*.cs</c>.</param>
+    /// <param name="predicate">Whether a node is an issue.</param>
+    /// <param name="describe">The message of the issue. Defaults to the kind of the node, such as <c>MethodDeclaration</c>.</param>
+    /// <param name="excludes">Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>.</param>
+    /// <param name="directory">
+    /// The directory to search, in which the globs start. Defaults to <see cref="BettererRunContext.BaseDirectory"/>.
+    /// </param>
+    /// <param name="options">How to parse the files, for example with which preprocessor symbols.</param>
+    public static BettererTest SyntaxQuery(
         string name,
-        IReadOnlyList<string> sourcePaths,
-        ImmutableArray<DiagnosticAnalyzer> analyzers,
-        Func<Diagnostic, bool>? filter = null,
-        CSharpCompilationOptions? compilationOptions = null,
-        CSharpParseOptions? parseOptions = null,
-        IEnumerable<MetadataReference>? references = null,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null,
-        string? baseDirectory = null)
-    {
-        var matches = filter ?? (_ => true);
-        return BettererFileTest.Create(name, async cancellationToken =>
-        {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
-                .ConfigureAwait(false);
-            var withAnalyzers = compilation.WithAnalyzers(analyzers, options: null);
-            var diagnostics = await withAnalyzers.GetAnalyzerDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
-            if (diagnostics.FirstOrDefault(diagnostic => diagnostic.Id is "AD0001" or "AD0002") is { } crash)
-            {
-                // Roslyn turns an exception in an analyzer or its driver into such a diagnostic and goes on
-                // without the findings.
-                throw new InvalidOperationException(crash.GetMessage(CultureInfo.InvariantCulture));
-            }
-
-            return ToIssues(diagnostics.Where(matches), baseDirectory);
-        }, goal, deadline);
-    }
-
-    /// <summary>Count syntax nodes matching <paramref name="predicate"/> — the .NET answer to tsquery.</summary>
-    public static BettererTest<BettererFileIssues> SyntaxQuery(
-        string name,
-        IReadOnlyList<string> sourcePaths,
+        IEnumerable<string> includes,
         Func<SyntaxNode, bool> predicate,
         Func<SyntaxNode, string>? describe = null,
-        CSharpParseOptions? parseOptions = null,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null,
-        string? baseDirectory = null)
-    {
-        var description = describe ?? (node => node.Kind().ToString());
-        return BettererFileTest.Create(name, async cancellationToken =>
-        {
-            var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
-            foreach (var path in sourcePaths)
+        IEnumerable<string>? excludes = null,
+        string? directory = null,
+        CSharpParseOptions? options = null) =>
+        new(name, context =>
+            from file in context.FindFiles(includes, excludes, directory)
+            from node in CSharpSyntaxTree.ParseText(File.ReadAllText(file), options).GetRoot().DescendantNodes()
+            where predicate(node)
+            let position = node.GetLocation().GetLineSpan().StartLinePosition
+            select new BettererIssue(describe?.Invoke(node) ?? node.Kind().ToString())
             {
-                var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-                var tree = CSharpSyntaxTree.ParseText(text, parseOptions, path, cancellationToken: cancellationToken);
-                var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
-
-                foreach (var node in root.DescendantNodes().Where(predicate))
-                {
-                    var span = node.GetLocation().GetLineSpan();
-                    issues.Add(
-                        path,
-                        span.StartLinePosition.Line + 1,
-                        span.StartLinePosition.Character + 1,
-                        node.Span.Length,
-                        description(node));
-                }
-            }
-
-            return issues;
-        }, goal, deadline);
-    }
-
-    private static async Task<CSharpCompilation> CompileAsync(
-        string assemblyName,
-        IReadOnlyList<string> sourcePaths,
-        CSharpCompilationOptions? compilationOptions,
-        CSharpParseOptions? parseOptions,
-        IEnumerable<MetadataReference>? references,
-        CancellationToken cancellationToken)
-    {
-        var trees = new List<SyntaxTree>(sourcePaths.Count);
-        foreach (var path in sourcePaths)
-        {
-            var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            trees.Add(CSharpSyntaxTree.ParseText(text, parseOptions, path, cancellationToken: cancellationToken));
-        }
-
-        return CSharpCompilation.Create(
-            assemblyName,
-            trees,
-            references ?? DefaultReferences.Value,
-            compilationOptions ?? new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-    }
-
-    private static BettererFileIssues ToIssues(IEnumerable<Diagnostic> diagnostics, string? baseDirectory)
-    {
-        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
-        foreach (var diagnostic in diagnostics)
-        {
-            var span = diagnostic.Location.GetLineSpan();
-            issues.Add(
-                string.IsNullOrEmpty(span.Path) ? NoFile : span.Path,
-                span.StartLinePosition.Line + 1,
-                span.StartLinePosition.Character + 1,
-                diagnostic.Location.SourceSpan.Length,
-                $"{diagnostic.Id}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
-        }
-
-        return issues;
-    }
+                File = file,
+                Line = position.Line + 1,
+                Column = position.Character + 1,
+            });
 }

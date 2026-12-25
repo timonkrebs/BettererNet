@@ -1,69 +1,163 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererMarkdownReporterTests : IDisposable
+public sealed class BettererMarkdownReporterTests : ReporterTest
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    private string MarkdownPath => PathOf("reports/betterer.md");
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    private BettererMarkdownReporter Reporter => new(MarkdownPath);
+
+    private void AssertMarkdown(string expected) =>
+        Assert.Equal(expected, File.ReadAllText(MarkdownPath), ignoreLineEndingDifferences: true);
 
     [Fact]
-    public void WritesSummary_WithVerdictTableAndNewIssues()
+    public async Task Summary_HasAVerdict_ATable_TheReasons_AndTheNewIssues()
     {
-        var path = Path.Combine(_dir, "betterer.md");
-        var reporter = new BettererMarkdownReporter(path);
-        var baseline = BettererFileIssuesSerializer.Instance.Serialize(new BettererFileIssues().Add("A.cs", 1, 1, 1, "old"));
-        var current = BettererFileIssuesSerializer.Instance.Serialize(
-            new BettererFileIssues().Add("A.cs", 1, 1, 1, "old").Add("B.cs", 7, 2, 3, "regression"));
-        var worse = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Worse, Result = current, Baseline = baseline };
-        var same = new BettererRunSummary { Name = "Coverage", Status = BettererRunStatus.Same };
+        await ReportEverythingAsync(Reporter);
 
-        reporter.ReportRun(worse);
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { worse, same } });
+        AssertMarkdown("""
+            ## Betterer: FAILED
 
-        var markdown = File.ReadAllText(path);
-        Assert.Contains("FAILED", markdown);
-        Assert.Contains("| Analyzer | worse |", markdown);
-        Assert.Contains("| Coverage | same |", markdown);
-        Assert.Contains("### New issues", markdown);
-        Assert.Contains("B.cs:7", markdown);
-        Assert.Contains("regression", markdown);
+            | Test | Status | Result |
+            | --- | --- | --- |
+            | Nullable warnings | worse | 1 -> 2 |
+            | Installer in MB | worse | 3.5 -> 4.25 |
+            | TODOs | worse | 2 -> 3 |
+            | Coverage | worse | 71.5 |
+            | Seconds to start | expired | 1.5 |
+            | Layers | expired | 1 -> 2 |
+            | Hits per line | failed |  |
+            | Goto | new | 1 |
+            | Async void | better | 10.5 -> 7 |
+            | Suppressions | same | 4 |
+            | Console | complete | 0 |
+            | Format | skipped |  |
+
+            - **Nullable warnings** got worse: 1 new issue(s)
+            - **Installer in MB** got worse: 4.25 instead of 3.5
+            - **TODOs** is over budget: 3 issue(s) instead of at most 2
+            - **Coverage** is over budget: 71.5 instead of at least 80.5
+            - **Seconds to start** did not meet its goal of 0.5 by 2020-01-31
+            - **Layers** did not meet its goal of 0 by 2020-01-31
+            - **Hits per line** failed: NaN cannot be compared with other numbers.
+
+            ### New issues
+
+            - `src/B.cs:14:20 CS8603: Possible null reference return.` (Nullable warnings)
+            - `c` (TODOs)
+            - `App.Price` (Layers)
+
+            """);
     }
 
     [Fact]
-    public void OutOfDateResultsFile_IsReportedAsFailed_WithTheWayToFixIt()
+    public async Task PassingSuite_IsReportedAsOk()
     {
-        var path = Path.Combine(_dir, "betterer.md");
-        var reporter = new BettererMarkdownReporter(path);
-        var better = new BettererRunSummary { Name = "Analyzer", Status = BettererRunStatus.Better };
-        var same = new BettererRunSummary { Name = "Coverage", Status = BettererRunStatus.Same };
+        Write("reports/betterer.md", "The summary of the last run, which was longer than this one.".PadRight(1000));
+        await RunAsync(new BettererTest("Coverage", () => 3));
 
-        reporter.ReportRun(better);
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { better, same }, OutOfDateTests = new[] { "Analyzer" } });
+        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
 
-        var markdown = File.ReadAllText(path);
-        Assert.Contains("**Result: FAILED** — the results file is out of date.", markdown);
-        Assert.DoesNotContain("something got worse", markdown);
-        Assert.Contains("The results file is out of date for 1 test(s): Analyzer.", markdown);
-        Assert.Contains("Run `betterernet start` and commit the updated results file.", markdown);
-        Assert.Contains("| Analyzer | better |", markdown);
+        AssertMarkdown("""
+            ## Betterer: OK
+
+            | Test | Status | Result |
+            | --- | --- | --- |
+            | Coverage | same | 3 |
+
+            """);
     }
 
     [Fact]
-    public void PassingSuite_IsReportedAsOk()
+    public async Task OutOfDateResultsFile_IsReportedAsFailed_WithTheWayToFixIt()
     {
-        var path = Path.Combine(_dir, "betterer.md");
-        var reporter = new BettererMarkdownReporter(path);
-        var same = new BettererRunSummary { Name = "Coverage", Status = BettererRunStatus.Same };
+        await RunAsync(new BettererTest("Async_void", () => 2));
 
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = new[] { same } });
+        await ReportAsync(Reporter, [new("Async_void", () => 1)], isReadOnly: true);
 
-        var markdown = File.ReadAllText(path);
-        Assert.Contains("**Result: OK** — no regressions.", markdown);
-        Assert.DoesNotContain("out of date", markdown);
+        // The command is code. The name is not, so it needs the backslash.
+        AssertMarkdown("""
+            ## Betterer: FAILED
+
+            | Test | Status | Result |
+            | --- | --- | --- |
+            | Async\_void | better | 2 -> 1 |
+
+            - The results file is out of date for 1 test(s): Async\_void. Run `betterernet start` and commit the updated results file.
+
+            """);
+    }
+
+    [Fact]
+    public async Task SpecialCharacters_StayText()
+    {
+        await RunAsync(new BettererTest("No [x](y) | List<T>", () => []));
+
+        await ReportAsync(Reporter,
+        [
+            new("No [x](y) | List<T>", _ => [new("`a` | <b> &lt; ~c~ \\\r\n# d") { File = "_e_/*f*.cs", Line = 1, Column = 2 }]),
+            new("Broken", _ => Task.FromException<BettererResult>(new IOException("<no>\nreport"))),
+        ]);
+
+        AssertMarkdown("""
+            ## Betterer: FAILED
+
+            | Test | Status | Result |
+            | --- | --- | --- |
+            | No \[x\](y) \| List\<T\> | worse | 0 -> 1 |
+            | Broken | failed |  |
+
+            - **No \[x\](y) \| List\<T\>** got worse: 1 new issue(s)
+            - **Broken** failed: \<no\> report
+
+            ### New issues
+
+            - ``_e_/*f*.cs:1:2 `a` | <b> &lt; ~c~ \ # d`` (No \[x\](y) \| List\<T\>)
+
+            """);
+    }
+
+    [Fact]
+    public async Task LineNumbers_DoNotTurnIntoEmoji()
+    {
+        await RunAsync(new BettererTest("No TODOs", () => []));
+
+        await ReportAsync(Reporter, [new("No TODOs", _ => [new("TODO") { File = "A.cs", Line = 100, Column = 5 }])]);
+
+        // GitHub shows a picture for :100:, unless it is code.
+        Assert.DoesNotContain(":100:", Regex.Replace(File.ReadAllText(MarkdownPath), "`.*?`", string.Empty));
+    }
+
+    // Code ends at the first fence that has the length of the one it started with.
+    [Theory]
+    [InlineData("a", "`a`")]
+    [InlineData("a `b` c", "``a `b` c``")]
+    [InlineData("a ``b`` `c` d", "```a ``b`` `c` d```")]
+    [InlineData("`a", "`` `a ``")]
+    [InlineData("a`", "`` a` ``")]
+    public async Task Issue_IsCode_WhateverItContains(string message, string expected)
+    {
+        await RunAsync(new BettererTest("T", () => []));
+
+        await ReportAsync(Reporter, [new("T", () => [message])]);
+
+        Assert.EndsWith($"\n- {expected} (T)\n", File.ReadAllText(MarkdownPath));
+    }
+
+    [Theory]
+    [InlineData(50, "T50")]
+    [InlineData(52, "... and 2 more")]
+    public async Task LongListOfNewIssues_IsCutShort(int count, string lastLine)
+    {
+        await RunAsync(new BettererTest("Layers", () => []));
+
+        await ReportAsync(Reporter, [new("Layers", () => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))]);
+
+        var markdown = File.ReadAllText(MarkdownPath);
+        Assert.Contains("T50", markdown);
+        Assert.DoesNotContain("T51", markdown);
+        Assert.Contains(lastLine, markdown.TrimEnd().Split('\n')[^1]);
     }
 }

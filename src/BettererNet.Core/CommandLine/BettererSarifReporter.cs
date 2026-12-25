@@ -3,142 +3,88 @@ using System.Text.Json.Nodes;
 
 namespace BettererNet;
 
-/// <summary>
-/// Writes the current file-test issues as a SARIF 2.1.0 report — the inverse of
-/// <c>BettererSarifTest</c> — so results can be uploaded to GitHub Code Scanning or other tools.
-/// </summary>
-public sealed class BettererSarifReporter : IBettererReporter
+/// <summary>Writes the current issues as a SARIF 2.1.0 report, for example for GitHub Code Scanning.</summary>
+internal sealed class BettererSarifReporter(string path, string baseDirectory) : IBettererReporter
 {
-    private readonly string _path;
-    private readonly List<BettererRunSummary> _runs = new();
-
-    /// <summary>Create a reporter that writes the SARIF report to <paramref name="path"/>.</summary>
-    public BettererSarifReporter(string path) => _path = path;
-
-    /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run) => _runs.Add(run);
-
-    /// <inheritdoc />
     public void ReportSuite(BettererSuiteSummary suite)
     {
-        var results = new JsonArray();
-        var ruleIds = new SortedSet<string>(StringComparer.Ordinal);
+        // GitHub refuses a report with an issue that has no file, such as the name of a type. An issue without a rule stands
+        // for its test.
+        var issues =
+        (
+            from run in suite.Runs
+            from issue in (run.Result as BettererIssues)?.All ?? []
+            where issue.File is not null
+            select (Rule: issue.Rule ?? run.Test.Name, Test: run.Test.Name, Issue: issue)
+        ).ToList();
 
-        foreach (var run in _runs)
-        {
-            if (run.Result is not JsonObject)
-            {
-                continue; // only file tests carry per-issue locations
-            }
+        // A test that could not run has no issues, which must not pass for a perfect result.
+        var failures = suite.Runs.Where(run => run.Status == BettererRunStatus.Failed).ToList();
 
-            var issues = BettererFileIssuesSerializer.Instance.Deserialize(run.Result);
-            foreach (var (file, fileIssues) in issues.Files)
-            {
-                var uri = ToUri(BettererRepositoryPath.Of(file, run.BaseDirectory));
-                foreach (var issue in fileIssues)
-                {
-                    ruleIds.Add(run.Name);
-                    results.Add(new JsonObject
-                    {
-                        ["ruleId"] = run.Name,
-                        ["level"] = "warning",
-                        ["message"] = new JsonObject { ["text"] = issue.Message },
-                        ["locations"] = new JsonArray(new JsonObject
-                        {
-                            ["physicalLocation"] = new JsonObject
-                            {
-                                ["artifactLocation"] = new JsonObject { ["uri"] = uri },
-                                ["region"] = new JsonObject { ["startLine"] = issue.Line, ["startColumn"] = issue.Column },
-                            },
-                        }),
-                    });
-                }
-            }
-        }
-
-        // A test that could not run contributes no results, which must not be mistaken for a clean result.
-        var failures = new JsonArray();
-        foreach (var run in _runs.Where(run => run.Status == BettererRunStatus.Failed))
-        {
-            failures.Add(new JsonObject
-            {
-                ["level"] = "error",
-                ["message"] = new JsonObject { ["text"] = $"{run.Name}: {run.Error?.Message}" },
-            });
-        }
-
-        var rules = new JsonArray();
-        foreach (var id in ruleIds)
-        {
-            // GitHub Code Scanning shows these texts next to the issues.
-            rules.Add(new JsonObject
-            {
-                ["id"] = id,
-                ["shortDescription"] = new JsonObject { ["text"] = id },
-                ["fullDescription"] = new JsonObject
-                {
-                    ["text"] = $"Betterer tracks this issue in the test '{id}'. A new issue fails the run, and the recorded ones can only get fewer.",
-                },
-                ["help"] = new JsonObject
-                {
-                    ["text"] = "Fix the issue and run `betterernet start`, which records that it is gone. " +
-                        "To accept a new issue instead, run `betterernet start --update`. Then commit the results file.",
-                },
-            });
-        }
-
-        var sarif = new JsonObject
+        var report = new JsonObject
         {
             ["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json",
             ["version"] = "2.1.0",
             ["runs"] = new JsonArray(new JsonObject
             {
-                ["tool"] = new JsonObject { ["driver"] = new JsonObject { ["name"] = "BettererNet", ["rules"] = rules } },
+                ["tool"] = new JsonObject
+                {
+                    ["driver"] = new JsonObject
+                    {
+                        ["name"] = "BettererNet",
+                        ["rules"] = ToArray(issues.GroupBy(item => item.Rule, item => item.Test).OrderBy(rule => rule.Key, StringComparer.Ordinal).Select(rule => ToRule(rule, suite.StartCommand))),
+                    },
+                },
                 ["invocations"] = new JsonArray(new JsonObject
                 {
                     ["executionSuccessful"] = failures.Count == 0,
-                    ["toolExecutionNotifications"] = failures,
+                    ["toolExecutionNotifications"] = ToArray(failures.Select(run => new JsonObject
+                    {
+                        ["level"] = "error",
+                        ["message"] = Text($"{run.Test.Name} {run.Reason}"),
+                    })),
                 }),
-                ["results"] = results,
+                ["results"] = ToArray(issues.Select(item => ToResult(item.Rule, item.Issue))),
             }),
         };
 
-        var directory = Path.GetDirectoryName(Path.GetFullPath(_path));
-        if (!string.IsNullOrEmpty(directory))
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // GitHub Code Scanning shows these texts next to an issue, and lets people filter by the tags.
+    private static JsonObject ToRule(IGrouping<string, string> testsByRule, string startCommand) => new()
+    {
+        ["id"] = testsByRule.Key,
+        ["shortDescription"] = Text(testsByRule.Key),
+        ["fullDescription"] = Text("Betterer tracks this issue. A new one fails the run, and the recorded ones can only get fewer."),
+        ["help"] = Text(
+            $"Fix the issue and run `{startCommand}`, which records that it is gone. To accept a new issue instead, run " +
+            $"`{startCommand} --update`. Then commit the results file."),
+        ["properties"] = new JsonObject { ["tags"] = ToArray(testsByRule.Distinct().Select(test => JsonValue.Create(test))) },
+    };
+
+    private JsonObject ToResult(string rule, BettererIssue issue)
+    {
+        var place = new JsonObject { ["artifactLocation"] = new JsonObject { ["uri"] = ToUri(BettererRepositoryPath.Of(issue.File!, baseDirectory)) } };
+        if (issue.Line > 0)
         {
-            Directory.CreateDirectory(directory);
+            place["region"] = new JsonObject { ["startLine"] = issue.Line, ["startColumn"] = Math.Max(1, issue.Column) };
         }
 
-        File.WriteAllText(_path, sarif.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        return new JsonObject
+        {
+            ["ruleId"] = rule,
+            ["level"] = issue.Level,
+            ["message"] = Text(issue.Message),
+            ["locations"] = new JsonArray(new JsonObject { ["physicalLocation"] = place }),
+        };
     }
+
+    private static JsonObject Text(string text) => new() { ["text"] = text };
+
+    private static JsonArray ToArray(IEnumerable<JsonNode> items) => new([.. items]);
 
     // In a URI, characters such as spaces and # have to be escaped.
-    private static string ToUri(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
-}
-
-/// <summary>Fans a run out to several reporters (e.g. console plus a SARIF file).</summary>
-public sealed class BettererCompositeReporter : IBettererReporter
-{
-    private readonly IReadOnlyList<IBettererReporter> _reporters;
-
-    /// <summary>Create a reporter that forwards every call to each of <paramref name="reporters"/>, in order.</summary>
-    public BettererCompositeReporter(params IBettererReporter[] reporters) => _reporters = reporters;
-
-    /// <inheritdoc />
-    public void ReportRun(BettererRunSummary run)
-    {
-        foreach (var reporter in _reporters)
-        {
-            reporter.ReportRun(run);
-        }
-    }
-
-    /// <inheritdoc />
-    public void ReportSuite(BettererSuiteSummary suite)
-    {
-        foreach (var reporter in _reporters)
-        {
-            reporter.ReportSuite(suite);
-        }
-    }
+    private static string ToUri(string file) => string.Join('/', file.Split('/').Select(Uri.EscapeDataString));
 }

@@ -1,50 +1,50 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
-
 namespace BettererNet;
 
-/// <summary>Sums up the recorded issues of a test: which are the most frequent, and where most of them are.</summary>
-internal static partial class BettererResultsOverview
+/// <summary>Sums up what is recorded for a test: which issues are the most frequent, and where most of them are.</summary>
+internal static class BettererResultsOverview
 {
     private const int MaxLines = 10;
-    private const int MaxMessageLength = 100;
+    private const int MaxTextLength = 100;
 
-    public static void Write(TextWriter output, JsonNode result)
+    /// <param name="output">Where to write.</param>
+    /// <param name="name">The name of the test.</param>
+    /// <param name="result">What is recorded for it.</param>
+    /// <param name="test">The test itself, if it is known.</param>
+    public static void Write(TextWriter output, string name, BettererResult result, BettererTest? test)
     {
-        if (result is JsonObject files)
+        // Only the first line of a message says what it is about. The others are details, such as a stack trace.
+        var issues = ((result as BettererIssues)?.All ?? []).Select(issue => issue with { Message = issue.Message.Split('\n')[0].TrimEnd() }).ToList();
+        var files = issues.Select(issue => issue.File).OfType<string>().ToList();
+        var owner = test?.Owner is null ? string.Empty : $" (owner: {test.Owner})";
+        var spread = files.Count == 0 ? string.Empty : $" across {files.Distinct().Count()} file(s)";
+        var budget = test?.Budget is null ? string.Empty : FormattableString.Invariant($", budget: {test.Budget}");
+        output.WriteLine($"  - {name}{owner}: {result}{spread}{budget}");
+
+        if (files.Count > 0 || issues.Exists(issue => issue.Rule is not null))
         {
-            var issues = files
-                .SelectMany(file => file.Value as JsonArray ?? [], (file, issue) => (File: file.Key, Message: MessageOf(issue)))
-                .ToList();
-            WriteRules(output, issues.Select(issue => issue.Message).OfType<string>());
-            WritePlaces(output, issues.Select(issue => issue.File), '/');
+            WriteRules(output, issues);
+            WritePlaces(output, files, '/');
         }
-        else if (result is JsonArray types && types.All(type => type?.GetValueKind() == JsonValueKind.String))
+        else
         {
-            // The types that break an architecture rule. Their folders are the namespaces.
-            WritePlaces(output, types.Select(type => type!.GetValue<string>()), '.');
+            // Names of types that break a rule of the architecture. Their folders are the namespaces.
+            WritePlaces(output, issues.Select(issue => issue.Message), '.');
         }
     }
 
-    // Custom tests may record anything, so this expects nothing.
-    private static string? MessageOf(JsonNode? issue) =>
-        (issue is JsonObject ? issue["message"] : issue) is JsonValue value && value.TryGetValue(out string? message) ? message : null;
-
-    // "CS8602: Dereference of ..." belongs to the rule CS8602. A message without a rule, such as what a pattern
-    // matched, stands for itself, unless it is empty. A rule is listed with its message if that is always the same.
-    private static void WriteRules(TextWriter output, IEnumerable<string> messages)
+    // An issue without a rule, such as what a pattern matched, stands for itself. A rule is listed with its message if that
+    // is always the same.
+    private static void WriteRules(TextWriter output, IEnumerable<BettererIssue> issues)
     {
-        var rules = messages
-            .Select(message => message.Split('\n')[0].TrimEnd())
-            .Where(message => message.Length > 0)
-            .GroupBy(message => Rule().Match(message) is { Success: true } rule ? rule.Value : message)
-            .Select(group => (Count: group.Count(), Text: group.Distinct().Count() == 1 ? group.First() : group.Key))
+        var rules = issues
+            .GroupBy(issue => issue.Rule ?? issue.Message)
+            .Select(rule => (Count: rule.Count(), Text: Shorten(rule.DistinctBy(issue => issue.Text).Count() == 1 ? rule.First().Text : rule.Key)))
             .OrderByDescending(rule => rule.Count).ThenBy(rule => rule.Text, StringComparer.Ordinal)
-            .Select(rule => rule.Text.Length <= MaxMessageLength ? rule : rule with { Text = $"{rule.Text[..MaxMessageLength]}..." })
             .ToList();
 
         WriteLines(output, "Most frequent", [.. rules.Take(MaxLines)], omitted: rules.Count - MaxLines);
+
+        static string Shorten(string text) => text.Length <= MaxTextLength ? text : $"{text[..MaxTextLength]}...";
     }
 
     // A tree of the places with the most issues, in which a folder counts everything below it.
@@ -115,7 +115,4 @@ internal static partial class BettererResultsOverview
             output.WriteLine($"        ... and {omitted} more");
         }
     }
-
-    [GeneratedRegex(@"^\S+(?=: )")]
-    private static partial Regex Rule();
 }

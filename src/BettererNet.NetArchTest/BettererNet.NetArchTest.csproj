@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>BettererNet</RootNamespace>
-    <AssemblyName>BettererNet.NetArchTest</AssemblyName>
+    <Description>Tests for BettererNet with the rules of NetArchTest, to enforce the architecture of a code base step by step.</Description>
   </PropertyGroup>
 
   <ItemGroup>

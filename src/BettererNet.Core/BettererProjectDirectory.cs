@@ -1,14 +1,12 @@
-using System.Runtime.CompilerServices;
-
 namespace BettererNet;
 
 /// <summary>Finds the directory of the test project that is running.</summary>
-public static class BettererProjectDirectory
+internal static class BettererProjectDirectory
 {
     /// <summary>The directory of the project file, where the results file is by default.</summary>
-    /// <param name="callerFilePath">A source file of the test project. Defaults to the calling one.</param>
+    /// <param name="callerFilePath">A source file of the test project.</param>
     /// <exception cref="DirectoryNotFoundException">The directory cannot be determined.</exception>
-    public static string Find([CallerFilePath] string callerFilePath = "")
+    public static string Find(string callerFilePath)
     {
         // Normally the parent of bin/. With the SDK's artifacts layout that parent is artifacts/, which is
         // no project directory (and usually ignored by git), so go by the calling source file instead.
@@ -21,7 +19,7 @@ public static class BettererProjectDirectory
                 .SelectMany(file => Ancestors(Path.GetDirectoryName(file)!))
                 .FirstOrDefault(IsProjectDirectory)?.FullName
             ?? throw new DirectoryNotFoundException(
-                $"Cannot find the test project's directory for {BettererResultsFile.DefaultFileName}. Pass resultsPath to the Betterer constructor.");
+                $"Cannot find the directory of the test project. Set {nameof(Betterer)}.{nameof(Betterer.BaseDirectory)} to a full path.");
     }
 
     private static IEnumerable<string> SourceFileCandidates(string callerFilePath)
@@ -46,6 +44,5 @@ public static class BettererProjectDirectory
         }
     }
 
-    private static bool IsProjectDirectory(DirectoryInfo? directory) =>
-        directory is { Exists: true } && directory.EnumerateFiles("*.*proj").Any();
+    private static bool IsProjectDirectory(DirectoryInfo? directory) => directory?.EnumerateFiles("*.*proj").Any() == true;
 }

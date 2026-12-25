@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <RootNamespace>BettererNet</RootNamespace>
+    <!-- Scripts run without reflection-based JSON serialization. This makes the build find such calls. -->
+    <IsAotCompatible>true</IsAotCompatible>
     <Description>Improve a .NET code base step by step: known issues are recorded, new ones fail. With tests for compiler and analyzer warnings, patterns, coverage, formatting and SARIF reports, for every test framework and for the command line.</Description>
   </PropertyGroup>
 
