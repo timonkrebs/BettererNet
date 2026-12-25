@@ -7,47 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+The command line and the test projects use the same engine now, there is one way to write a test, and tests in C# run
+in a script without a project. For that, most of the API and the format of the results changed.
 
-- In a test framework, a test is judged by the same engine as on the command line. On a CI system the results file
-  is only read, so an improvement that is not committed fails there. It used to pass, and the next branch could add
-  the issues again. **Upgrade:** if a test fails on CI for that reason, run the tests on your machine and commit
-  `.betterer.results`.
-- A failing assertion lists the new issues, or both numbers. Two tests with the same name are an error instead of
-  overwriting each other's baseline, and tests that run in parallel are measured at the same time. Several processes
-  can share a results file, such as the target frameworks of a project, which `dotnet test` runs in parallel.
-- A first result of 0 needs no `allowFirstFailure`.
-- The paths of a coverage test start at the directory of `betterer.json`, or at the new parameter `baseDirectory`.
-  They used to start wherever the report said. With coverlet that place moved as soon as a second project was
-  covered, so every recorded line counted as new. A report with a single covered file, and every report of
-  Microsoft's collector, recorded the full path on the machine. **Upgrade:** run `betterernet start --update` once
-  if the paths in your baseline change.
-- A typo in the `levels` of a SARIF test is an error. It used to match nothing, so `start` reported an improvement
-  and emptied the baseline.
-- An exception in a goal or constraint fails only its own test. It used to abort the run before the other results
-  were recorded.
+### Upgrading from 0.4
 
-### Removed
+1. Get `betterernet ci`, or your tests, to pass with the old version. The new one takes over what is recorded then.
+2. Update the tool and the packages at the same time, on every machine and on the CI system. Version 0.4 does not read
+   the new results file, also not when git merges with it. In a
+   [tool manifest](https://learn.microsoft.com/dotnet/core/tools/local-tools-how-to-use), everybody has the same version.
+3. Replace `BettererNet.Xunit`, `.NUnit`, `.MSTest`, `.TUnit`, `.Regex`, `.Coverage`, `.Format` and `.Sarif` by
+   `BettererNet.Core`, and remove `BettererNet.Roslyn.MSBuild`.
+4. In `betterer.json`, write `"goal": 0` instead of `"goalZero": true`, and `"directory"` instead of `"baseDirectory"`.
+5. In C#, change the tests as in the table below.
+6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. This
+   writes the new format. The numbers should be the same as before, with two exceptions: the same issue at the same place
+   counts once, and SARIF results without a location count, too.
 
-- `BettererAssertions`. The class `Betterer` is in `BettererNet.Core` and works with every test framework, because it
-  throws a `BettererAssertionException`. `FindProjectDirectory` is `BettererProjectDirectory.Find` now.
-- The package `BettererNet.Roslyn.MSBuild` and `BettererRoslynTest.Diagnostics`. There were three ways to track
-  compiler warnings, and only the build test sees the real build. **Upgrade:** use `BettererBuildTest`, or
-  `"type": "build"` in `betterer.json`, with `"diagnostics": ["nullable"]` for nullable reference types.
-- `--history`. It kept a second copy of what git already knows, added a row per run, and conflicted when two
-  branches ran it.
-- Results files of format 1, which no released version wrote. A file of a newer format is an error now, instead of
-  being read as if it were the current one and overwritten.
-- `--cache` and `--cache-path`. A cached run could hide a regression: for a project test it did not notice changes
-  in the project file or in referenced projects. It saved about half a second on 4,000 files.
+| Version 0.4 | Now |
+|---|---|
+| `new Betterer("name", resultsPath)` | `new Betterer { ResultsPath = resultsPath }` |
+| `AssertAsync(new BettererResult { FailingTypeNames = names })` | `AssertAsync(new BettererTest("Class.Method", () => names))`. The names of the file and the method were the default, so your results stay valid with them. |
+| `BettererAssertions.FindProjectDirectory()` | Paths start there anyway. In a test of your own, `context.GetFullPath("...")` does it. |
+| `BettererCountTest.Create("name", () => 5, goal: 0)` | `new BettererTest("name", () => 5) { Goal = 0 }` |
+| `BettererFileTest.Create("name", () => fileIssues)` | `new BettererTest("name", context => issues)`, where each issue is a `BettererIssue` |
+| `new BettererTest<T>(...)` with a constraint | A number, with `BiggerIsBetter` or `Tolerance`, or issues. Instead of a dictionary, one test for each key. |
+| `goal: ..., deadline: ...` and `.WithOwnership(...)` | `with { Goal = 0, Deadline = new(2027, 6, 30), Owner = "@platform", Budget = 50 }` |
+| `baseDirectory: ...` | Paths start in the directory of the test project or script. The regex test has a `directory` to search. |
+| `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.SyntaxQuery(name, ["src/**/*.cs"], ...)` |
+| `BettererRoslynTest.Analyzers(...)` and `.Diagnostics(...)` | `BettererBuildTest.Create(...)` |
+| `IBettererSuiteProvider`, `--config My.dll` | [A script](DOCUMENTATION.md#scripts) |
+| `--silent`, `--workers`, `--cache`, `--history` | `--reporter silent`. The others are gone. |
+
+### Added
+
+- [Scripts](DOCUMENTATION.md#scripts): `BettererCli.RunAsync(args, tests)` is the whole command line for tests in C#. It
+  replaces compiled configurations, which needed a project, an interface and special build settings.
+- `goal`, `deadline` and `skip` for every test in `betterer.json`. A goal can be any number.
+- `BiggerIsBetter` and `Tolerance` for tests that measure a number.
+- `--help`, `--version` and `--option=value`. An option that a command does not know is an error instead of being ignored.
+- The console shows each test as soon as it is finished, and how its number changed, such as `214 -> 215`.
 
 ### Changed
 
-- The rules in the report of `--sarif` have descriptions, which GitHub Code Scanning shows next to the issues.
+- **Results file:** version 3 has one short line for each issue, with its rule and without a hash. It reads version 2.
+- **Test projects:** on a CI system, the results file is only read, as by `betterernet ci`. Progress that is not
+  committed fails there. It used to pass, and the next branch could add the issues again.
+- **Test projects:** a failure lists the new issues, or both numbers. Two tests with the same name are an error instead of
+  overwriting each other's results.
+- **Coverage:** paths start in the directory of the `betterer.json` or of the test project, wherever the report says.
+  With coverlet they used to move as soon as a second project was covered, so every recorded line counted as new.
+- **SARIF export:** results have the rule and the level of the compiler or analyzer, and the name of the test is a tag. So
+  GitHub Code Scanning closes its alerts and opens new ones, once.
+- **Globs:** one that names a folder or a file, such as `src/**/*.cs`, has to match something. All issues of a renamed
+  folder used to count as fixed. A glob with `..` is an error, because `excludes` had no effect there. Use `directory`.
+- **`betterer.json`:** empty texts, negative numbers and `\b` in a pattern are errors. In JSON, `\b` is a backspace, so
+  such a pattern found nothing. For the end of a word, write `\\b`.
+- `--update` records everything as it is now, also the current lines of known issues.
+- `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
+- `precommit` fails if git does.
+- `merge` fails if a file does not exist, instead of taking it for an empty one.
+- `init` refers to the JSON schema of its own version, and does not create a `betterer.json` next to a `betterer.jsonc`.
 
 ### Fixed
 
-- `--strict` has an effect: regressions are never accepted, even with `--update`. Before, the option was ignored.
+- A typo in the `levels` of a SARIF test matched nothing, so `start` reported an improvement and emptied the results.
+- `--strict` had no effect.
+- An exception in the goal or the constraint of a test aborted the whole run.
+- Reports did not say why a test failed if it was over budget, too late, or unable to run, and did not name new types that
+  break a rule of the architecture.
+- A budget ignored decimals, so 99.5 passed a budget of 10.
+- After its deadline, a test wrote the results file again although nothing had changed.
+- A first result of 0 needed `allowFirstFailure`.
+- Several processes can share a results file, such as the target frameworks of a test project.
+- SARIF results without a location were ignored, and so were those that name their file by its index in the report.
+- `ignoreCase` depended on the language of the machine: in Turkish, `title` did not match `TITLE`.
+- A report that cannot be written is an error message instead of a crash.
+- `betterernet init --automerge` always registered `.betterer.results`, even if `betterer.json` names another file, and
+  always the command `betterernet`, which git does not find if the tool is in a tool manifest.
+- In a linked worktree, `precommit` added the results file at the wrong path if the hook had changed the directory.
+
+### Removed
+
+- The packages `BettererNet.Xunit`, `BettererNet.NUnit`, `BettererNet.MSTest`, `BettererNet.TUnit`, `BettererNet.Regex`,
+  `BettererNet.Coverage`, `BettererNet.Format` and `BettererNet.Sarif`. All of it is in `BettererNet.Core`.
+- The package `BettererNet.Roslyn.MSBuild` and `BettererRoslynTest.Analyzers`. There were three ways to track warnings,
+  and only the build test sees what the real build reports.
+- `--cache` and `--cache-path`. A cached run could hide a regression, because it did not notice changes in project files
+  and referenced projects.
+- `--history`. Git already knows [how the numbers changed](DOCUMENTATION.md#the-results-file).
+- `--workers`. Tests run one after the other. The build tests are the slow ones, and they share a build.
+- Interfaces, constraints and serializers for own types of results, own reporters, and results files of version 1.
 
 ## [0.4.0-alpha] - 2026-12-24
 

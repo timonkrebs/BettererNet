@@ -1,7 +1,7 @@
 # Releasing
 
-BettererNet publishes all packable projects to [nuget.org](https://www.nuget.org/) via the
-[`release`](.github/workflows/release.yml) workflow.
+The [`release`](.github/workflows/release.yml) workflow publishes the packages on its list to
+[nuget.org](https://www.nuget.org/). A new package also needs an entry there, or the CI fails.
 
 ## One-time setup
 
@@ -48,11 +48,11 @@ uncheck **“Pack only — do not push to NuGet”** to actually publish. Tag pu
 
 ## Compatibility
 
-BettererNet is pre-1.0; public APIs may still change between releases. Note that the CLI's
-`ConfigLoader` unifies the bundled `BettererNet.*` assemblies with a user's compiled config, so once
-a version is published, changing a public test-factory signature can break already-compiled configs
-at runtime. After 1.0, prefer additive overloads (or append optional parameters) over editing an
-existing signature.
+BettererNet is pre-1.0, so the public API and the results file can still change between releases. The changelog has to say
+how to upgrade then. After 1.0, prefer new overloads over changing an existing signature.
+
+`betterernet init` writes the address of the JSON schema with the tag of its version. So a schema that is wrong in a
+release can only be repaired with the next one.
 
 ## Verifying
 

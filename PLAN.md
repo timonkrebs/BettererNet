@@ -21,40 +21,45 @@ Wrong results today
 
 - [x] **1. Test adapters bypass the engine.** On CI they accept an improvement that nobody committed, so it can be
   lost again. Equal names overwrite each other. A failure does not say what is new. *Step 4*
-- [ ] **2. Paths are normalized in seven places, and not at all for coverage.** Unchanged lines count as new when a
+- [x] **2. Paths are normalized in seven places, and not at all for coverage.** Unchanged lines count as new when a
   second project is covered; a single covered file records the path of the machine. *Steps 3 and 7*
 - [x] **3. `--cache` can hide a regression.** *Step 1*
 - [x] **4. A typo in a value of `betterer.json` empties the baseline** (`"levels": ["eror"]`). *Step 2*
 
 Structural causes
 
-- [ ] **5. The engine finds the new issues and forgets them.** Reporters compare again, seven files guess the kind
+- [x] **5. The engine finds the new issues and forgets them.** Reporters compare again, seven files guess the kind
   of a result from its JSON, architecture rules do not name the type, 99.5 passes a budget of 10. *Step 6*
-- [ ] **6. Options of a test have no home.** `goal` and `deadline` in 17 signatures, no `deadline` or `skip` in
+- [x] **6. Options of a test have no home.** `goal` and `deadline` in 17 signatures, no `deadline` or `skip` in
   `betterer.json`, a wrapper for owner and budget that copies every property. *Step 7*
-- [ ] **7. The results format** stores a derived `hash`, lacks the rule, and overwrites files of a newer version.
+- [x] **7. The results format** stores a derived `hash`, lacks the rule, and overwrites files of a newer version.
   The SARIF export knows neither rule nor level. *Step 8*
 
 Accidental complexity
 
 - [x] **8. Three ways to count compiler warnings.** *Step 5*
-- [ ] **9. 13 packages where 5 would do.** *Step 11*
-- [ ] **10. The command line** parses twice, has no `--help`, accepts options that a command ignores, crashes on a
+- [x] **9. 13 packages where 5 would do.** *Step 11*
+- [x] **10. The command line** parses twice, has no `--help`, accepts options that a command ignores, crashes on a
   report path it cannot write, and reports only after the last test. *Step 9*
-- [ ] **11. Compiled configs** need a loader, an interface and build settings, and nothing tests them. *Step 10*
-- [ ] **12. `--history`** stores what git already knows and conflicts between branches. *Step 5*
+- [x] **11. Compiled configs** need a loader, an interface and build settings, and nothing tests them. *Step 10*
+- [x] **12. `--history`** stores what git already knows and conflicts between branches. *Step 5*
 - [x] **13. Dead weight:** `tools/InspectCodeSnapshot`, the reader for format 1, the roadmap, the README layout. *Step 5*
 
 Found on the way, fixed with the step they belong to
 
 - [x] A bug in a goal or constraint of one test aborts the whole run. *Step 2*
 - [x] A count of 0 without a goal fails its first run in a test framework. *Step 4*
-- [ ] The markdown summary gives no reason for failed, expired or over-budget tests. *Step 6*
-- [ ] After its deadline, a test rewrites the results file although nothing changed. *Step 6*
-- [ ] Every array is sorted, so a result whose order matters is worse on an identical run. *Step 6*
-- [ ] `init --automerge` registers `.betterer.results` even if `betterer.json` names another file. *Step 9*
+- [x] The markdown summary gives no reason for failed, expired or over-budget tests. *Step 6*
+- [x] After its deadline, a test rewrites the results file although nothing changed. *Step 6*
+- [x] Every array is sorted, so a result whose order matters is worse on an identical run. *Step 6*
+- [x] `init --automerge` registers `.betterer.results` even if `betterer.json` names another file. *Step 9*
 
 ## Target design
+
+Some of it became simpler on the way: the command line is part of `BettererNet.Core` and parses its few options itself, the
+old names on NuGet get no packages without code, `BiggerIsBetter` and `Tolerance` are options of the test, a list of issues
+needs no key in the results file, and git shows the history.
+
 
 ### Concepts
 
@@ -171,12 +176,12 @@ Core, all packed from one project. `BettererNet.Roslyn.MSBuild` gets no new vers
 - [x] **3. Portable coverage paths** (2): resolve through `<source>`, store relative to a base directory.
 - [x] **4. One engine for test frameworks** (1): `Betterer` in Core on top of `BettererRunner`, read-only on CI,
   measured outside the lock, lists the new issues, detects equal names; the adapter packages forward to it.
-- [ ] **5. Delete** (8, 12, 13): `BettererNet.Roslyn.MSBuild`, `BettererRoslynTest.Diagnostics`, `--history` (a
+- [x] **5. Delete** (8, 12, 13): `BettererNet.Roslyn.MSBuild`, `BettererRoslynTest.Diagnostics`, `--history` (a
   command `history` reads git instead), `tools/`, format 1, the old roadmap; `.slnx` instead of `.sln`.
-- [ ] **6. Typed results** (5): number and issues, comparison with the new issues, one reason, two-phase runner.
-- [ ] **7. Options on the test and one base directory** (6, 2): `goal`, `deadline`, `skip` in `betterer.json` too.
-- [ ] **8. Results format 3** (7), SARIF export with rule and level, `results` without parsing messages.
-- [ ] **9. Command line** (10): library, `System.CommandLine`, internal types, live output, clean errors.
-- [ ] **10. Scripts instead of compiled configs** (11), tested in CI with the packed packages.
-- [ ] **11. Packages** (9).
+- [x] **6. Typed results** (5): number and issues, comparison with the new issues, one reason, two-phase runner.
+- [x] **7. Options on the test and one base directory** (6, 2): `goal`, `deadline`, `skip` in `betterer.json` too.
+- [x] **8. Results format 3** (7), SARIF export with rule and level, `results` without parsing messages.
+- [x] **9. Command line** (10): library, `System.CommandLine`, internal types, live output, clean errors.
+- [x] **10. Scripts instead of compiled configs** (11), tested in CI with the packed packages.
+- [x] **11. Packages** (9).
 - [ ] **12. Finish:** README, documentation, changelog with an upgrade guide, review of the whole diff, pull request.
