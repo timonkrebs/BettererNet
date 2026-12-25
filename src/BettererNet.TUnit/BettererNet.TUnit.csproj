@@ -7,11 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Only the assertions package: the adapter just needs Assert.Fail, not the test runner. -->
-    <PackageReference Include="TUnit.Assertions" Version="1.56.18" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\BettererNet.Core\BettererNet.Core.csproj" />
   </ItemGroup>
 

@@ -135,7 +135,10 @@ BETTERER_UPDATE=1 dotnet test
 ```
 
 Commit the generated `.betterer.results`. From then on, run `dotnet test` normally: it passes
-while issues stay the same or shrink, and fails when new issues appear.
+while issues stay the same or shrink, and fails when new issues appear. A failure lists what is new.
+
+On a CI system (`CI`, `TF_BUILD`, `TEAMCITY_VERSION` or `JENKINS_URL` is set) the results file is only read, as by
+`betterernet ci`. An improvement that is not committed fails there: run the tests on your machine and commit the file.
 
 ### Other test types
 
@@ -164,7 +167,7 @@ await new Betterer().AssertAsync(BettererFileTest.Create("Analyzer", () =>
 // Regex: ban a pattern and burn down existing matches. Tests run in their build output, so say where to look.
 await new Betterer().AssertAsync(
     BettererRegexTest.Create("NoConsoleWriteLine", @"Console\.WriteLine", new[] { "**/*.cs" },
-        baseDirectory: Path.Combine(BettererAssertions.FindProjectDirectory(), "../../src")));
+        baseDirectory: Path.Combine(BettererProjectDirectory.Find(), "../../src")));
 
 // Build warnings (BettererNet.Sarif): what the compiler and the analyzers report for a whole solution.
 // Best run with the CLI, where it is `"type": "build"`.

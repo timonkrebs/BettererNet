@@ -12,7 +12,12 @@ public class BettererMSTestTests
     private string ResultsPath => Path.Combine(_dir, BettererResultsFile.DefaultFileName);
 
     [TestInitialize]
-    public void SetUp() => _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    public void SetUp()
+    {
+        // On a CI system the results file would be read-only.
+        Environment.SetEnvironmentVariable("CI", null);
+        _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    }
 
     [TestCleanup]
     public void TearDown() => Directory.Delete(_dir, recursive: true);

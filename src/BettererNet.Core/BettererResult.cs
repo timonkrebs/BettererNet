@@ -2,7 +2,7 @@ namespace BettererNet;
 
 /// <summary>
 /// The set of issues a Betterer test currently reports.
-/// Used with <see cref="BettererAssertions.AssertAsync(string,string,BettererResult,bool,Action{string})"/>.
+/// Used with <see cref="Betterer"/>.
 /// </summary>
 public sealed class BettererResult
 {

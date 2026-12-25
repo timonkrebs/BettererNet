@@ -41,6 +41,16 @@ public sealed class BettererRunSummary
     /// <summary>Whether this run should fail the suite.</summary>
     public bool IsFailure => Status is BettererRunStatus.Worse or BettererRunStatus.Failed or BettererRunStatus.Expired;
 
+    /// <summary>Why the run failed, in one sentence. <c>null</c> if it did not fail.</summary>
+    public string? Reason => this switch
+    {
+        { Status: BettererRunStatus.Failed } => $"'{Name}' failed: {Error?.Message}",
+        { Status: BettererRunStatus.Expired } => FormattableString.Invariant($"'{Name}' did not meet its goal by its deadline of {Deadline:yyyy-MM-dd}."),
+        { IsOverBudget: true } => $"'{Name}' is over budget: {BettererCount.Of(Result)} exceeds the budget of {Budget}.",
+        { Status: BettererRunStatus.Worse } => $"'{Name}' got worse{(Result is JsonValue ? $": {Result.ToJsonString()} instead of {Baseline?.ToJsonString()}" : string.Empty)}.",
+        _ => null,
+    };
+
     /// <summary>Create the summary for a test that was skipped.</summary>
     public static BettererRunSummary Skipped(string name) =>
         new() { Name = name, Status = BettererRunStatus.Skipped, ShouldUpdateResults = false };

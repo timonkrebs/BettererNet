@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In a test framework, a test is judged by the same engine as on the command line. On a CI system the results file
+  is only read, so an improvement that is not committed fails there. It used to pass, and the next branch could add
+  the issues again. **Upgrade:** if a test fails on CI for that reason, run the tests on your machine and commit
+  `.betterer.results`.
+- A failing assertion lists the new issues, or both numbers. Two tests with the same name are an error instead of
+  overwriting each other's baseline, and tests that run in parallel are measured at the same time.
+- A first result of 0 needs no `allowFirstFailure`.
 - The paths of a coverage test start at the directory of `betterer.json`, or at the new parameter `baseDirectory`.
   They used to start wherever the report said. With coverlet that place moved as soon as a second project was
   covered, so every recorded line counted as new. A report with a single covered file, and every report of
@@ -21,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `BettererAssertions`. The class `Betterer` is in `BettererNet.Core` and works with every test framework, because it
+  throws a `BettererAssertionException`. `FindProjectDirectory` is `BettererProjectDirectory.Find` now.
 - `--cache` and `--cache-path`. A cached run could hide a regression: for a project test it did not notice changes
   in the project file or in referenced projects. It saved about half a second on 4,000 files.
 

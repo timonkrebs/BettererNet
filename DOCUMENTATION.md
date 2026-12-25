@@ -108,11 +108,19 @@ There are two `AssertAsync` overloads:
 `allowFirstFailure: true` records the reported issues as the baseline on the first run instead of
 failing.
 
+A test that fails throws a `BettererAssertionException`, whose message lists the new issues. Results are stored by
+name, so two assertions with the same name are an error.
+
+On a CI system the results file is only read, exactly as by `betterernet ci`: a result that is better than the
+committed one, or missing there, fails, because the progress would be lost otherwise. Run the tests on your machine
+and commit the file. A CI system is recognized by the variables `CI`, `TF_BUILD`, `TEAMCITY_VERSION` and
+`JENKINS_URL`.
+
 ## Run states
 
 Every run resolves to one of these (surfaced on `BettererRunSummary.Status`):
 
-| State | Meaning | Baseline | xUnit result |
+| State | Meaning | Baseline | In a test framework |
 |---|---|---|---|
 | `New` | first run, no baseline | recorded (unless it fails first) | fails unless clean or `allowFirstFailure`/`BETTERER_UPDATE` |
 | `Better` | improved | ratcheted down | passes |
@@ -136,7 +144,7 @@ The results file is committed, so absolute paths are stored **relative to a base
 and `dotnet format` reports that is the report's own directory, for `BettererBuildTest` the one of the
 project or solution, for `BettererRoslynTest` and `BettererRegexTest`, which also searches there, the
 current one. In a test framework the current directory
-is the build output, so pass another, e.g. `baseDirectory: BettererAssertions.FindProjectDirectory()`.
+is the build output, so pass another, e.g. `baseDirectory: BettererProjectDirectory.Find()`.
 
 ### Regex
 
@@ -578,7 +586,7 @@ And for Azure Pipelines:
 
 **`betterernet ci` fails although nothing got worse.** Then the results file is out of date: a
 test improved (or is new) and the updated `.betterer.results` was not committed. Run
-`betterernet start` and commit the file; `betterernet precommit` in a git hook does this for you.
+`betterernet start`, or your tests, and commit the file; `betterernet precommit` in a git hook does this for you.
 
 **xUnit vs CLI — which do I use?** Either, or both: they share the same engine and results file.
 xUnit fits teams already running `dotnet test`; the CLI fits dedicated `ci`/`watch`/`merge` flows.

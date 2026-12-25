@@ -12,6 +12,9 @@ public sealed class BettererTUnitTests : IDisposable
 
     private string ResultsPath => Path.Combine(_dir, BettererResultsFile.DefaultFileName);
 
+    // On a CI system the results file would be read-only.
+    public BettererTUnitTests() => Environment.SetEnvironmentVariable("CI", null);
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private async Task Seed(string name, long value)

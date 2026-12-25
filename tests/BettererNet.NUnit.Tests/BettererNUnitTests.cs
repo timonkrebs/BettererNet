@@ -11,7 +11,12 @@ public class BettererNUnitTests
     private string ResultsPath => Path.Combine(_dir, BettererResultsFile.DefaultFileName);
 
     [SetUp]
-    public void SetUp() => _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    public void SetUp()
+    {
+        // On a CI system the results file would be read-only.
+        Environment.SetEnvironmentVariable("CI", null);
+        _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    }
 
     [TearDown]
     public void TearDown() => Directory.Delete(_dir, recursive: true);
@@ -24,11 +29,11 @@ public class BettererNUnitTests
     }
 
     [Test]
-    public async Task Regression_ThrowsNUnitAssertion()
+    public async Task Regression_FailsTheTest()
     {
         await Seed("count", 2);
 
-        await Assert.ThrowsAsync<AssertionException>(() =>
+        await Assert.ThrowsAsync<BettererAssertionException>(() =>
             new Betterer("count", ResultsPath).AssertAsync(BettererCountTest.Create("count", () => 5)));
     }
 

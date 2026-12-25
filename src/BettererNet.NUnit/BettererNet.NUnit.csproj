@@ -7,12 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The lowest version the adapter works with, not the latest: a project on an older one could not
-         restore otherwise. The tests run it against a current version. -->
-    <PackageReference Include="NUnit" Version="3.10.0" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\BettererNet.Core\BettererNet.Core.csproj" />
   </ItemGroup>
 

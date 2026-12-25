@@ -19,7 +19,7 @@ off step by step and removed at the end: what is done goes into the changelog, w
 
 Wrong results today
 
-- [ ] **1. Test adapters bypass the engine.** On CI they accept an improvement that nobody committed, so it can be
+- [x] **1. Test adapters bypass the engine.** On CI they accept an improvement that nobody committed, so it can be
   lost again. Equal names overwrite each other. A failure does not say what is new. *Step 4*
 - [ ] **2. Paths are normalized in seven places, and not at all for coverage.** Unchanged lines count as new when a
   second project is covered; a single covered file records the path of the machine. *Steps 3 and 7*
@@ -48,7 +48,7 @@ Accidental complexity
 Found on the way, fixed with the step they belong to
 
 - [x] A bug in a goal or constraint of one test aborts the whole run. *Step 2*
-- [ ] A count of 0 without a goal fails its first run in a test framework. *Step 4*
+- [x] A count of 0 without a goal fails its first run in a test framework. *Step 4*
 - [ ] The markdown summary gives no reason for failed, expired or over-budget tests. *Step 6*
 - [ ] After its deadline, a test rewrites the results file although nothing changed. *Step 6*
 - [ ] Every array is sorted, so a result whose order matters is worse on an identical run. *Step 6*
@@ -169,7 +169,7 @@ Core, all packed from one project. `BettererNet.Roslyn.MSBuild` gets no new vers
 - [x] **2. Reject wrong values** (4): unknown SARIF levels fail with the allowed ones; exceptions in goal,
   constraint or serializer fail only their test.
 - [x] **3. Portable coverage paths** (2): resolve through `<source>`, store relative to a base directory.
-- [ ] **4. One engine for test frameworks** (1): `Betterer` in Core on top of `BettererRunner`, read-only on CI,
+- [x] **4. One engine for test frameworks** (1): `Betterer` in Core on top of `BettererRunner`, read-only on CI,
   measured outside the lock, lists the new issues, detects equal names; the adapter packages forward to it.
 - [ ] **5. Delete** (8, 12, 13): `BettererNet.Roslyn.MSBuild`, `BettererRoslynTest.Diagnostics`, `--history` (a
   command `history` reads git instead), `tools/`, format 1, the old roadmap; `.slnx` instead of `.sln`.
