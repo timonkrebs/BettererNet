@@ -250,11 +250,12 @@ BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml")
 - This uses coverlet, so every test project needs the package `coverlet.collector`. The template for MSTest does not add
   it. The collector of Microsoft needs no package: `--collect "Code Coverage;Format=cobertura"`.
 - With Microsoft.Testing.Platform, as in TUnit, write
-  `dotnet test --coverage --coverage-output-format cobertura --results-directory coverage`. The reports are then in
+  `dotnet test --coverage --coverage-output-format cobertura --results-directory coverage`. This needs
+  `{ "test": { "runner": "Microsoft.Testing.Platform" } }` in the `global.json`. The reports are then in
   `coverage/*.cobertura.xml`.
 - Several test projects write a report each. Merge them with
   [ReportGenerator](https://github.com/danielpalme/ReportGenerator) instead of `cp`. This writes `coverage/Cobertura.xml`:
-  `reportgenerator "-reports:coverage/*/*.cobertura.xml" -targetdir:coverage -reporttypes:Cobertura`.
+  `reportgenerator "-reports:coverage/**/*.cobertura.xml" -targetdir:coverage -reporttypes:Cobertura`.
   `dotnet-coverage` takes files with the same name in two projects, such as `Program.cs`, for one.
 - Generated code in `obj` does not count.
 - Check a report on the machine that wrote it. The files of one from a container or another machine are not found, so its
@@ -279,7 +280,9 @@ BettererFormatTest.Create("Format", "format.json", diagnostics: ["WHITESPACE", "
 ```
 
 Without `diagnostics`, every change counts. For rules that start with `IDE`, a [build test](#build-warnings) is more
-exact: this report counts the lines after the changes of whitespace.
+exact: this report counts the lines after the changes of whitespace. In a project with several target frameworks, an old
+finding in an `#if` can even count as new once somebody has fixed the whitespace of its file. Then run
+`betterernet start --update`.
 
 ### SARIF reports
 

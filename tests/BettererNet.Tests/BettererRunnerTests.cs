@@ -212,9 +212,11 @@ public sealed class BettererRunnerTests : TestInDirectory
         }
     }
 
+    // The name can be null, such as the namespace of a type that has none.
     [Fact]
-    public async Task Names_AreIssuesWithoutAFile_AndCountOnce() =>
-        Assert.Equal([new("App.Order"), new("App.Price")], await FindAsync(new("t", _ => ["App.Price", "App.Order", "App.Price"])));
+    public async Task Names_AreIssuesWithoutAFile_AndCountOnce() => Assert.Equal(
+        [new("(blank)"), new("App.Order"), new("App.Price")],
+        await FindAsync(new("t", _ => ["App.Price", "App.Order", null!, "App.Price"])));
 
     [Fact]
     public async Task Function_CanBeAsynchronous()
@@ -231,11 +233,11 @@ public sealed class BettererRunnerTests : TestInDirectory
     public async Task NamesOfFiles_StartInTheBaseDirectory()
     {
         Write("src/A.cs");
-        var route = PathOf("orders");
+        var (route, folder) = (PathOf("orders"), PathOf("src"));
 
-        var issues = await FindAsync(new("t", context => [.. context.FindFiles(["src/*.cs"]), route, "src/B.cs"]));
+        var issues = await FindAsync(new("t", context => [.. context.FindFiles(["src/*.cs"]), "src/A.cs", route, folder, "src/B.cs"]));
 
-        Assert.Equal([new(route), new("src/A.cs"), new("src/B.cs")], issues);
+        Assert.Equal([new(route), new(folder), new("src/A.cs"), new("src/B.cs")], issues);
     }
 
     [Fact]

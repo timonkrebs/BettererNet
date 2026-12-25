@@ -119,6 +119,7 @@ public sealed class BettererResultsOverviewTests : TestInDirectory
 
     [Theory]
     [InlineData("src/App.Core/App.Core.csproj", "src/App/App.csproj")]
+    [InlineData("App.csproj", "src/App/App.csproj")]
     [InlineData("App.Core 1.0.1", "App.Core 1.0.2")]
     public void NamesThatAreNoTypes_AreShownAsTheyAre(string first, string second) => AssertOverview(
         $"""

@@ -5,10 +5,6 @@ namespace BettererNet;
 /// <summary>What a test measured: <see cref="BettererIssues"/> or a <see cref="BettererNumber"/>.</summary>
 internal abstract class BettererResult
 {
-    private protected BettererResult()
-    {
-    }
-
     /// <summary>The number itself, or how many issues there are.</summary>
     internal abstract double Size { get; }
 }

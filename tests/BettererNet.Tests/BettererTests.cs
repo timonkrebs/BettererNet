@@ -146,7 +146,7 @@ public sealed class BettererTests : TestInDirectory
 
         // Passing would let the next branch add the two issues again.
         Assert.Equal("""
-            'Count' is better than the results file: 3.
+            'Count' is better than the 5 in the results file: 3.
             Run the tests on your machine and commit .betterer.results.
             """, message, ignoreLineEndingDifferences: true);
         Assert.Equal(5, RecordedCount);

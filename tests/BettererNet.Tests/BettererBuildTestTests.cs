@@ -150,6 +150,10 @@ public sealed class BettererBuildTestTests : TestInDirectory
         File.SetLastWriteTimeUtc(source, saved);
         Assert.Equal(all, await FindRulesAsync());
 
+        // Somebody stops the run before there is a report, and then builds the project without it.
+        Array.ForEach(Directory.GetFiles(PathOf($"{Lib}/obj/Debug/net10.0"), "*.betterer.sarif"), File.Delete);
+        Assert.Equal(all, await FindRulesAsync());
+
         // Somebody replaces a file and restores it later, with its old time.
         Write($"{Lib}/Shared.cs", "class Shared;");
         Assert.Equal(onlyNullable, await FindRulesAsync());
@@ -177,10 +181,29 @@ public sealed class BettererBuildTestTests : TestInDirectory
             <Project><Target Name="Other" AfterTargets="BettererRequestReport"><WriteLinesToFile File="$(BettererReport).inputs" Lines="newer" Overwrite="true" /></Target></Project>
             """);
         await FindRulesAsync();
-        Assert.DoesNotContain("newer", File.ReadAllText(PathOf($"{Lib}/obj/Debug/net10.0/Lib.betterer.sarif.inputs")));
+        var inputs = Directory.GetFiles(PathOf($"{Lib}/obj/Debug/net10.0"), "*.betterer.sarif.inputs").Select(File.ReadAllText).ToList();
+        Assert.All(inputs, list => Assert.Contains("Lib.cs ", list));
+        Assert.DoesNotContain(inputs, list => list.Contains("newer"));
+        Assert.NotEmpty(inputs);
 
         async Task<IEnumerable<string?>> FindRulesAsync() =>
             (await FindAsync(BettererBuildTest.Create("Warnings", Lib))).Select(issue => issue.Rule);
+    }
+
+    [Fact]
+    public async Task ProjectThatIsBuiltAgainWithOtherSettings_HasTheWarningsOfBothBuilds()
+    {
+        Write("App/App.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <ItemGroup><ProjectReference Include="../{Lib}/Lib.csproj" AdditionalProperties="NoWarn=CS0219" /></ItemGroup>
+              <Target Name="Again" AfterTargets="Build"><MSBuild Projects="../{Lib}/Lib.csproj" Properties="NoWarn=CS8602" /></Target>
+            </Project>
+            """);
+
+        var issues = await FindAsync(BettererBuildTest.Create("Warnings", "App"));
+
+        Assert.Equal(["CS8602", "CS0219"], issues.Select(issue => issue.Rule));
     }
 
     [Fact]

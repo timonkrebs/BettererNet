@@ -71,6 +71,9 @@ in a script without a project. For that, most of the API and the format of the r
   folder used to count as fixed. A glob with `..` is an error, because `excludes` had no effect there. Use `directory`.
 - **`betterer.json`:** empty texts, an empty list of `diagnostics` or `levels`, negative numbers and `\b` in a pattern are
   errors. In JSON, `\b` is a backspace, so such a pattern found nothing. For the end of a word, write `\\b`.
+- **`diagnostics`:** a word in lower case is an error, except for `nullable`. Write `WHITESPACE` instead of `whitespace`.
+- **Names:** if a test returns the full path of a file, the relative one is recorded, because the full one is different on
+  every machine.
 - `--update` records everything as it is now, also the current lines of known issues.
 - `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
 - `precommit` fails if git does.
@@ -81,16 +84,18 @@ in a script without a project. For that, most of the API and the format of the r
 ### Fixed
 
 - **Build:** the test read an outdated report after an `.editorconfig` or a `Directory.Build.props` was deleted, for example
-  by a change of the branch, and after a file was saved during the build. An interrupted build broke all later runs.
+  by a change of the branch, and after a file was saved during the build. An interrupted build broke all later runs. If a
+  project was built twice with different settings, the warnings of one build were missing.
 - **Build:** in a WPF project, warnings without a location counted as new in every run.
 - **Format:** in a project with several target frameworks or with `EnforceCodeStyleInBuild`, findings of analyzers counted
   several times. The messages about whitespace depended on the line endings of the machine.
 - **SARIF:** a report counted as clean if it says that the tool failed, or if it contains no run. Results that the report
-  itself marks as fixed counted, too, and so did copies of a result and checks that passed (`"kind": "pass"`). The text of
-  a message was missing if the report names it by its ID.
+  itself marks as fixed counted, too, and so did copies of a result and checks that did not fail, such as those with
+  `"kind": "pass"`. The text of a message was missing if the report names it by its ID.
 - A typo in the `levels` of a SARIF test, or one such as `nulable` in a list of `diagnostics`, matched nothing, so `start`
   reported an improvement and emptied the results.
 - `--strict` had no effect.
+- A merge brought back the entry of a test that one of the branches had deleted.
 - An exception in the goal or the constraint of a test aborted the whole run.
 - The Markdown report and the summaries on GitHub and Azure did not say why a test failed if it was over budget, too late,
   or unable to run. No report named new types that break a rule of the architecture.

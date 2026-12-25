@@ -18,7 +18,9 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
           <!-- To compile XAML, WPF also builds a temporary project with a random name. The real one contains the same code. -->
           <Target Name="BettererRequestReport" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)' != '.fsproj' and !$(MSBuildProjectName.EndsWith('_wpftmp'))">
             <PropertyGroup>
-              <BettererReport>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).betterer.sarif'))</BettererReport>
+              <!-- Other settings can mean other warnings, so each combination of them has a report of its own: a solution can build a project several times, and somebody may have saved the project since MSBuild has read it. -->
+              <BettererSettings>$(DefineConstants)|$(NoWarn)|$(WarningLevel)|$(TreatWarningsAsErrors)|$(WarningsAsErrors)|$(WarningsNotAsErrors)|$(Nullable)|$(Features)|$(AnalysisLevel)|$(AnalysisMode)|$(RunAnalyzers)|$(RunAnalyzersDuringBuild)|$(GenerateDocumentationFile)</BettererSettings>
+              <BettererReport>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).$([MSBuild]::StableStringHash($(BettererSettings))).betterer.sarif'))</BettererReport>
               <!-- A compilation can fail or be stopped, and another one can run at the same time. So each writes a new file. -->
               <BettererNewReport>$(BettererReports)/$([System.Guid]::NewGuid()).sarif</BettererNewReport>
               <ErrorLog>$(BettererNewReport),version=2.1</ErrorLog>
@@ -30,8 +32,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
               <CustomAdditionalCompileOutputs Include="$(BettererReport)" />
             </ItemGroup>
             <PropertyGroup>
-              <!-- MSBuildAllProjects only names the newest project file, and somebody may have saved that since MSBuild has read it. So the settings are in the list, too. -->
-              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)');$(NoWarn)|$(WarningLevel)|$(TreatWarningsAsErrors)|$(WarningsAsErrors)|$(WarningsNotAsErrors)|$(Nullable)|$(Features)|$(AnalysisLevel)|$(AnalysisMode)|$(RunAnalyzers)|$(GenerateDocumentationFile)</BettererInputs>
+              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)')</BettererInputs>
             </PropertyGroup>
             <!-- MSBuild only notices what is newer than the report, not what is gone, has its old time again, or was saved while the compiler was running. -->
             <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />

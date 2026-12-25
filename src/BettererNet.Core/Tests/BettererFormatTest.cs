@@ -24,7 +24,8 @@ public static partial class BettererFormatTest
         {
             // dotnet format runs the analyzers once for each target framework of a project, and those for the code style even
             // twice with EnforceCodeStyleInBuild. Only the first framework sees the changes of whitespace, which can move the
-            // lines. So its findings are compared with those of all others by their number. The level can differ, too.
+            // lines. So its findings are compared with those of all others by their number, and count if they are more. The
+            // level can differ, too.
             var changes = Read(context.GetFullPath(reportPath)).ToList();
             var moved = changes.Where(change => change.Issue.Rule is "WHITESPACE" or "IMPORTS").Select(change => change.Document).ToHashSet();
             return changes
@@ -32,7 +33,7 @@ public static partial class BettererFormatTest
                 .DistinctBy(change => (change.Issue with { Level = "none" }, moved.Contains(change.Document)))
                 .GroupBy(change => (change.Issue.File, change.Issue.Text))
                 .SelectMany(same => same.GroupBy(change => moved.Contains(change.Document), change => change.Issue)
-                    .MaxBy(issues => issues.Count())!);
+                    .MaxBy(issues => (issues.Count(), !issues.Key))!);
         });
     }
 

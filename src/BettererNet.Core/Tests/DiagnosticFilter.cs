@@ -23,18 +23,19 @@ internal sealed partial class DiagnosticFilter
     /// <exception cref="ArgumentException">One of them cannot be an ID, or there is none.</exception>
     public DiagnosticFilter(IEnumerable<string> diagnostics)
     {
-        _patterns = [.. diagnostics.SelectMany(id => id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings : [id])];
-
         // An empty list, or an ID such as "CS8602;CS8603" or "nulable", matches nothing, which would pass for a perfect result.
-        if (_patterns.Count == 0)
+        var ids = diagnostics.ToList();
+        if (ids.Count == 0)
         {
             throw new ArgumentException("The list of diagnostics is empty.");
         }
 
-        if (_patterns.FirstOrDefault(pattern => !Pattern().IsMatch(pattern)) is { } wrong)
+        if (ids.Find(id => !Pattern().IsMatch(id)) is { } wrong)
         {
             throw new ArgumentException($"'{wrong}' is not a diagnostic ID.");
         }
+
+        _patterns = [.. ids.SelectMany(id => id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings : [id])];
     }
 
     public bool Includes(string? id) => _patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id));

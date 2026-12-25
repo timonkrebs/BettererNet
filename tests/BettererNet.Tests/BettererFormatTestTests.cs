@@ -98,6 +98,7 @@ public sealed class BettererFormatTestTests : TestInDirectory
             ("net10.0", "A.cs", "IDE0040", [3, 4]), ("net10.0", "B.cs", "IDE0040", [3, 6]), ("net10.0", "C.cs", "IDE0040", [2, 5]),
             ("net9.0", "A.cs", "IDE0040", [2, 3, 8]), ("net9.0", "B.cs", "IDE0040", [2]), ("net9.0", "C.cs", "IDE0040", [2, 8, 8]),
             ("net8.0", "A.cs", "IDE0040", [2, 3, 9]), ("net8.0", "B.cs", "IDE0040", [2]), ("net8.0", "C.cs", "IDE0040", [2]),
+            ("net10.0", "A.cs", "IDE0011", [6]), ("net8.0", "A.cs", "IDE0011", [5]), ("net8.0", "B.cs", "IDE0011", [7]),
         ];
         Write(Report, JsonSerializer.Serialize(changes.Select(change => new
         {
@@ -114,7 +115,7 @@ public sealed class BettererFormatTestTests : TestInDirectory
         var issues = await FindAsync(BettererFormatTest.Create("format", Report, ["IDE*"]));
 
         Assert.Equal(
-            ["A.cs:2", "A.cs:3", "A.cs:8", "A.cs:9", "B.cs:3", "B.cs:6", "C.cs:2", "C.cs:5", "C.cs:8"],
+            ["A.cs:2", "A.cs:3", "A.cs:5", "A.cs:8", "A.cs:9", "B.cs:3", "B.cs:6", "B.cs:7", "C.cs:2", "C.cs:5", "C.cs:8"],
             issues.Select(issue => $"{issue.File}:{issue.Line}"));
     }
 

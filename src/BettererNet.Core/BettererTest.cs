@@ -33,10 +33,11 @@ public sealed record BettererTest
 
     /// <inheritdoc cref="BettererTest(string, Func{BettererRunContext, IEnumerable{string}})" />
     public BettererTest(string name, Func<BettererRunContext, Task<IEnumerable<string>>> find)
-        : this(name, async Task<IEnumerable<BettererIssue>> (context) =>
-            from found in (await find(context).ConfigureAwait(false)).Distinct()
-            let isFile = Path.IsPathFullyQualified(found) && File.Exists(found) // a full path is another one on every machine
-            select new BettererIssue(isFile ? context.MakePortable(found) : found))
+        : this(name, async Task<IEnumerable<BettererIssue>> (context) => (await find(context).ConfigureAwait(false))
+            // A full path is another one on every machine.
+            .Select(found => File.Exists(found) && Path.IsPathFullyQualified(found) ? context.MakePortable(found) : found)
+            .Select(found => new BettererIssue(found))
+            .Distinct())
     {
     }
 
