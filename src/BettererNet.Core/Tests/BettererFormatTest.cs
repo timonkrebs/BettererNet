@@ -13,20 +13,27 @@ public static partial class BettererFormatTest
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>
     /// <param name="reportPath">The path of the report. A relative one starts at <see cref="BettererRunContext.BaseDirectory"/>.</param>
     /// <param name="diagnostics">
-    /// The diagnostic IDs to track, such as <c>WHITESPACE</c> or <c>IDE0055</c>. <c>*</c> stands for any characters.
+    /// The diagnostic IDs to track, such as <c>WHITESPACE</c> or <c>IMPORTS</c>. <c>*</c> stands for any characters.
     /// Defaults to all.
     /// </param>
     /// <exception cref="ArgumentException">One of them is no diagnostic ID, or the list is empty.</exception>
     public static BettererTest Create(string name, string reportPath, IEnumerable<string>? diagnostics = null)
     {
         var filter = diagnostics is null ? null : new DiagnosticFilter(diagnostics);
-        return new BettererTest(name, context => Read(context.GetFullPath(reportPath))
-            .Where(change => filter?.Includes(change.Issue.Rule) ?? true)
-
-            // dotnet format runs the analyzers once for each target framework of a project. Only the first run sees the changes
-            // of whitespace, which can move the lines. So of equal findings in a file, only those of one framework count.
-            .GroupBy(change => (change.Issue.File, change.Issue.Text))
-            .SelectMany(same => same.GroupBy(change => change.Document, change => change.Issue).MaxBy(issues => issues.Count())!));
+        return new BettererTest(name, context =>
+        {
+            // dotnet format runs the analyzers once for each target framework of a project, and those for the code style even
+            // twice with EnforceCodeStyleInBuild. Only the first framework sees the changes of whitespace, which can move the
+            // lines. So its findings are compared with those of all others by their number. The level can differ, too.
+            var changes = Read(context.GetFullPath(reportPath)).ToList();
+            var moved = changes.Where(change => change.Issue.Rule is "WHITESPACE" or "IMPORTS").Select(change => change.Document).ToHashSet();
+            return changes
+                .Where(change => filter?.Includes(change.Issue.Rule) ?? true)
+                .DistinctBy(change => (change.Issue with { Level = "none" }, moved.Contains(change.Document)))
+                .GroupBy(change => (change.Issue.File, change.Issue.Text))
+                .SelectMany(same => same.GroupBy(change => moved.Contains(change.Document), change => change.Issue)
+                    .MaxBy(issues => issues.Count())!);
+        });
     }
 
     private static IEnumerable<(BettererIssue Issue, string? Document)> Read(string reportPath)

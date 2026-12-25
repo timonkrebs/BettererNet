@@ -68,8 +68,8 @@ internal static class BettererJudge
                     FormattableString.Invariant($"is over budget: {result} instead of at {(test.BiggerIsBetter ? "least" : "most")} {test.Budget}"),
                 BettererRunStatus.Worse when newIssues.Count > 0 => $"got worse: {newIssues.Count} new issue(s)",
                 BettererRunStatus.Worse => $"got worse: {result} instead of {baseline}",
-                BettererRunStatus.Expired => FormattableString.Invariant($"did not meet its goal of {test.Goal} by {test.Deadline:yyyy-MM-dd}"),
-                BettererRunStatus.New when !isAccepted => "has no recorded result yet, and its first one is not clean",
+                BettererRunStatus.Expired => FormattableString.Invariant($"did not meet its goal of {test.Goal} by {test.Deadline:yyyy-MM-dd}: {result}"),
+                BettererRunStatus.New when !isAccepted => $"has no recorded result yet, and its first one is {result}",
                 _ => null,
             },
         };

@@ -73,7 +73,7 @@
           "minItems": 1
         },
         "excludes": {
-          "description": "Globs of the files to leave out. Defaults to **/bin/** and **/obj/**.",
+          "description": "Globs of the files to leave out, besides everything in bin and obj.",
           "type": "array",
           "items": { "type": "string" }
         },
@@ -110,7 +110,7 @@
         "diagnostics": {
           "description": "The IDs to look for, e.g. CA1822 or CA18*, or nullable for all warnings about nullable reference types. They count even if they are only suggestions. Defaults to all warnings.",
           "type": "array",
-          "items": { "pattern": "^(?!\\d)[\\w*]+$", "type": "string" },
+          "items": { "pattern": "^(nullable|(?!\\d|[a-z]+$)[\\w*]+)$", "type": "string" },
           "minItems": 1
         },
         "configuration": {
@@ -185,9 +185,9 @@
           "minLength": 1
         },
         "diagnostics": {
-          "description": "The IDs to look for, e.g. WHITESPACE or IDE0055. Defaults to all.",
+          "description": "The IDs to look for, e.g. WHITESPACE or IMPORTS. Defaults to all.",
           "type": "array",
-          "items": { "pattern": "^(?!\\d)[\\w*]+$", "type": "string" },
+          "items": { "pattern": "^(nullable|(?!\\d|[a-z]+$)[\\w*]+)$", "type": "string" },
           "minItems": 1
         },
         "goal": { "$ref": "#/definitions/goal" },

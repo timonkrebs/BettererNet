@@ -81,7 +81,7 @@ public sealed class Betterer
         if (run.IsOutOfDate)
         {
             throw new BettererAssertionException(
-                $"'{test.Name}' {(run.Baseline is null ? "is not in" : "is better than")} the results file.{Environment.NewLine}" +
+                $"'{test.Name}' {(run.Baseline is null ? "is not in" : "is better than")} the results file: {run.Result}.{Environment.NewLine}" +
                 $"Run the tests on your machine and commit {Path.GetFileName(resultsPath)}.");
         }
     }

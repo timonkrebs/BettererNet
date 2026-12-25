@@ -219,9 +219,9 @@ Every match is an issue, for example a call that you want to get rid of.
 BettererRegexTest.Create("No Console.WriteLine", @"Console\.WriteLine", ["**/*.cs"], directory: "src")
 ```
 
-- `includes` and `excludes` are globs, which start in `directory`. By default, everything in `bin` and `obj` is
-  excluded. A list of your own replaces that. In a `betterer.json`, `includes` defaults to `**/*.cs`. The folder `.git`
-  and files with the name `.betterer.results` are never searched.
+- `includes` and `excludes` are globs, which start in `directory`. In a `betterer.json`, `includes` defaults to `**/*.cs`.
+  What is in a folder `bin`, `obj` or `.git` is never searched, unless `directory` names that folder. Files with the name
+  `.betterer.results` are never searched either.
 - A glob that names a folder or a file, such as `src/**/*.cs`, has to match something. Otherwise, all issues in it would
   seem to be fixed after somebody renamed it. One that starts with `*` may match nothing, as long as another one does.
 - `^` and `$` stand for the start and the end of the file. After `(?m)`, they stand for those of each line.
@@ -247,12 +247,18 @@ cp coverage/*/*.cobertura.xml coverage.cobertura.xml
 BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml")
 ```
 
-- This uses coverlet. For the collector of Microsoft, write `--collect "Code Coverage;Format=cobertura"`.
+- This uses coverlet, so every test project needs the package `coverlet.collector`. The template for MSTest does not add
+  it. The collector of Microsoft needs no package: `--collect "Code Coverage;Format=cobertura"`.
+- With Microsoft.Testing.Platform, as in TUnit, write
+  `dotnet test --coverage --coverage-output-format cobertura --results-directory coverage`. The reports are then in
+  `coverage/*.cobertura.xml`.
 - Several test projects write a report each. Merge them with
   [ReportGenerator](https://github.com/danielpalme/ReportGenerator) instead of `cp`. This writes `coverage/Cobertura.xml`:
   `reportgenerator "-reports:coverage/*/*.cobertura.xml" -targetdir:coverage -reporttypes:Cobertura`.
   `dotnet-coverage` takes files with the same name in two projects, such as `Program.cs`, for one.
 - Generated code in `obj` does not count.
+- Check a report on the machine that wrote it. The files of one from a container or another machine are not found, so its
+  paths stay as they are, and can change as soon as another project is covered.
 - Leave coverlet's option `UseSourceLink` off. With it, the paths contain the hash of the commit, so every commit makes
   all lines new.
 
@@ -265,19 +271,20 @@ dotnet format --verify-no-changes --report format.json || true # it ends with 2 
 ```
 
 ```json
-"Format": { "type": "format", "report": "format.json", "diagnostics": ["WHITESPACE", "IDE0055"] }
+"Format": { "type": "format", "report": "format.json", "diagnostics": ["WHITESPACE", "IMPORTS"] }
 ```
 
 ```csharp
-BettererFormatTest.Create("Format", "format.json", diagnostics: ["WHITESPACE", "IDE0055"])
+BettererFormatTest.Create("Format", "format.json", diagnostics: ["WHITESPACE", "IMPORTS"])
 ```
 
-Without `diagnostics`, every change counts.
+Without `diagnostics`, every change counts. For rules that start with `IDE`, a [build test](#build-warnings) is more
+exact: this report counts the lines after the changes of whitespace.
 
 ### SARIF reports
 
 Many tools write reports in the format SARIF 2.1. Every result in it is an issue, except for suppressed ones, such as
-those of `#pragma warning disable`, and those that the report itself marks as fixed.
+those of `#pragma warning disable`, and those that the report itself marks as fixed. Copies of a result count once.
 
 ```json
 "Security": { "type": "sarif", "report": "analysis.sarif", "levels": ["error"] }
@@ -310,7 +317,7 @@ directive such as `#pragma`, or a part of a documentation comment. This needs th
 ```csharp
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-BettererRoslynTest.SyntaxQuery("No goto", ["src/**/*.cs"], node => node is GotoStatementSyntax)
+BettererRoslynTest.Create("No goto", ["src/**/*.cs"], node => node is GotoStatementSyntax)
 ```
 
 For your own analyzers, add them to the projects and use a [build test](#build-warnings).
@@ -336,15 +343,11 @@ new BettererTest("No long files", context =>
 
 - The `context` knows where relative paths start: `context.GetFullPath(...)`. `context.FindFiles(...)` finds files, and
   fails if there are none.
-- Always write a lambda, such as `_ => CountTodos()`. The name of the method alone does not fit.
+- Always write a lambda, such as `_ => CountTodos()`, or `async _ => await CountOpenBugsAsync()` for asynchronous work.
+  The name of the method alone does not fit.
 - An issue has a message, and optionally `File`, `Line`, `Column`, `Rule` and `Level`. The file, the rule and the message
   tell issues apart. So leave out of the message what changes from run to run, such as the current number of lines.
   Otherwise, every change is a new issue.
-- For asynchronous work, return a `BettererIssues` or a `BettererNumber`:
-
-```csharp
-new BettererTest("Open bugs", async context => new BettererNumber(await CountOpenBugsAsync())) { Goal = 0 }
-```
 
 ## When a run fails
 
@@ -362,7 +365,8 @@ new BettererTest("Open bugs", async context => new BettererNumber(await CountOpe
 
 `betterernet ci`, and a test project on a CI system, only read the results file. They also fail if it is out of date:
 something is new or better there, and nobody has committed that. Run `betterernet start`, or your tests, and commit the
-file. `betterernet precommit` in a [git hook](https://git-scm.com/docs/githooks) does that for you.
+file. `betterernet precommit` in a [git hook](https://git-scm.com/docs/githooks) does that for you. It looks at the files
+on the disk, so put aside what you leave out of the commit: `git stash --keep-index -u`.
 
 ## The results file
 

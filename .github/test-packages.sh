@@ -55,7 +55,7 @@ return await BettererCli.RunAsync(
     args,
     BettererArchTest.Create("Interfaces start with I", () => Types.InAssembly(typeof(IOrder).Assembly)
         .That().AreInterfaces().Should().HaveNameStartingWith("I").GetResult()),
-    BettererRoslynTest.SyntaxQuery("No goto", ["**/*.cs"], node => node is GotoStatementSyntax, directory: "../app"));
+    BettererRoslynTest.Create("No goto", ["**/*.cs"], node => node is GotoStatementSyntax, directory: "../app"));
 EOF
 dotnet tests/betterer.cs
 dotnet tests/betterer.cs -- ci

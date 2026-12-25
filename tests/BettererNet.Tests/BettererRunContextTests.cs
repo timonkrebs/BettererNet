@@ -18,9 +18,9 @@ public sealed class BettererRunContextTests : TestInDirectory
 
     [Theory]
     [InlineData(new[] { "**/*.cs" }, null, null, new[] { "B.cs", "a.cs", "robin/a.cs", "src/a.cs", "src2/a.cs" })]
-    [InlineData(new[] { "**/*.cs" }, new[] { "src*/**", "obj/**" }, null, new[] { "B.cs", "a.cs", "bin/x.cs", "robin/a.cs" })] // instead of the defaults
+    [InlineData(new[] { "**/*.cs" }, new[] { "src*/**" }, null, new[] { "B.cs", "a.cs", "robin/a.cs" })] // what a build writes never counts
     [InlineData(new[] { "*.cs", "**/a.*" }, new string[0], null, new[] { "B.cs", "a.cs", "robin/a.cs", "src/a.cs", "src/a.txt", "src2/a.cs" })]
-    [InlineData(new[] { "**/*.cs" }, null, "src/bin", new[] { "src/bin/x.cs" })] // the defaults apply to what is in the directory
+    [InlineData(new[] { "**/*.cs" }, null, "src/bin", new[] { "src/bin/x.cs" })] // unless it is the directory to search
     public void FindFiles_ReturnsFullPaths_InTheSameOrderOnEveryMachine(string[] includes, string[]? excludes, string? directory, string[] expected)
     {
         foreach (var file in new[] { "src2/a.cs", "src/a.txt", "src/a.cs", "src/bin/x.cs", "robin/a.cs", "obj/x.cs", "bin/x.cs", "a.cs", "B.cs" })

@@ -104,7 +104,7 @@ public sealed class BettererRunnerTests : TestInDirectory
         var runs = await BettererRunner.RunAsync(
             [
                 new("throws", double (_) => throw error),
-                new("throws later", async _ =>
+                new("throws later", async Task<double> (_) =>
                 {
                     await Task.Yield();
                     throw error;
@@ -224,6 +224,28 @@ public sealed class BettererRunnerTests : TestInDirectory
     [Fact]
     public async Task Names_AreIssuesWithoutAFile_AndCountOnce() =>
         Assert.Equal([new("App.Order"), new("App.Price")], await FindAsync(new("t", _ => ["App.Price", "App.Order", "App.Price"])));
+
+    [Fact]
+    public async Task Function_CanBeAsynchronous()
+    {
+        await RunAsync(new("number", async _ => await Task.FromResult(3)));
+        await RunAsync(new("names", async _ => await Task.FromResult(new[] { "App.Order", "App.Order" })));
+        await RunAsync(new("issues", async _ => await Task.FromResult(new List<BettererIssue> { new("x"), new("x") })));
+
+        Assert.Equal("issues: 2 issue(s), names: 1 issue(s), number: 3", AllRecorded);
+    }
+
+    // A full path is another one on every machine. What only looks like one, such as the route of a web application, stays.
+    [Fact]
+    public async Task NamesOfFiles_StartInTheBaseDirectory()
+    {
+        Write("src/A.cs");
+        var route = PathOf("orders");
+
+        var issues = await FindAsync(new("t", context => [.. context.FindFiles(["src/*.cs"]), route, "src/B.cs"]));
+
+        Assert.Equal([new(route), new("src/A.cs"), new("src/B.cs")], issues);
+    }
 
     [Fact]
     public async Task Files_AreRecordedFromTheBaseDirectory()

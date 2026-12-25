@@ -22,19 +22,19 @@ in a script without a project. For that, most of the API and the format of the r
 5. In C#, change the tests as in the table below.
 6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. Until then,
    known issues can count as new. The numbers should be about the same as before. The lists below say what counts
-   differently now.
+   differently now. The entries of tests that you moved or split stay in the old file, so delete them.
 
 | Version 0.4 | Now |
 |---|---|
 | `new Betterer("name", resultsPath)` | `new Betterer { ResultsPath = resultsPath }` |
 | `AssertAsync(new BettererResult { FailingTypeNames = names })` | `AssertAsync(new BettererTest("File.Method", _ => names))`. The names of the file and the method were the default, so your results stay valid with them. |
 | `BettererAssertions.FindProjectDirectory()` | Paths start there anyway. In a test of your own, `context.GetFullPath("...")` does it. |
-| `BettererCountTest.Create("name", () => 5, goal: 0)` | `new BettererTest("name", _ => 5) { Goal = 0 }` |
+| `BettererCountTest.Create("name", CountTodos, goal: 0)` | `new BettererTest("name", _ => CountTodos()) { Goal = 0 }` |
 | `BettererFileTest.Create("name", () => fileIssues)` | `new BettererTest("name", context => issues)`, where each issue is a `BettererIssue` |
 | `new BettererTest<T>(...)` with a constraint | A number, with `BiggerIsBetter` or `Tolerance`, or issues. Instead of a dictionary, one test for each key. |
 | `goal: ..., deadline: ...` and `.WithOwnership(...)` | `with { Goal = 0, Deadline = new(2027, 6, 30), Owner = "@platform", Budget = 50 }` |
-| `baseDirectory: ...` | Paths start in the directory of the test project or script. The regex test and `SyntaxQuery` have a `directory` to search. |
-| `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.SyntaxQuery(name, ["**/*.cs"], ..., directory: "../../src")` |
+| `baseDirectory: ...` | Paths start in the directory of the test project or script. `BettererRegexTest` and `BettererRoslynTest` have a `directory` to search. |
+| `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.Create(name, ["**/*.cs"], ..., directory: "../../src")` |
 | `BettererNullableTest.Create(name, project)` | `BettererBuildTest.Create(name, project, ["nullable"]) with { Goal = 0 }`. It belongs in a script or, as `"type": "build"`, in a `betterer.json`, because it cannot run inside of `dotnet test`. |
 | `BettererProjectTest.FromProject(...)` and `.FromSolution(...)`, `BettererRoslynTest.Analyzers(...)` and `.Diagnostics(...)` | Also `BettererBuildTest.Create(...)` |
 | `IBettererSuiteProvider`, `--config My.dll` | [A script](DOCUMENTATION.md#scripts) |
@@ -46,6 +46,7 @@ in a script without a project. For that, most of the API and the format of the r
   replaces compiled configurations, which needed a project, an interface and special build settings.
 - `goal`, `deadline` and `skip` for every test in `betterer.json`. A goal can be any whole number.
 - `BiggerIsBetter` and `Tolerance` for tests that measure a number.
+- `*` in the `diagnostics` of a format test, such as `IDE*`. It used to match nothing.
 - `--help`, `--version` and `--option=value`. An option that a command does not know is an error instead of being ignored.
 - The console shows each test as soon as it is finished, and how its number changed, such as `214 -> 215`.
 
@@ -56,19 +57,20 @@ in a script without a project. For that, most of the API and the format of the r
   committed fails there. It used to pass, and the next branch could add the issues again.
 - **Test projects:** a failure lists the new issues, or both numbers. Two tests with the same name are an error instead of
   overwriting each other's results.
-- **Coverage:** paths start in the directory of the `betterer.json` or of the test project, wherever the report says.
-  With coverlet they used to move as soon as a second project was covered, so every recorded line counted as new.
-  Generated code in `obj` does not count any more.
+- **Coverage:** paths start in the directory of the `betterer.json` or of the test project, wherever a report from the
+  same machine says. With coverlet they used to move as soon as a second project was covered, so every recorded line
+  counted as new. Generated code in `obj` does not count any more.
 - **Architecture:** a rule that selects no types fails. After somebody renamed a namespace, all issues seemed to be fixed.
-- **Regular expressions:** the folder `.git` and files with the name `.betterer.results` are never searched. In C#,
-  `bin` and `obj` are left out by default, as in a `betterer.json`.
-- **Syntax:** `SyntaxQuery` also sees directives and documentation comments.
+- **Regular expressions:** the folders `bin`, `obj` and `.git` and files with the name `.betterer.results` are never
+  searched. A list of `excludes` used to bring `bin` and `obj` back, so the result depended on the last build. In C#, they
+  were searched by default.
+- **Syntax:** `BettererRoslynTest` also sees directives and documentation comments.
 - **SARIF export:** results have the rule and the level of the compiler or analyzer, and the name of the test is a tag. So
-  GitHub Code Scanning closes its alerts and opens new ones, once.
+  GitHub Code Scanning closes its alerts and opens new ones, once. The rules have descriptions, which it shows next to them.
 - **Globs:** one that names a folder or a file, such as `src/**/*.cs`, has to match something. All issues of a renamed
   folder used to count as fixed. A glob with `..` is an error, because `excludes` had no effect there. Use `directory`.
-- **`betterer.json`:** empty texts, negative numbers and `\b` in a pattern are errors. In JSON, `\b` is a backspace, so
-  such a pattern found nothing. For the end of a word, write `\\b`.
+- **`betterer.json`:** empty texts, an empty list of `diagnostics` or `levels`, negative numbers and `\b` in a pattern are
+  errors. In JSON, `\b` is a backspace, so such a pattern found nothing. For the end of a word, write `\\b`.
 - `--update` records everything as it is now, also the current lines of known issues.
 - `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
 - `precommit` fails if git does.
@@ -81,15 +83,17 @@ in a script without a project. For that, most of the API and the format of the r
 - **Build:** the test read an outdated report after an `.editorconfig` or a `Directory.Build.props` was deleted, for example
   by a change of the branch, and after a file was saved during the build. An interrupted build broke all later runs.
 - **Build:** in a WPF project, warnings without a location counted as new in every run.
-- **Format:** in a project with several target frameworks, each finding of an analyzer counted several times. The messages
-  about whitespace depended on the line endings of the machine.
+- **Format:** in a project with several target frameworks or with `EnforceCodeStyleInBuild`, findings of analyzers counted
+  several times. The messages about whitespace depended on the line endings of the machine.
 - **SARIF:** a report counted as clean if it says that the tool failed, or if it contains no run. Results that the report
-  itself marks as fixed counted, too.
-- A typo in the `levels` of a SARIF test matched nothing, so `start` reported an improvement and emptied the results.
+  itself marks as fixed counted, too, and so did copies of a result and checks that passed (`"kind": "pass"`). The text of
+  a message was missing if the report names it by its ID.
+- A typo in the `levels` of a SARIF test, or one such as `nulable` in a list of `diagnostics`, matched nothing, so `start`
+  reported an improvement and emptied the results.
 - `--strict` had no effect.
 - An exception in the goal or the constraint of a test aborted the whole run.
-- Reports did not say why a test failed if it was over budget, too late, or unable to run, and did not name new types that
-  break a rule of the architecture.
+- The Markdown report and the summaries on GitHub and Azure did not say why a test failed if it was over budget, too late,
+  or unable to run. No report named new types that break a rule of the architecture.
 - A budget ignored decimals, so 99.5 passed a budget of 10.
 - After its deadline, a test wrote the results file again although nothing had changed.
 - A first result of 0 needed `allowFirstFailure`.

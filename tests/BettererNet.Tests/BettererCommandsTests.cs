@@ -419,13 +419,16 @@ public sealed class BettererCommandsTests : TestInDirectory
         try
         {
             Assert.Equal(0, await BettererCli.RunAsync(["start", "--reporter", "silent"], Number("a", 1)));
+            Assert.Equal(1, Recorded("a")?.Size);
+
+            Assert.Equal(1, await BettererCli.RunAsync(["start", "--reporter", "silent"], Number("a", 2)));
+            Assert.Equal(1, Environment.ExitCode); // for a script that forgets to return it
         }
         finally
         {
             AppContext.SetData(Key, null);
+            Environment.ExitCode = 0;
         }
-
-        Assert.Equal(1, Recorded("a")?.Size);
     }
 
     [Fact]

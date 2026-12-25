@@ -23,9 +23,9 @@ public sealed class BettererConsoleReporterTests : ReporterTest
               [worse] Coverage: 71.5
                   is over budget: 71.5 instead of at least 80.5
               [expired] Seconds to start: 1.5
-                  did not meet its goal of 0.5 by 2020-01-31
+                  did not meet its goal of 0.5 by 2020-01-31: 1.5
               [expired] Layers: 1 -> 2
-                  did not meet its goal of 0 by 2020-01-31
+                  did not meet its goal of 0 by 2020-01-31: 2 issue(s)
                   + App.Price
               [failed] Hits per line
                   failed: NaN cannot be compared with other numbers.
@@ -36,6 +36,30 @@ public sealed class BettererConsoleReporterTests : ReporterTest
               [skipped] Format
             FAILED: 12 test(s), 1 new, 1 better, 1 same, 4 worse, 1 complete, 2 expired, 1 skipped, 1 failed.
             """);
+    }
+
+    [Fact]
+    public async Task FunctionThatThrows_IsShownWithItsPlace()
+    {
+        var error = new ErrorOfAScript();
+
+        await ReportAsync(Reporter, [new("Size", double (_) => throw error)]);
+
+        AssertOutput("""
+              [failed] Size
+                  failed: Sequence contains no elements
+                     at Program.<<Main>$>g__Measure|0_0(String text) in /repo/betterer.cs:line 17
+            FAILED: 1 test(s), 1 failed.
+            """);
+    }
+
+    private sealed class ErrorOfAScript() : Exception("Sequence contains no elements")
+    {
+        public override string StackTrace => string.Join(
+            Environment.NewLine,
+            "   at System.Linq.ThrowHelper.ThrowNoElementsException()",
+            "   at Program.<<Main>$>g__Measure|0_0(String text) in /repo/betterer.cs:line 17",
+            "   at BettererNet.BettererRunner.MeasureAsync(BettererTest test) in /_/src/BettererNet.Core/BettererRunner.cs:line 71");
     }
 
     [Fact]

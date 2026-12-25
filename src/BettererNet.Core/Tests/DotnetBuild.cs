@@ -30,7 +30,8 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
               <CustomAdditionalCompileOutputs Include="$(BettererReport)" />
             </ItemGroup>
             <PropertyGroup>
-              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)')</BettererInputs>
+              <!-- MSBuildAllProjects only names the newest project file, and somebody may have saved that since MSBuild has read it. So the settings are in the list, too. -->
+              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)');$(NoWarn)|$(WarningLevel)|$(TreatWarningsAsErrors)|$(WarningsAsErrors)|$(WarningsNotAsErrors)|$(Nullable)|$(Features)|$(AnalysisLevel)|$(AnalysisMode)|$(RunAnalyzers)|$(GenerateDocumentationFile)</BettererInputs>
             </PropertyGroup>
             <!-- MSBuild only notices what is newer than the report, not what is gone, has its old time again, or was saved while the compiler was running. -->
             <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />

@@ -5,7 +5,7 @@ namespace BettererNet.Tests;
 
 public sealed class BettererJudgeTests
 {
-    private const string NotClean = "has no recorded result yet, and its first one is not clean";
+    private const string NotRecorded = "has no recorded result yet, and its first one is";
     private const string MissedGoal = "did not meet its goal of 0 by 2001-02-03";
     private const string OnlyForNumbers = "finds issues, but BiggerIsBetter and Tolerance are for numbers";
     private const string DoesNotFit = "does not fit its recorded result. If the test changed on purpose, " +
@@ -22,9 +22,9 @@ public sealed class BettererJudgeTests
     public static TheoryData<object, object?, BettererTest, string, string, bool, string?> Verdicts => new()
     {
         // Somebody has to agree to a first result, unless there is nothing to improve.
-        { 5, null, Test, "nothing", "New", false, NotClean },
-        { "a", null, Test, "nothing", "New", false, NotClean },
-        { 0, null, Bigger, "nothing", "New", false, NotClean },
+        { 5, null, Test, "nothing", "New", false, $"{NotRecorded} 5" },
+        { "a", null, Test, "nothing", "New", false, $"{NotRecorded} 1 issue(s)" },
+        { 0, null, Bigger, "nothing", "New", false, $"{NotRecorded} 0" },
         { 5, null, Test, "new", "New", true, null },
         { 5, null, Test, "everything", "New", true, null },
         { 0, null, Test, "nothing", "New", true, null },
@@ -64,13 +64,13 @@ public sealed class BettererJudgeTests
         { 89, 80, Bigger with { Goal = 90 }, "nothing", "Better", true, null },
 
         // After the deadline, a test fails until it meets the goal, but its progress is recorded.
-        { 5, 10, Late, "nothing", "Expired", true, MissedGoal },
-        { 10, 10, Late, "nothing", "Expired", false, MissedGoal },
-        { 15, 10, Late, "new", "Expired", false, MissedGoal },
-        { 5, null, Late, "nothing", "Expired", false, MissedGoal },
-        { 5, null, Late, "new", "Expired", true, MissedGoal },
+        { 5, 10, Late, "nothing", "Expired", true, $"{MissedGoal}: 5" },
+        { 10, 10, Late, "nothing", "Expired", false, $"{MissedGoal}: 10" },
+        { 15, 10, Late, "new", "Expired", false, $"{MissedGoal}: 15" },
+        { 5, null, Late, "nothing", "Expired", false, $"{MissedGoal}: 5" },
+        { 5, null, Late, "new", "Expired", true, $"{MissedGoal}: 5" },
         { 0, 10, Late, "nothing", "Complete", true, null },
-        { 5, 10, Late with { Goal = 0.5 }, "nothing", "Expired", true, "did not meet its goal of 0.5 by 2001-02-03" },
+        { 5, 10, Late with { Goal = 0.5 }, "nothing", "Expired", true, "did not meet its goal of 0.5 by 2001-02-03: 5" },
 
         // Nothing excuses a result over budget, and it is never recorded.
         { 15, 20, Test with { Budget = 10 }, "nothing", "Worse", false, "is over budget: 15 instead of at most 10" },
@@ -87,8 +87,8 @@ public sealed class BettererJudgeTests
         { 9, 3, Test with { Goal = 10 }, "everything", "Updated", true, null },
         { 5, 10, Test, "everything", "Better", true, null },
         { 10, 10, Test, "everything", "Same", true, null },
-        { 10, 10, Late, "everything", "Expired", true, MissedGoal },
-        { 15, 10, Late, "everything", "Expired", true, MissedGoal },
+        { 10, 10, Late, "everything", "Expired", true, $"{MissedGoal}: 10" },
+        { 15, 10, Late, "everything", "Expired", true, $"{MissedGoal}: 15" },
         { 3, 3, Test with { Goal = 10 }, "everything", "Complete", true, null },
 
         // Another test had this name before.

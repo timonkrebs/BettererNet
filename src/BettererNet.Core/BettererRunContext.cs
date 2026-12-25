@@ -24,8 +24,8 @@ public sealed class BettererRunContext
     /// match a file.
     /// </param>
     /// <param name="excludes">
-    /// Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>. Files with the name
-    /// <c>.betterer.results</c> and those in a folder <c>.git</c> are always left out.
+    /// Globs of the files to leave out. Files with the name <c>.betterer.results</c> and those in a folder <c>bin</c>,
+    /// <c>obj</c> or <c>.git</c> are always left out.
     /// </param>
     /// <param name="directory">The directory to search, in which the globs start. Defaults to <see cref="BaseDirectory"/>.</param>
     /// <returns>The full paths, in the same order on every machine.</returns>
@@ -34,7 +34,7 @@ public sealed class BettererRunContext
         IEnumerable<string> includes, IEnumerable<string>? excludes = null, string? directory = null)
     {
         var root = GetFullPath(directory ?? string.Empty);
-        var (included, excluded) = (includes.ToList(), excludes?.ToList() ?? ["**/bin/**", "**/obj/**"]);
+        var (included, excluded) = (includes.ToList(), excludes?.ToList() ?? []);
         if (included.Concat(excluded).FirstOrDefault(glob => glob.Split('/', '\\').Contains("..")) is { } outside)
         {
             // It has no effect in the excludes, and they have none on such an include.
@@ -51,8 +51,9 @@ public sealed class BettererRunContext
             var matcher = new Matcher();
             matcher.AddInclude(glob);
 
-            // The results file repeats what was found, so searching it would find more in every run.
-            matcher.AddExcludePatterns([.. excluded, "**/.git/**", $"**/{BettererResultsFile.DefaultFileName}"]);
+            // What a build writes is not there on a new clone. The results file repeats what was found, so searching it would
+            // find more in every run.
+            matcher.AddExcludePatterns([.. excluded, "**/bin/**", "**/obj/**", "**/.git/**", $"**/{BettererResultsFile.DefaultFileName}"]);
             var matches = matcher.GetResultsInFullPath(root).ToList();
 
             // If somebody moves a folder that a glob names, all of its issues would seem to be fixed.

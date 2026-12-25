@@ -17,8 +17,8 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
             ##vso[task.logissue type=error;]Betterer: TODOs is over budget: 3 issue(s) instead of at most 2
             ##vso[task.logissue type=error;]Betterer (TODOs): c
             ##vso[task.logissue type=error;]Betterer: Coverage is over budget: 71.5 instead of at least 80.5
-            ##vso[task.logissue type=error;]Betterer: Seconds to start did not meet its goal of 0.5 by 2020-01-31
-            ##vso[task.logissue type=error;]Betterer: Layers did not meet its goal of 0 by 2020-01-31
+            ##vso[task.logissue type=error;]Betterer: Seconds to start did not meet its goal of 0.5 by 2020-01-31: 1.5
+            ##vso[task.logissue type=error;]Betterer: Layers did not meet its goal of 0 by 2020-01-31: 2 issue(s)
             ##vso[task.logissue type=error;]Betterer (Layers): App.Price
             ##vso[task.logissue type=error;]Betterer: Hits per line failed: NaN cannot be compared with other numbers.
             """);

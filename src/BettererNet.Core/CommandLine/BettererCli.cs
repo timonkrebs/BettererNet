@@ -16,11 +16,14 @@ public static class BettererCli
     /// The exit code: 0 if everything is fine, 1 if a test failed, and 2 if the command could not do its work, for example
     /// because of an unknown option.
     /// </returns>
-    public static Task<int> RunAsync(IReadOnlyList<string> args, params IEnumerable<BettererTest> tests)
+    public static async Task<int> RunAsync(IReadOnlyList<string> args, params IEnumerable<BettererTest> tests)
     {
         var script = AppContext.GetData("EntryPointFilePath") as string; // set by the .NET SDK
         var isLocalTool = Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet";
         var tool = isLocalTool ? "dotnet betterernet" : "betterernet";
-        return new BettererCommands(tests, Console.Out, Console.Error, Directory.GetCurrentDirectory(), script, tool).RunAsync(args);
+        var commands = new BettererCommands(tests, Console.Out, Console.Error, Directory.GetCurrentDirectory(), script, tool);
+
+        // A script that forgets to return the code would end with 0, which passes for a success.
+        return Environment.ExitCode = await commands.RunAsync(args).ConfigureAwait(false);
     }
 }

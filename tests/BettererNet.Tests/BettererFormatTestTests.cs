@@ -35,7 +35,7 @@ public sealed class BettererFormatTestTests : TestInDirectory
     [Theory]
     [InlineData(null, new[] { "src/Other.cs:3:2 IMPORTS", "src/Program.cs:12:1 WHITESPACE", "src/Program.cs:20:5 IDE0040" })]
     [InlineData(new[] { "WHITESPACE" }, new[] { "src/Program.cs:12:1 WHITESPACE" })]
-    [InlineData(new[] { "imports", "ide*" }, new[] { "src/Other.cs:3:2 IMPORTS", "src/Program.cs:20:5 IDE0040" })]
+    [InlineData(new[] { "Imports", "ide*" }, new[] { "src/Other.cs:3:2 IMPORTS", "src/Program.cs:20:5 IDE0040" })]
     public async Task EveryChange_IsAnIssue_UnlessTheDiagnosticsLeaveItOut(string[]? diagnostics, string[] expected)
     {
         var issues = await FindAsync(BettererFormatTest.Create("format", Report, diagnostics));
@@ -75,36 +75,6 @@ public sealed class BettererFormatTestTests : TestInDirectory
         Assert.Equal(new BettererIssue("Accessibility modifiers required. Add them") { File = "A.cs", Line = 8, Column = 9, Rule = "IDE0040", Level = level }, issue);
     }
 
-    [Fact]
-    public async Task ResultsOfVersion2_StillFit()
-    {
-        // There, the rule was part of the message, and not every rule looks like one with a number.
-        Write(Report, """
-            [ { "FileName": "A.cs", "FilePath": "A.cs", "FileChanges": [
-              { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "IMPORTS", "FormatDescription": "Fix imports ordering." },
-              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "warning IDE0040: Accessibility modifiers required" },
-              { "LineNumber": 9, "CharNumber": 5, "DiagnosticId": "xUnit1004", "FormatDescription": "info xUnit1004: Test methods should not be skipped" } ] } ]
-            """);
-        Write(".betterer.results", """
-            {
-              "version": 2,
-              "results": {
-                "format": {
-                  "A.cs": [
-                    { "column": 1, "hash": "0", "length": 0, "line": 1, "message": "IMPORTS: Fix imports ordering." },
-                    { "column": 9, "hash": "ad5a908c691d7389", "length": 0, "line": 8, "message": "IDE0040: warning IDE0040: Accessibility modifiers required" },
-                    { "column": 5, "hash": "0", "length": 0, "line": 9, "message": "xUnit1004: info xUnit1004: Test methods should not be skipped" }
-                  ]
-                }
-              }
-            }
-            """);
-
-        var run = await RunAsync(Test);
-
-        Assert.Equal(BettererRunStatus.Same, run.Status);
-    }
-
     [Theory]
     [InlineData("Fix whitespace formatting. Replace 3 characters with '\\n'.")]
     [InlineData("Fix whitespace formatting. Replace 4 characters with '\\r\\n'.")]
@@ -120,15 +90,32 @@ public sealed class BettererFormatTestTests : TestInDirectory
     [Fact]
     public async Task ProjectWithSeveralTargetFrameworks_HasEachFindingOnce()
     {
-        // The run for the first one sees the changes of whitespace, so its lines are different. Line 8 is only compiled for the second.
-        Write(Report, $"[ {Finding("net10.0", 3)}, {Finding("net9.0", 2)}, {Finding("net9.0", 8)} ]");
+        // Only the run for the first one sees the changes of whitespace, so its lines in A.cs and B.cs are one too high.
+        // With EnforceCodeStyleInBuild, a finding is in the report twice. And the level can be different for a framework.
+        (string Framework, string File, string Rule, int[] Lines)[] changes =
+        [
+            ("net10.0", "A.cs", "WHITESPACE", [1]), ("net10.0", "B.cs", "IMPORTS", [1]),
+            ("net10.0", "A.cs", "IDE0040", [3, 4]), ("net10.0", "B.cs", "IDE0040", [3, 6]), ("net10.0", "C.cs", "IDE0040", [2, 5]),
+            ("net9.0", "A.cs", "IDE0040", [2, 3, 8]), ("net9.0", "B.cs", "IDE0040", [2]), ("net9.0", "C.cs", "IDE0040", [2, 8, 8]),
+            ("net8.0", "A.cs", "IDE0040", [2, 3, 9]), ("net8.0", "B.cs", "IDE0040", [2]), ("net8.0", "C.cs", "IDE0040", [2]),
+        ];
+        Write(Report, JsonSerializer.Serialize(changes.Select(change => new
+        {
+            DocumentId = new { Id = $"{change.File} for {change.Framework}" },
+            FilePath = change.File,
+            FileChanges = change.Lines.Select(line => new
+            {
+                LineNumber = line,
+                DiagnosticId = change.Rule,
+                FormatDescription = $"{(change.Framework == "net8.0" ? "error" : "warning")} {change.Rule}: x",
+            }),
+        })));
 
-        Assert.Equal([2, 8], (await FindAsync(Test)).Select(issue => issue.Line));
+        var issues = await FindAsync(BettererFormatTest.Create("format", Report, ["IDE*"]));
 
-        static string Finding(string framework, int line) => $$"""
-            { "DocumentId": { "Id": "{{framework}}" }, "FilePath": "A.cs", "FileChanges": [
-              { "LineNumber": {{line}}, "DiagnosticId": "IDE0040", "FormatDescription": "info IDE0040: Accessibility modifiers required" } ] }
-            """;
+        Assert.Equal(
+            ["A.cs:2", "A.cs:3", "A.cs:8", "A.cs:9", "B.cs:3", "B.cs:6", "C.cs:2", "C.cs:5", "C.cs:8"],
+            issues.Select(issue => $"{issue.File}:{issue.Line}"));
     }
 
     [Fact]

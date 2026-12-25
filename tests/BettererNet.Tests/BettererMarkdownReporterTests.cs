@@ -39,8 +39,8 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
             - **Installer in MB** got worse: 4.25 instead of 3.5
             - **TODOs** is over budget: 3 issue(s) instead of at most 2
             - **Coverage** is over budget: 71.5 instead of at least 80.5
-            - **Seconds to start** did not meet its goal of 0.5 by 2020-01-31
-            - **Layers** did not meet its goal of 0 by 2020-01-31
+            - **Seconds to start** did not meet its goal of 0.5 by 2020-01-31: 1.5
+            - **Layers** did not meet its goal of 0 by 2020-01-31: 2 issue(s)
             - **Hits per line** failed: NaN cannot be compared with other numbers.
 
             ### New issues
@@ -138,7 +138,7 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
 
         await ReportAsync(Reporter, [new("No @media", _ => [new("@media print") { File = "a.css" }])]);
 
-        Assert.DoesNotContain("@media", Regex.Replace(File.ReadAllText(MarkdownPath), "`.*?`", string.Empty));
+        Assert.DoesNotContain("@media", Regex.Replace(File.ReadAllText(MarkdownPath), "`.*?`", string.Empty), StringComparison.Ordinal);
     }
 
     // Code ends at the first fence that has the length of the one it started with.

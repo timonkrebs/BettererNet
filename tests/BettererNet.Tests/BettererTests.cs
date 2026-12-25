@@ -31,7 +31,7 @@ public sealed class BettererTests : TestInDirectory
         var message = await Fails(Check(Names("App.Order")));
 
         Assert.Equal("""
-            'Names' has no recorded result yet, and its first one is not clean.
+            'Names' has no recorded result yet, and its first one is 1 issue(s).
               + App.Order
             Accept it with allowFirstFailure: true, or with the environment variable BETTERER_UPDATE=1.
             """, message, ignoreLineEndingDifferences: true);
@@ -146,7 +146,7 @@ public sealed class BettererTests : TestInDirectory
 
         // Passing would let the next branch add the two issues again.
         Assert.Equal("""
-            'Count' is better than the results file.
+            'Count' is better than the results file: 3.
             Run the tests on your machine and commit .betterer.results.
             """, message, ignoreLineEndingDifferences: true);
         Assert.Equal(5, RecordedCount);
@@ -159,7 +159,7 @@ public sealed class BettererTests : TestInDirectory
 
         var message = await Fails(Check(Count(5), allowFirstFailure: true));
 
-        Assert.StartsWith("'Count' is not in the results file.", message);
+        Assert.StartsWith("'Count' is not in the results file: 5.", message);
         Assert.False(File.Exists(ResultsPath));
     }
 
@@ -194,7 +194,7 @@ public sealed class BettererTests : TestInDirectory
 
         Assert.Equal(first, second);
         Assert.Equal("""
-            'Count' did not meet its goal of 0 by 2020-01-02.
+            'Count' did not meet its goal of 0 by 2020-01-02: 3.
             Meet the goal, or move the deadline.
             """, second, ignoreLineEndingDifferences: true);
         Assert.Equal(3, RecordedCount);

@@ -74,8 +74,9 @@ public sealed class BettererRegexTestTests : TestInDirectory
         Assert.Equal([1, 3], issues.Select(issue => issue.Line));
     }
 
+    // A new clone has no build output, so its results must not depend on it.
     [Fact]
-    public async Task Excludes_ReplaceTheDefault_WhichLeavesOutBuildOutput()
+    public async Task Excludes_AreLeftOut_AndBuildOutputAlways()
     {
         foreach (var name in (string[])["a.cs", "App/bin/b.cs", "obj/c.cs", "Generated/d.cs"])
         {
@@ -83,8 +84,7 @@ public sealed class BettererRegexTestTests : TestInDirectory
         }
 
         Assert.Equal(["Generated/d.cs", "a.cs"], await FindFilesAsync(null));
-        Assert.Equal(["App/bin/b.cs", "Generated/d.cs", "a.cs"], await FindFilesAsync(["**/obj/**"]));
-        Assert.Equal(["App/bin/b.cs", "Generated/d.cs", "a.cs", "obj/c.cs"], await FindFilesAsync([]));
+        Assert.Equal(["a.cs"], await FindFilesAsync(["Generated/**"]));
 
         async Task<IEnumerable<string?>> FindFilesAsync(string[]? excludes) =>
             (await FindAsync(BettererRegexTest.Create("todos", "TODO", ["**/*.cs"], excludes))).Select(issue => issue.File);

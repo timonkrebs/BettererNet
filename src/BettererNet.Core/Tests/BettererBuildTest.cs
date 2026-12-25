@@ -37,8 +37,8 @@ public static class BettererBuildTest
         {
             var build = new DotnetBuild(Path.TrimEndingDirectorySeparator(context.GetFullPath(projectPath)), configuration, context);
             var issues = await context.ShareAsync(build, build.RunAsync).ConfigureAwait(false);
-            return new BettererIssues(issues.Where(issue => IncompleteAnalysis.Includes(issue.Rule) ||
-                (filter?.Includes(issue.Rule) ?? issue.Level is "warning" or "error")));
+            return issues.Where(issue => IncompleteAnalysis.Includes(issue.Rule) ||
+                (filter?.Includes(issue.Rule) ?? issue.Level is "warning" or "error"));
         });
     }
 }

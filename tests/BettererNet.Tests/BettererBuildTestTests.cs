@@ -163,6 +163,19 @@ public sealed class BettererBuildTestTests : TestInDirectory
         File.SetLastWriteTimeUtc(settings, File.GetLastWriteTimeUtc(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll")).AddMilliseconds(-10));
         Assert.Equal(onlyNullable, await FindRulesAsync());
 
+        // MSBuild reads a project file long before it compiles, so the time of the last run can already be that of the new file.
+        saved = File.GetLastWriteTimeUtc(settings);
+        Write($"{Lib}/Lib.csproj", File.ReadAllText(settings).Replace("<NoWarn>CS0219</NoWarn>", ""));
+        File.SetLastWriteTimeUtc(settings, saved);
+        Assert.Equal(all, await FindRulesAsync());
+
+        // Another run sees newer files, and finishes while this one still compiles the older ones.
+        Write($"{Lib}/Directory.Build.targets", """
+            <Project><Target Name="Other" AfterTargets="BettererRequestReport"><WriteLinesToFile File="$(BettererReport).inputs" Lines="newer" Overwrite="true" /></Target></Project>
+            """);
+        await FindRulesAsync();
+        Assert.DoesNotContain("newer", File.ReadAllText(PathOf($"{Lib}/obj/Debug/net10.0/Lib.betterer.sarif.inputs")));
+
         async Task<IEnumerable<string?>> FindRulesAsync() =>
             (await FindAsync(BettererBuildTest.Create("Warnings", Lib))).Select(issue => issue.Rule);
     }
@@ -208,6 +221,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
     [InlineData(new[] { "CA1822", "CS8602;CS8603" }, "'CS8602;CS8603' is not a diagnostic ID.")]
     [InlineData(new[] { "" }, "'' is not a diagnostic ID.")]
     [InlineData(new[] { "8602" }, "'8602' is not a diagnostic ID.")]
+    [InlineData(new[] { "nulable" }, "'nulable' is not a diagnostic ID.")]
     [InlineData(new string[0], "The list of diagnostics is empty.")]
     public void DiagnosticsThatMatchNothing_AreRejected(string[] diagnostics, string expected)
     {

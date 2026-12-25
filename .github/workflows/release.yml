@@ -28,6 +28,7 @@ jobs:
   release:
     name: Pack & publish
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # as in ci.yml
     # Real publishes run in the `nuget-release` environment, so they are subject to
     # its protection rules (restrict to `v*` tags, optional required reviewer) and the
     # nuget.org policy can require the matching environment claim -- narrowing when a

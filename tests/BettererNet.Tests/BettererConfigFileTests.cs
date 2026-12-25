@@ -84,7 +84,7 @@ public sealed class BettererConfigFileTests : TestInDirectory
     [InlineData("", "a.cs:1:4 TODO", "src/b.cs:2:4 TODO")]
     [InlineData(""" "includes": null, "excludes": null, "directory": null, "ignoreCase": null, """, "a.cs:1:4 TODO", "src/b.cs:2:4 TODO")]
     [InlineData(""" "includes": ["**/*.txt"], """, "src/c.txt:1:1 TODO")]
-    [InlineData(""" "excludes": ["src/**"], """, "a.cs:1:4 TODO", "obj/d.cs:1:4 TODO")]
+    [InlineData(""" "excludes": ["src/**"], """, "a.cs:1:4 TODO")]
     [InlineData(""" "directory": "src", """, "src/b.cs:2:4 TODO")]
     [InlineData(""" "ignoreCase": true, """, "a.cs:1:4 TODO", "src/b.cs:1:4 todo", "src/b.cs:2:4 TODO")]
     public async Task RegexTest_SearchesTheGivenFiles_AndLeavesOutObj(string keys, params string[] expected)

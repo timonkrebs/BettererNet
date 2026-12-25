@@ -112,10 +112,22 @@ public sealed class BettererResultsOverviewTests : TestInDirectory
     public void OnlyTheFirstLineOfAMessage_Counts_AlsoWithoutAFile() => AssertOverview(
         """
           - Test: 2 issue(s)
-              Most affected:
+              Most frequent:
                 2  Too complex
         """,
         new BettererIssues([new("Too complex\nin Load()"), new("Too complex\nin Save()")]));
+
+    [Theory]
+    [InlineData("src/App.Core/App.Core.csproj", "src/App/App.csproj")]
+    [InlineData("App.Core 1.0.1", "App.Core 1.0.2")]
+    public void NamesThatAreNoTypes_AreShownAsTheyAre(string first, string second) => AssertOverview(
+        $"""
+          - Test: 2 issue(s)
+              Most frequent:
+                1  {first}
+                1  {second}
+        """,
+        new BettererIssues([new(first), new(second)]));
 
     // Such as errors about the whole project. They are no types, so their dots mean nothing.
     [Fact]

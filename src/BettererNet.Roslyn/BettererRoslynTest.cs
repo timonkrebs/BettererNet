@@ -14,12 +14,12 @@ public static class BettererRoslynTest
     /// <param name="includes">Globs of the files to search, such as <c>**/*.cs</c>.</param>
     /// <param name="predicate">Whether a node is an issue.</param>
     /// <param name="describe">The message of the issue. Defaults to the kind of the node, such as <c>MethodDeclaration</c>.</param>
-    /// <param name="excludes">Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>.</param>
+    /// <param name="excludes">Globs of the files to leave out, besides everything in <c>bin</c> and <c>obj</c>.</param>
     /// <param name="directory">
     /// The directory to search, in which the globs start. Defaults to <see cref="BettererRunContext.BaseDirectory"/>.
     /// </param>
     /// <param name="options">How to parse the files, for example with which preprocessor symbols.</param>
-    public static BettererTest SyntaxQuery(
+    public static BettererTest Create(
         string name,
         IEnumerable<string> includes,
         Func<SyntaxNode, bool> predicate,

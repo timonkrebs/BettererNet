@@ -8,7 +8,10 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
         var change = run.Result is null ? string.Empty : $": {DescribeChange(run)}";
         var owner = run.Test.Owner is null ? string.Empty : $" (owner: {run.Test.Owner})";
         output.WriteLine($"  [{NameOf(run.Status)}] {run.Test.Name}{change}{owner}");
-        foreach (var line in run.IsFailure ? run.ListNewIssues().Prepend(run.Reason) : [])
+
+        // Where the function of a script failed. The errors of BettererNet itself say enough.
+        var places = run.Error?.StackTrace?.Split(Environment.NewLine).Where(frame => frame.Contains(":line ") && !frame.Contains(" at BettererNet.")) ?? [];
+        foreach (var line in run.IsFailure ? run.ListNewIssues().Prepend(run.Reason).Concat(places) : [])
         {
             output.WriteLine($"      {line}");
         }

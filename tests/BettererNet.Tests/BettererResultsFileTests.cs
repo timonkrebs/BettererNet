@@ -160,7 +160,7 @@ public sealed class BettererResultsFileTests : TestInDirectory
                 },
                 "No warnings": {
                   "samples/SampleProject/BadStuff.cs": [
-                    { "line": 14, "column": 20, "rule": "CS8603", "message": "Possible null reference return." }
+                    { "line": 14, "column": 20, "message": "CS8603: Possible null reference return." }
                   ]
                 },
                 "SampleTests.DoNotHaveInterfacePrefix_MatchesFound": [
@@ -178,7 +178,6 @@ public sealed class BettererResultsFileTests : TestInDirectory
     [InlineData("CS8602", "Dereference of a possibly null reference.")]
     [InlineData("WHITESPACE", "Fix whitespace formatting.")]
     [InlineData("no-unused-vars", "'x' is never used.")]
-    [InlineData("TODO1", "see TODO1: fix")] // "see" is not the severity that `dotnet format` puts there
     public async Task Version2_HasTheRuleInTheMessage_AndTheIssueIsStillKnown(string rule, string message)
     {
         Write(".betterer.results", $$"""

@@ -20,7 +20,7 @@ internal static class BettererResultsOverview
         var budget = test?.Budget is null ? string.Empty : FormattableString.Invariant($", budget: {test.Budget}");
         output.WriteLine($"  - {name}{owner}: {result}{spread}{budget}");
 
-        if (files.Count > 0 || issues.Exists(issue => issue.Rule is not null))
+        if (files.Count > 0 || issues.Exists(issue => issue.Rule is not null || issue.Message.ContainsAny(' ', '/')))
         {
             WriteRules(output, issues);
             WritePlaces(output, files, '/');

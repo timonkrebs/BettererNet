@@ -1,7 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace BettererNet;
 
@@ -9,7 +8,7 @@ namespace BettererNet;
 /// Reads and writes the results file: what each test found last, under the name of the test. The file is committed, so the
 /// same results always give the same text, and every issue has its own line, for diffs and merges.
 /// </summary>
-internal static partial class BettererResultsFile
+internal static class BettererResultsFile
 {
     public const string DefaultFileName = ".betterer.results";
 
@@ -80,7 +79,7 @@ internal static partial class BettererResultsFile
                 JsonValue number when number.TryGetValue(out double value) => new BettererNumber(value),
                 JsonArray names when names.All(IsText) => new BettererIssues(names.Select(name => new BettererIssue(name!.GetValue<string>()))),
                 JsonObject files when files.All(file => file.Value is JsonArray issues && issues.All(IsIssue)) =>
-                    new BettererIssues(files.SelectMany(file => file.Value!.AsArray(), (file, issue) => ReadIssue(file.Key, issue!, version))),
+                    new BettererIssues(files.SelectMany(file => file.Value!.AsArray(), (file, issue) => ReadIssue(file.Key, issue!))),
                 _ => new UnknownResult(result?.ToJsonString(JsonOptions) ?? "null"),
             };
         }
@@ -98,23 +97,15 @@ internal static partial class BettererResultsFile
             && (json["column"] is not { } column || IsNumber(column));
     }
 
-    private static BettererIssue ReadIssue(string file, JsonNode issue, string version)
+    // In version 2, the message starts with the rule: "CS8602: Dereference of a possibly null reference." So its text, by
+    // which issues are compared, is the same.
+    private static BettererIssue ReadIssue(string file, JsonNode issue) => new(issue["message"]!.GetValue<string>())
     {
-        var message = issue["message"]!.GetValue<string>();
-        var rule = issue["rule"]?.GetValue<string>();
-        if (version == "2" && RuleInMessage().Match(message) is { Success: true } match)
-        {
-            (rule, message) = (match.Groups["rule"].Value, message[match.Length..]);
-        }
-
-        return new BettererIssue(message)
-        {
-            File = file.Length == 0 ? null : file,
-            Line = issue["line"]?.GetValue<int>() ?? 0,
-            Column = issue["column"]?.GetValue<int>() ?? 0,
-            Rule = rule,
-        };
-    }
+        File = file.Length == 0 ? null : file,
+        Line = issue["line"]?.GetValue<int>() ?? 0,
+        Column = issue["column"]?.GetValue<int>() ?? 0,
+        Rule = issue["rule"]?.GetValue<string>(),
+    };
 
     // The JSON writer puts either everything on its own line or nothing.
     private static string Format(IReadOnlyDictionary<string, BettererResult> results)
@@ -147,11 +138,6 @@ internal static partial class BettererResultsFile
 
         static string Quote(string text) => $"\"{JsonEncodedText.Encode(text, Encoder)}\"";
     }
-
-    // Version 2 had the rule in the message, such as "CS8602: Dereference of a possibly null reference." Some findings of
-    // `dotnet format` had it twice, and the level: "IDE0040: warning IDE0040: Accessibility modifiers required".
-    [GeneratedRegex(@"^(?<rule>[A-Za-z]+\d+): ((hidden|info|warning|error) \k<rule>: )?")]
-    private static partial Regex RuleInMessage();
 
     /// <summary>
     /// A result of a kind that does not exist any more. Until its test replaces it, it stays in the file as it is.

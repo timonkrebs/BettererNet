@@ -19,8 +19,8 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
             ::error title=Betterer::TODOs is over budget: 3 issue(s) instead of at most 2
             ::error title=Betterer (TODOs)::c
             ::error title=Betterer::Coverage is over budget: 71.5 instead of at least 80.5
-            ::error title=Betterer::Seconds to start did not meet its goal of 0.5 by 2020-01-31
-            ::error title=Betterer::Layers did not meet its goal of 0 by 2020-01-31
+            ::error title=Betterer::Seconds to start did not meet its goal of 0.5 by 2020-01-31: 1.5
+            ::error title=Betterer::Layers did not meet its goal of 0 by 2020-01-31: 2 issue(s)
             ::error title=Betterer (Layers)::App.Price
             ::error title=Betterer::Hits per line failed: NaN cannot be compared with other numbers.
             """);

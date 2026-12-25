@@ -18,7 +18,7 @@ public static partial class BettererRegexTest
     /// <c>\r</c>.
     /// </param>
     /// <param name="includes">Globs of the files to search, such as <c>**/*.cs</c>.</param>
-    /// <param name="excludes">Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>.</param>
+    /// <param name="excludes">Globs of the files to leave out, besides everything in <c>bin</c> and <c>obj</c>.</param>
     /// <param name="directory">
     /// The directory to search, in which the globs start. Defaults to <see cref="BettererRunContext.BaseDirectory"/>.
     /// </param>

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace BettererNet;
 
 /// <summary>What a test measured: <see cref="BettererIssues"/> or a <see cref="BettererNumber"/>.</summary>
-public abstract class BettererResult
+internal abstract class BettererResult
 {
     private protected BettererResult()
     {
@@ -16,7 +16,7 @@ public abstract class BettererResult
 /// <summary>A number, such as the size of a file or the percentage of covered lines.</summary>
 /// <param name="value">The number.</param>
 /// <exception cref="ArgumentException">The value is no finite number, for example after a division by zero.</exception>
-public sealed class BettererNumber(double value) : BettererResult
+internal sealed class BettererNumber(double value) : BettererResult
 {
     /// <summary>The number.</summary>
     public double Value { get; } = double.IsFinite(value)
@@ -31,7 +31,7 @@ public sealed class BettererNumber(double value) : BettererResult
 
 /// <summary>A list of issues, such as warnings, or the names of types that break a rule.</summary>
 /// <param name="issues">What a test found.</param>
-public sealed class BettererIssues(IEnumerable<BettererIssue> issues) : BettererResult
+internal sealed class BettererIssues(IEnumerable<BettererIssue> issues) : BettererResult
 {
     /// <summary>The issues, sorted by file and position.</summary>
     public IReadOnlyList<BettererIssue> All { get; } =

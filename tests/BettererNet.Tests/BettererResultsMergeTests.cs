@@ -189,7 +189,7 @@ public sealed class BettererResultsMergeTests : TestInDirectory
                     { "line": 22, "column": 9, "rule": "CS8602", "message": "Dereference of a possibly null reference." }
                   ],
                   "b.cs": [
-                    { "line": 7, "column": 1, "rule": "CS8601", "message": "Possible null reference assignment." }
+                    { "line": 7, "column": 1, "message": "CS8601: Possible null reference assignment." }
                   ]
                 },
                 "custom": {"total":4}

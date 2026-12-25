@@ -34,7 +34,7 @@ public abstract class TestInDirectory : IDisposable
     }
 
     /// <summary>What is recorded for a test, or <c>null</c>.</summary>
-    protected BettererResult? Recorded(string test) => BettererResultsFile.Read(ResultsPath).GetValueOrDefault(test);
+    private protected BettererResult? Recorded(string test) => BettererResultsFile.Read(ResultsPath).GetValueOrDefault(test);
 
     /// <summary>Run a test, record its result as the command <c>start</c> does, and return how it ended.</summary>
     private protected async Task<BettererRunSummary> RunAsync(BettererTest test, bool update = false, bool isReadOnly = false)
