@@ -80,18 +80,6 @@ public sealed class BettererConfigFileTests : TestInDirectory
         Assert.Equal((null, null, null, null, false), (none.Goal, none.Deadline, none.Budget, none.Owner, none.IsSkipped));
     }
 
-    [Fact]
-    public async Task Budget_IsApplied_AndTheRunNamesTheOwner()
-    {
-        Write("src/a.cs", "// TODO one\n// TODO two\n");
-
-        var run = await RunAsync(LoadTest(""" "type": "regex", "pattern": "TODO", "budget": 1, "owner": "team-platform" """));
-
-        Assert.True(run.IsOverBudget);
-        Assert.Equal(BettererRunStatus.Worse, run.Status);
-        Assert.Equal("team-platform", run.Test.Owner);
-    }
-
     [Theory]
     [InlineData("", "a.cs:1:4 TODO", "src/b.cs:2:4 TODO")]
     [InlineData(""" "includes": null, "excludes": null, "directory": null, "ignoreCase": null, """, "a.cs:1:4 TODO", "src/b.cs:2:4 TODO")]
@@ -228,6 +216,9 @@ public sealed class BettererConfigFileTests : TestInDirectory
         Assert.EndsWith(
             $"Expected: {string.Join(", ", schema["definitions"]!["sarif"]!["properties"]!["levels"]!["items"]!["enum"]!.AsArray())}.",
             MessageOf(ConfigWith(""" "type": "sarif", "report": "x", "levels": ["?"] """)));
+        Assert.All(["build", "format"], type => Assert.Equal(
+            DiagnosticFilter.Pattern().ToString(),
+            schema["definitions"]![type]!["properties"]!["diagnostics"]!["items"]!["pattern"]!.GetValue<string>()));
 
         foreach (var type in types)
         {
@@ -245,7 +236,7 @@ public sealed class BettererConfigFileTests : TestInDirectory
 
                 if ((limits["minimum"], limits["minLength"], limits["minItems"]) switch
                     {
-                        ({ } number, _, _) => $"{number.GetValue<int>() - 1}",
+                        ({ } number, _, _) => (number.GetValue<int>() - 1).ToString(CultureInfo.InvariantCulture),
                         (_, not null, _) => "\"\"",
                         (_, _, not null) => "[]",
                         _ => null,

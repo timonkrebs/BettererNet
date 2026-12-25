@@ -78,12 +78,17 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         "a.cs:1:9 TODO, a.cs:7:1 TODO, b.cs:9 TODO, b.cs:11 TODO",
         "",
         "a.cs:1:9 TODO, b.cs:9 TODO")]
+    [InlineData( // one side only renamed a file
+        "a.cs:1 TODO",
+        "a.cs:1 TODO",
+        "b.cs:1 TODO",
+        "b.cs:1 TODO")]
     [InlineData( // names
         "App.A, App.B, App.C",
         "App.B, App.C, App.X",
         "App.A, App.C, App.X, App.Y",
         "App.C, App.X, App.Y")]
-    [InlineData( // a new test on both sides
+    [InlineData( // a test without issues, which gets some on both sides
         "",
         "a.cs:1 TODO, App.A, App.B",
         "b.cs:1 TODO, App.B, App.C",
@@ -150,7 +155,7 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         // Theirs has not updated BettererNet yet. It added b.cs, fixed CS8603 and measured the custom result again.
         Write("base", """
             { "version": 2, "results": {
-              "Custom": { "total": 5 },
+              "custom": { "total": 5 },
               "No warnings": { "a.cs": [
                 { "column": 9, "hash": "0", "length": 4, "line": 20, "message": "CS8602: Dereference of a possibly null reference." },
                 { "column": 9, "hash": "1", "length": 4, "line": 30, "message": "CS8603: Possible null reference return." } ] } } }
@@ -158,14 +163,14 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         Write("ours", """
             { "version": "3", "results": {
               "Coverage": 71.5,
-              "Custom": {"total":5},
+              "custom": {"total":5},
               "No warnings": { "a.cs": [
                 { "line": 22, "column": 9, "rule": "CS8602", "message": "Dereference of a possibly null reference." },
                 { "line": 32, "column": 9, "rule": "CS8603", "message": "Possible null reference return." } ] } } }
             """);
         Write("theirs", """
             { "version": 2, "results": {
-              "Custom": { "total": 4 },
+              "custom": { "total": 4 },
               "No warnings": {
                 "a.cs": [ { "column": 9, "hash": "0", "length": 4, "line": 20, "message": "CS8602: Dereference of a possibly null reference." } ],
                 "b.cs": [ { "column": 1, "hash": "2", "length": 4, "line": 7, "message": "CS8601: Possible null reference assignment." } ] } } }
@@ -179,7 +184,6 @@ public sealed class BettererResultsMergeTests : TestInDirectory
               "version": "3",
               "results": {
                 "Coverage": 71.5,
-                "Custom": {"total":4},
                 "No warnings": {
                   "a.cs": [
                     { "line": 22, "column": 9, "rule": "CS8602", "message": "Dereference of a possibly null reference." }
@@ -187,7 +191,8 @@ public sealed class BettererResultsMergeTests : TestInDirectory
                   "b.cs": [
                     { "line": 7, "column": 1, "rule": "CS8601", "message": "Possible null reference assignment." }
                   ]
-                }
+                },
+                "custom": {"total":4}
               }
             }
 

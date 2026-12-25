@@ -14,12 +14,12 @@ public sealed class BettererRoslynTestTests : TestInDirectory
 
         var kinds = await FindAsync(BettererRoslynTest.SyntaxQuery("classes", ["**/*.cs"], node => node is ClassDeclarationSyntax));
         var names = await FindAsync(BettererRoslynTest.SyntaxQuery(
-            "classes", ["*.cs"], node => node is ClassDeclarationSyntax, node => ((ClassDeclarationSyntax)node).Identifier.Text, directory: "src"));
+            "classes", ["*.cs", "obj/*.cs"], node => node is ClassDeclarationSyntax, node => ((ClassDeclarationSyntax)node).Identifier.Text, excludes: [], directory: "src"));
 
         Assert.Equal(
             ["src/Three.cs:1:1 ClassDeclaration", "src/Three.cs:1:12 ClassDeclaration", "src/Three.cs:2:5 ClassDeclaration"],
             kinds.Select(issue => issue.ToString()));
-        Assert.Equal(["A", "B", "C"], names.Select(issue => issue.Message));
+        Assert.Equal(["A", "B", "C", "D"], names.Select(issue => issue.Message));
     }
 
     [Fact]

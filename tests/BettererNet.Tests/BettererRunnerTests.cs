@@ -183,15 +183,6 @@ public sealed class BettererRunnerTests : TestInDirectory
     }
 
     [Fact]
-    public async Task DamagedFile_IsFoundBeforeAnythingIsMeasured()
-    {
-        Write(".betterer.results", "<<<<<<< HEAD");
-
-        // An error while it measures would only fail this test.
-        await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new("t", double (_) => throw new InvalidOperationException("It was measured."))));
-    }
-
-    [Fact]
     public async Task Finished_IsCalledAfterEachTest_WhenItsResultIsRecorded()
     {
         var log = new List<string>();

@@ -6,7 +6,7 @@ namespace BettererNet;
 /// </summary>
 /// <remarks>
 /// The results do not tell which of several equal issues in a file a branch fixed. The closest line decides, which can be
-/// wrong after large edits. The next run then finds an issue too many or too few in the baseline.
+/// wrong. The next run then finds an issue too many or too few in the baseline.
 /// </remarks>
 internal static class BettererResultsMerge
 {

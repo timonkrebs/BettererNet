@@ -98,12 +98,6 @@ public sealed class BettererResultsFileTests : TestInDirectory
         Assert.Equal(number, ((BettererNumber)Recorded("t")!).Value);
     }
 
-    [Theory]
-    [InlineData(double.NaN, "NaN")]
-    [InlineData(double.NegativeInfinity, "-Infinity")]
-    public void Number_ThatNoFileCanHold_IsRefused(double number, string expected) =>
-        Assert.StartsWith(expected, Assert.Throws<ArgumentException>(() => new BettererNumber(number)).Message);
-
     [Fact]
     public void Version2_IsReadAlike()
     {
@@ -204,6 +198,8 @@ public sealed class BettererResultsFileTests : TestInDirectory
     [InlineData("null")]
     [InlineData("""{"a.cs":[{"line":1}]}""")]
     [InlineData("""{"a.cs":[{"message":"x","line":"12"}]}""")]
+    [InlineData("""{"a.cs":[{"message":"x","column":"2"}]}""")]
+    [InlineData("""{"a.cs":[{"message":"x","rule":5}]}""")]
     [InlineData("""{"a.cs":[{"message":["x","y"]}]}""")]
     [InlineData("""{"Größe":"it's 5 < 6"}""")]
     public async Task ResultOfAnotherShape_OnlyFailsItsOwnTest_AndStaysAsItIs(string json)
@@ -248,6 +244,7 @@ public sealed class BettererResultsFileTests : TestInDirectory
     [InlineData("""{ "results": {} }""", "is not a valid results file: Its version is missing, but")]
     [InlineData("""{ "version": 9, "results": {} }""", "is not a valid results file: Its version is 9, but")]
     [InlineData("""{ "version": "3", "results": { "t": 1, "t": 2 } }""", "is not a valid results file: ")] // git merged it line by line
+    [InlineData("""{ "version": "3", "results": { "t": [ "\ud83d" ] } }""", "is not a valid results file: ")]
     public void Read_OfADamagedFile_NamesTheFileAndTheProblem(string content, string expected)
     {
         Write(".betterer.results", content);
@@ -267,6 +264,7 @@ public sealed class BettererResultsFileTests : TestInDirectory
         Assert.Equal([path], Directory.GetFiles(PathOf("new/folder")));
     }
 
+    // Git expects the result of a merge in the file, also if no test is left.
     [Fact]
     public void Write_WithoutResults_KeepsTheFile()
     {

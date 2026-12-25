@@ -24,8 +24,8 @@ public sealed class BettererRunContext
     /// match a file.
     /// </param>
     /// <param name="excludes">
-    /// Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>. The results file and the folder
-    /// <c>.git</c> are always left out.
+    /// Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>. Files with the name
+    /// <c>.betterer.results</c> and those in a folder <c>.git</c> are always left out.
     /// </param>
     /// <param name="directory">The directory to search, in which the globs start. Defaults to <see cref="BaseDirectory"/>.</param>
     /// <returns>The full paths, in the same order on every machine.</returns>

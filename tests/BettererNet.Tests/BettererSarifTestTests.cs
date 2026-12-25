@@ -7,13 +7,15 @@ public sealed class BettererSarifTestTests : TestInDirectory
     // In a folder of its own, to show that relative paths in it start in the base directory.
     private const string Report = "out/report.sarif";
 
+    // Two tools wrote it, and only the second one found something. The C# compiler can declare a rule twice, such as IDE0073.
     private void WriteReport(params IEnumerable<string> results) => Write(Report, $$"""
         {
           "version": "2.1.0",
           "runs": [
+            { "results": [] },
             {
               "tool": {
-                "driver": { "name": "A", "rules": [ { "id": "Note", "defaultConfiguration": { "level": "note" } }, { "id": "Plain" } ] },
+                "driver": { "name": "A", "rules": [ { "id": "Note", "defaultConfiguration": { "level": "note" } }, { "id": "Plain" }, { "id": "Plain" } ] },
                 "extensions": [ { "name": "B", "rules": [ { "id": "Error", "defaultConfiguration": { "level": "error" } } ] } ]
               },
               "results": [ {{string.Join(", ", results)}} ]
@@ -136,7 +138,8 @@ public sealed class BettererSarifTestTests : TestInDirectory
     public async Task EveryResult_Counts()
     {
         const string rule = """ "ruleId": "CS8602" """;
-        WriteReport(Result(rule, region: """{ "startLine": 1, "endColumn": 2 }"""), Result(rule, region: """{ "startLine": 1, "endColumn": 4 }"""));
+        var (first, second) = (Result(rule, region: """{ "startLine": 1, "endColumn": 2 }"""), Result(rule, region: """{ "startLine": 1, "endColumn": 4 }"""));
+        WriteReport(first, second, first); // the last one is a copy, for example from the build for another target framework
 
         Assert.Equal(["A.cs:1 CS8602: m [warning]", "A.cs:1 CS8602: m [warning]"], await ListAsync());
     }

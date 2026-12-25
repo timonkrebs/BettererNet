@@ -199,9 +199,11 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
   because the compiler can only write one.
 - The build has to succeed. Warnings that `TreatWarningsAsErrors` turns into errors break it, so list the ones to track in
   `WarningsNotAsErrors`.
-- Use the same SDK on every machine, because a newer one can report more. A `global.json` pins it.
+- Use the same SDK on every machine, because a newer one can report more. A `global.json` pins it. The test needs at
+  least SDK 7.0.400.
 - Files from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
-- F# and the warnings of NuGet, MSBuild and the SDK, such as `NU1903`, are not covered.
+- F#, Razor views without the source generator (as before .NET 6), and the warnings of NuGet, MSBuild and the SDK, such as
+  `NU1903`, are not covered.
 - Do not run it inside of `dotnet test`. The files that it wants to write can be in use there. Use the command line or
   a script.
 
@@ -247,8 +249,9 @@ BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml")
 
 - This uses coverlet. For the collector of Microsoft, write `--collect "Code Coverage;Format=cobertura"`.
 - Several test projects write a report each. Merge them with
-  [`dotnet-coverage`](https://learn.microsoft.com/dotnet/core/additional-tools/dotnet-coverage) instead of `cp`:
-  `dotnet-coverage merge "coverage/*/*.cobertura.xml" -f cobertura -o coverage.cobertura.xml`.
+  [ReportGenerator](https://github.com/danielpalme/ReportGenerator) instead of `cp`. This writes `coverage/Cobertura.xml`:
+  `reportgenerator "-reports:coverage/*/*.cobertura.xml" -targetdir:coverage -reporttypes:Cobertura`.
+  `dotnet-coverage` takes files with the same name in two projects, such as `Program.cs`, for one.
 - Generated code in `obj` does not count.
 - Leave coverlet's option `UseSourceLink` off. With it, the paths contain the hash of the commit, so every commit makes
   all lines new.
@@ -290,7 +293,7 @@ unless you ask for `<ErrorLog>analysis.sarif,version=2.1</ErrorLog>`.
 ### Architecture
 
 Every type that breaks a rule is an issue. A rule that selects no types fails, because somebody may have renamed a
-namespace. This needs the package `BettererNet.NetArchTest`.
+namespace. Only rules about slices are not checked for that. This needs the package `BettererNet.NetArchTest`.
 
 ```csharp
 BettererArchTest.Create("Domain does not know the database", () => Types.InAssembly(typeof(Order).Assembly)
@@ -429,16 +432,18 @@ betterernet init --automerge
 ```
 
 This adds the results file to `.gitattributes`, which you commit, and tells git in your clone to merge with this command.
-Everybody else has to run it once, too. Git starts the command as you did, so with a tool manifest that is
-`dotnet betterernet init --automerge`, and with a script `dotnet betterer.cs -- init --automerge`. It runs at the top of the
-repository, so the tool manifest has to be there.
+Everybody else has to run it once, too. If a test project sets a `ResultsPath`, name that file with `--results`.
+
+Git starts the command as you did, so with a tool manifest that is `dotnet betterernet init --automerge`, and with a
+script `dotnet betterer.cs -- init --automerge`. It runs at the top of the repository, so the tool manifest has to be
+there.
 
 For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
 - Of two numbers, the one that is further from the base wins, or the base if they moved in opposite directions.
 - Without a base, `betterernet merge <ours> <theirs>` keeps the issues that both have, and the smaller number.
-- Of several equal issues in a file, the closest line decides which one a branch fixed. After large edits that can be
-  wrong. `betterernet ci` then fails on the merged branch, and `betterernet start --update` corrects the file.
+- Of several equal issues in a file, the closest line decides which one a branch fixed. That can be wrong. Then
+  `betterernet ci` fails on the merged branch, and `betterernet start --update` corrects the file.
 
 ## Reports
 

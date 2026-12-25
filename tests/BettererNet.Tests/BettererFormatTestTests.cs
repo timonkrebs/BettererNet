@@ -58,18 +58,21 @@ public sealed class BettererFormatTestTests : TestInDirectory
         Assert.Equal(new BettererIssue("Sort imports.") { File = "src/Other.cs", Line = 3, Column = 2, Rule = "IMPORTS" }, Assert.Single(issues));
     }
 
-    [Fact]
-    public async Task FindingOfAnAnalyzer_HasItsLevel_AndNeitherLevelNorRuleInTheMessage()
+    [Theory]
+    [InlineData("hidden", "none")]
+    [InlineData("info", "note")]
+    [InlineData("error", "error")]
+    public async Task FindingOfAnAnalyzer_HasItsLevel_AndNeitherLevelNorRuleInTheMessage(string severity, string level)
     {
         // In front of what an analyzer says, dotnet format writes the severity and the rule.
-        Write(Report, """
+        Write(Report, $$"""
             [ { "FileName": "A.cs", "FilePath": "A.cs", "FileChanges": [
-              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "error IDE0040: Accessibility modifiers required" } ] } ]
+              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "{{severity}} IDE0040: Accessibility modifiers required. Add them" } ] } ]
             """);
 
         var issue = Assert.Single(await FindAsync(Test));
 
-        Assert.Equal(new BettererIssue("Accessibility modifiers required") { File = "A.cs", Line = 8, Column = 9, Rule = "IDE0040", Level = "error" }, issue);
+        Assert.Equal(new BettererIssue("Accessibility modifiers required. Add them") { File = "A.cs", Line = 8, Column = 9, Rule = "IDE0040", Level = level }, issue);
     }
 
     [Fact]
@@ -79,7 +82,8 @@ public sealed class BettererFormatTestTests : TestInDirectory
         Write(Report, """
             [ { "FileName": "A.cs", "FilePath": "A.cs", "FileChanges": [
               { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "IMPORTS", "FormatDescription": "Fix imports ordering." },
-              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "warning IDE0040: Accessibility modifiers required" } ] } ]
+              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "warning IDE0040: Accessibility modifiers required" },
+              { "LineNumber": 9, "CharNumber": 5, "DiagnosticId": "xUnit1004", "FormatDescription": "info xUnit1004: Test methods should not be skipped" } ] } ]
             """);
         Write(".betterer.results", """
             {
@@ -88,7 +92,8 @@ public sealed class BettererFormatTestTests : TestInDirectory
                 "format": {
                   "A.cs": [
                     { "column": 1, "hash": "0", "length": 0, "line": 1, "message": "IMPORTS: Fix imports ordering." },
-                    { "column": 9, "hash": "ad5a908c691d7389", "length": 0, "line": 8, "message": "IDE0040: warning IDE0040: Accessibility modifiers required" }
+                    { "column": 9, "hash": "ad5a908c691d7389", "length": 0, "line": 8, "message": "IDE0040: warning IDE0040: Accessibility modifiers required" },
+                    { "column": 5, "hash": "0", "length": 0, "line": 9, "message": "xUnit1004: info xUnit1004: Test methods should not be skipped" }
                   ]
                 }
               }
@@ -115,10 +120,15 @@ public sealed class BettererFormatTestTests : TestInDirectory
     [Fact]
     public async Task ProjectWithSeveralTargetFrameworks_HasEachFindingOnce()
     {
-        const string finding = """{ "LineNumber": 1, "CharNumber": 7, "DiagnosticId": "IDE0040", "FormatDescription": "info IDE0040: Accessibility modifiers required" }""";
-        Write(Report, $$"""[ { "FilePath": "A.cs", "FileChanges": [ {{finding}}, {{finding}} ] } ]""");
+        // The run for the first one sees the changes of whitespace, so its lines are different. Line 8 is only compiled for the second.
+        Write(Report, $"[ {Finding("net10.0", 3)}, {Finding("net9.0", 2)}, {Finding("net9.0", 8)} ]");
 
-        Assert.Single(await FindAsync(Test));
+        Assert.Equal([2, 8], (await FindAsync(Test)).Select(issue => issue.Line));
+
+        static string Finding(string framework, int line) => $$"""
+            { "DocumentId": { "Id": "{{framework}}" }, "FilePath": "A.cs", "FileChanges": [
+              { "LineNumber": {{line}}, "DiagnosticId": "IDE0040", "FormatDescription": "info IDE0040: Accessibility modifiers required" } ] }
+            """;
     }
 
     [Fact]

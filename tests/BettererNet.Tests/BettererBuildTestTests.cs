@@ -48,6 +48,14 @@ public sealed class BettererBuildTestTests : TestInDirectory
         const string nullable = $"{Lib}/Lib.cs:3:40 CS8602: Dereference of a possibly null reference.";
         const string unused = $"{Lib}/Shared.cs:1:31 CS0219: The variable 'unused' is assigned but its value is never used"; // in both projects
 
+        // With a remote, SourceLink writes a file for the compiler after each commit, here some time after the report was requested.
+        Write("Directory.Build.props", """
+            <Project><Target Name="Wait" BeforeTargets="_GenerateSourceLinkFile"><Exec Command="dotnet --version" /></Target></Project>
+            """);
+        Write(".git/HEAD", "ref: refs/heads/main");
+        Write(".git/refs/heads/main", new string('1', 40));
+        Write(".git/config", "[remote \"origin\"]\n\turl = https://github.com/owner/name.git");
+
         var first = await RunAsync(test);
         Assert.Equal(BettererRunStatus.New, first.Status);
         Assert.Equal([basic, nullable, unused], ListIssues(first));
@@ -90,7 +98,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         BettererTest[] tests =
         [
             BettererBuildTest.Create("Warnings", Lib),
-            BettererBuildTest.Create("Nullable", $"{Lib}/", ["nullable"]),
+            BettererBuildTest.Create("Nullable", $"{Lib}/", ["Nullable"]),
             BettererBuildTest.Create("Others", PathOf(Lib), ["CA1822", "ca101*"]),
             BettererBuildTest.Create("Release", Lib, ["CS0219"], "Release"),
         ];
@@ -130,6 +138,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(all, await FindRulesAsync());
 
         settings = Write("Directory.Build.props", "<Project><PropertyGroup><NoWarn>CS0219</NoWarn></PropertyGroup></Project>");
+        File.SetLastWriteTimeUtc(settings, saved);
         Assert.Equal(onlyNullable, await FindRulesAsync());
         File.Delete(settings);
         Assert.Equal(all, await FindRulesAsync());
@@ -141,12 +150,18 @@ public sealed class BettererBuildTestTests : TestInDirectory
         File.SetLastWriteTimeUtc(source, saved);
         Assert.Equal(all, await FindRulesAsync());
 
-        // Somebody saves a file while the compiler runs, but after it has read the file.
+        // Somebody replaces a file and restores it later, with its old time.
+        Write($"{Lib}/Shared.cs", "class Shared;");
+        Assert.Equal(onlyNullable, await FindRulesAsync());
+        File.SetLastWriteTimeUtc(Write($"{Lib}/Shared.cs", "class Shared { void M() { int unused = 1; } }"), saved);
+        Assert.Equal(all, await FindRulesAsync());
+
+        // Somebody saves a file while the compiler runs, but after MSBuild has read the file.
         Write($"{Lib}/Other.cs", "class Other;");
         Assert.Equal(all, await FindRulesAsync());
-        Write($"{Lib}/Lib.cs", "class Lib;");
-        File.SetLastWriteTimeUtc(source, File.GetLastWriteTimeUtc(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll")).AddMilliseconds(-10));
-        Assert.Equal(["CS0219"], await FindRulesAsync());
+        settings = Write($"{Lib}/Lib.csproj", File.ReadAllText(PathOf($"{Lib}/Lib.csproj")).Replace("<Nullable>", "<NoWarn>CS0219</NoWarn><Nullable>"));
+        File.SetLastWriteTimeUtc(settings, File.GetLastWriteTimeUtc(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll")).AddMilliseconds(-10));
+        Assert.Equal(onlyNullable, await FindRulesAsync());
 
         async Task<IEnumerable<string?>> FindRulesAsync() =>
             (await FindAsync(BettererBuildTest.Create("Warnings", Lib))).Select(issue => issue.Rule);
@@ -279,7 +294,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         {
             WorkingDirectory = Root,
             RedirectStandardOutput = true,
-            Environment = { ["DOTNET_CLI_UI_LANGUAGE"] = "de", ["MSBUILDTERMINALLOGGER"] = "on" },
+            Environment = { ["DOTNET_CLI_UI_LANGUAGE"] = "de", ["PreferredUILang"] = "de", ["MSBUILDTERMINALLOGGER"] = "on" },
         })!;
         var output = await tool.StandardOutput.ReadToEndAsync();
         await tool.WaitForExitAsync();

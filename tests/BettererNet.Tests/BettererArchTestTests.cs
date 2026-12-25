@@ -34,10 +34,12 @@ public sealed class BettererArchTestTests : TestInDirectory
     [Fact]
     public async Task RuleThatSelectsNoTypes_Fails_InsteadOfLookingClean()
     {
-        var run = await RunAsync(BettererArchTest.Create("nothing", () =>
+        var namespaces = await RunAsync(BettererArchTest.Create("no namespace", () =>
             Types.InAssembly(typeof(BettererArchTestTests).Assembly).That().ResideInNamespace("Renamed").Should().BePublic().GetResult()));
+        var assemblies = await RunAsync(BettererArchTest.Create("no assembly", () => Types.InAssemblies([]).Should().BePublic().GetResult()));
 
-        Assert.Equal("failed: The rule selects no types, so it checks nothing.", run.Reason);
+        Assert.Equal("failed: The rule selects no types, so it checks nothing.", namespaces.Reason);
+        Assert.Equal(namespaces.Reason, assemblies.Reason);
     }
 
     // For these rules, NetArchTest does not tell which types it has selected.

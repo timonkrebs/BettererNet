@@ -81,9 +81,9 @@ public sealed class BettererCommandsTests : TestInDirectory
         Write("my app/A.cs", "// TODO");
         _tool = "dotnet betterernet"; // as a local tool
 
-        Assert.Equal(1, await new BettererCommands([], _output, _error, Root, tool: _tool).RunAsync(["ci", "-c", "my app/betterer.json", "-r", "x.results"]));
+        Assert.Equal(1, await new BettererCommands([], _output, _error, Root, tool: _tool).RunAsync(["ci", "-c", "my app/betterer.json", "-r", "my x.results"]));
 
-        Assert.Contains("Run `dotnet betterernet start --config \"my app/betterer.json\" --results x.results` and commit", _output.ToString());
+        Assert.Contains("Run `dotnet betterernet start --config \"my app/betterer.json\" --results \"my x.results\"` and commit", _output.ToString());
     }
 
     // The next one can take minutes.
@@ -241,6 +241,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     [Theory]
     [InlineData("merge ours missing")]
     [InlineData("merge base ours missing")]
+    [InlineData("merge missing ours base")] // what one of them fixed would come back
     public async Task Merge_WithAFileThatDoesNotExist_Fails(string args)
     {
         var ours = Record("ours", ("a", 1));
@@ -254,6 +255,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     [Fact]
     public async Task PathsOnTheCommandLine_StartInTheCurrentDirectory()
     {
+        Directory.CreateDirectory(PathOf(".git"));
         Write("app/betterer.json", """{ "results": "other.results", "tests": { "TODOs": { "type": "regex", "pattern": "TODO" } } }""");
         Write("app/A.cs", "// TODO");
 
@@ -261,6 +263,7 @@ public sealed class BettererCommandsTests : TestInDirectory
 
         Assert.Equal(["my.md", "my.results", "my.sarif"], Directory.GetFiles(PathOf("out")).Select(Path.GetFileName).Order());
         Assert.Equal("A.cs", ((BettererIssues)BettererResultsFile.Read(PathOf("out/my.results"))["TODOs"]).All[0].File);
+        Assert.Contains("\"app/A.cs\"", File.ReadAllText(PathOf("out/my.sarif"))); // from the root of the repository
         Assert.Equal(2, Directory.GetFiles(PathOf("app")).Length);
     }
 
@@ -271,7 +274,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     {
         Directory.CreateDirectory(PathOf("folder"));
 
-        Assert.Equal(2, await CallAsync($"start {option} folder", Number("a", 1)));
+        Assert.Equal(2, await CallAsync($"ci {option} folder", Number("a", 1)));
 
         Assert.Contains(PathOf("folder"), _error.ToString());
     }
@@ -280,6 +283,8 @@ public sealed class BettererCommandsTests : TestInDirectory
     public async Task Precommit_AddsTheResultsFile_UnlessATestFails()
     {
         Git("init --quiet");
+        Assert.Equal(0, await CallAsync("precommit", Number("a", 1) with { IsSkipped = true })); // without a results file
+
         Write("app/A.cs", "// TODO");
         Write("app/betterer.json", Todos);
         Write("app/.betterer.results", """{ "version": "3", "results": { "TODOs": [] } }""");
@@ -339,6 +344,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     [InlineData("init --automerge --config app/betterer.json", "app/.betterer.results")]
     [InlineData("init --automerge --config custom.json", "baseline/custom.results")]
     [InlineData("init --automerge --config custom.json", "my results.json")]
+    [InlineData("init --automerge --results tests.results", "tests.results")]
     public async Task Init_Automerge_LetsGitMergeTheResults_AlsoIfItRunsTwice(string args, string results)
     {
         Git("init --quiet");
@@ -347,7 +353,8 @@ public sealed class BettererCommandsTests : TestInDirectory
         var attributes = Path.Combine(Path.GetDirectoryName(PathOf(results))!, ".gitattributes");
 
         Assert.Equal(0, await CallAsync(args));
-        var written = File.ReadAllText(attributes);
+        var written = File.ReadAllText(attributes).ReplaceLineEndings("\r\n"); // as git checks it out on Windows
+        File.WriteAllText(attributes, written);
         Assert.Equal(0, await CallAsync(args));
 
         Assert.Equal(written, File.ReadAllText(attributes));
@@ -385,20 +392,23 @@ public sealed class BettererCommandsTests : TestInDirectory
     }
 
     [Fact]
-    public async Task AScript_AddsItsTestsToTheConfigurationNextToIt()
+    public async Task AScript_AddsItsTestsToTheConfiguration_AndTheirPathsStartThere()
     {
-        _script = PathOf("tools/betterer.cs");
+        _script = PathOf("betterer.cs");
         Write("tools/betterer.json", Todos);
         Write("tools/A.cs", "// TODO");
         var files = new BettererTest("Files", context => [new("found") { File = Directory.GetFiles(context.BaseDirectory, "*.cs")[0] }]);
 
-        Assert.Equal(1, await CallAsync("ci", files));
-        Assert.Contains("is out of date for 2 test(s): TODOs, Files. Run `dotnet tools/betterer.cs -- start` and commit", _output.ToString());
+        Assert.Equal(1, await CallAsync("ci -c tools/betterer.json", files));
+        Assert.Contains("is out of date for 2 test(s): TODOs, Files. Run `dotnet betterer.cs -- start --config tools/betterer.json` and commit", _output.ToString());
 
-        Assert.Equal(0, await CallAsync("start", files));
+        Assert.Equal(0, await CallAsync("start -c tools/betterer.json", files));
         var recorded = BettererResultsFile.Read(PathOf("tools/.betterer.results"));
         Assert.Equal(["Files", "TODOs"], recorded.Keys);
         Assert.All(recorded.Values, result => Assert.Equal("A.cs", ((BettererIssues)result).All[0].File));
+
+        Assert.Equal(0, await CallAsync("--help"));
+        Assert.Contains("Usage: dotnet betterer.cs -- [command] [options]", _output.ToString());
     }
 
     [Fact]
@@ -437,6 +447,9 @@ public sealed class BettererCommandsTests : TestInDirectory
         Directory.Move(PathOf("new"), PathOf("repo/src/new")); // the only event is about the folder
         await watch.WaitForAsync("[worse] TODOs: 0 -> 1");
 
+        File.Delete(PathOf("repo/src/new/b.txt"));
+        await watch.WaitForAsync("[same] TODOs: 0");
+
         Write("repo/app/betterer.json", "{");
         await watch.WaitForAsync("is not valid.");
 
@@ -472,21 +485,24 @@ public sealed class BettererCommandsTests : TestInDirectory
         await Task.Delay(1000); // a change starts a run after 300 ms
         Assert.Equal(1, runs);
 
-        Write("A.cs");
+        Write(".editorconfig"); // only folders that start with a dot do not count
+        Write(".globalconfig");
         await watch.WaitForAsync("Waiting for changes.");
-        Assert.NotEqual(1, runs);
+
+        await Task.Delay(1000); // however much changes, one more run is enough
+        Assert.Equal(2, runs);
     }
 
     [Fact]
     public async Task Watch_IgnoresTheResultsFile_AfterTheConfigurationNamedAnother()
     {
-        Directory.CreateDirectory(PathOf(".git"));
-        Write("betterer.json", "{}");
+        Directory.CreateDirectory(PathOf("repo/.git"));
+        Write("repo/betterer.json", "{}");
         var runs = 0;
-        await using var watch = new Watch(Root, "--update", new BettererTest("Runs", _ => ++runs));
+        await using var watch = new Watch(PathOf("elsewhere"), "--update -c ../repo/betterer.json", new BettererTest("Runs", _ => ++runs));
         await watch.WaitForAsync("[new] Runs: 1");
 
-        File.Move(Write(".git/new", """{ "results": "other.results" }"""), PathOf("betterer.json"), overwrite: true); // a single change
+        File.Move(Write("repo/.git/new", """{ "results": "other.results" }"""), PathOf("repo/betterer.json"), overwrite: true); // a single change
         await watch.WaitForAsync("[new] Runs: 2");
 
         await Task.Delay(1000);

@@ -107,9 +107,9 @@ public sealed class BettererRegexTestTests : TestInDirectory
     [Fact]
     public async Task LongMatch_BecomesOneShortLine()
     {
-        Write("a.cs", $"/* one\r\n\t two   three {new string('x', 100)} */");
+        Write("a.cs", $"  /* one\r\n\t two   three {new string('x', 100)} */");
 
-        var issue = Assert.Single(await FindAsync(BettererRegexTest.Create("comments", @"/\*[^*]*\*/", ["**/*.cs"])));
+        var issue = Assert.Single(await FindAsync(BettererRegexTest.Create("comments", @"\s*/\*[^*]*\*/", ["**/*.cs"])));
 
         Assert.Equal($"/* one two three {new string('x', 60)}...", issue.Message);
     }

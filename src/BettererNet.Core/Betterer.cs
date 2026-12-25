@@ -47,7 +47,7 @@ public sealed class Betterer
     {
         var baseDirectory = Path.IsPathFullyQualified(BaseDirectory)
             ? BaseDirectory
-            : Path.GetFullPath(BaseDirectory, BettererProjectDirectory.Find(callerFile));
+            : Path.GetFullPath(BaseDirectory, BettererProjectDirectory.Find(callerFile, AppContext.BaseDirectory));
         var resultsPath = Path.GetFullPath(ResultsPath, baseDirectory);
 
         var place = $"{callerFile}:{callerLine}";

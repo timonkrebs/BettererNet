@@ -13,12 +13,12 @@ public static class BettererArchTest
     private static IEnumerable<string> Check(TestResult result)
     {
         // A rule for slices never says how many types it loaded and selected.
-        if (result.LoadedTypes.Any() && !result.SelectedTypesForTesting.Any())
+        if (!result.LoadedAssemblies.Any() || (result.LoadedTypes.Any() && !result.SelectedTypesForTesting.Any()))
         {
             throw new InvalidOperationException("The rule selects no types, so it checks nothing.");
         }
 
         // NetArchTest separates a nested type with a slash, but reflection and the documentation of .NET with a plus.
-        return result.FailingTypes?.Select(type => type.FullName.Replace('/', '+')) ?? [];
+        return result.FailingTypes.Select(type => type.FullName.Replace('/', '+'));
     }
 }

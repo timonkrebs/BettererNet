@@ -37,8 +37,8 @@ internal sealed partial class DiagnosticFilter
         }
     }
 
-    public bool Includes(string? id) => _patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id ?? string.Empty));
+    public bool Includes(string? id) => _patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id));
 
     [GeneratedRegex(@"^(?!\d)[\w*]+$")]
-    private static partial Regex Pattern();
+    internal static partial Regex Pattern();
 }

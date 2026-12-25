@@ -44,30 +44,22 @@ public abstract class ReporterTest : TestInDirectory
             """);
         var known = new BettererIssue("Possible null reference return.") { File = "src/A.cs", Line = 7, Column = 9, Rule = "CS8603" };
 
-        // Reports look the same on every machine, so none of them may show a decimal comma.
-        var culture = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-        try
-        {
-            return await ReportAsync(reporter,
-            [
-                new("Nullable warnings", _ => [known, known with { File = "src/B.cs", Line = 14, Column = 20 }]) { Owner = "@platform" },
-                new("Installer in MB", _ => 4.25),
-                new("TODOs", _ => ["a", "b", "c"]) { Budget = 2 },
-                new("Coverage", _ => 71.5) { BiggerIsBetter = true, Budget = 80.5 },
-                new("Seconds to start", _ => 1.5) { Goal = 0.5, Deadline = new(2020, 1, 31) },
-                new("Layers", _ => ["App.Order", "App.Price"]) { Goal = 0, Deadline = new(2020, 1, 31) },
-                new("Hits per line", _ => 0 / 0d),
-                new("Goto", _ => ["Program.Main"]),
-                new("Async void", _ => 7),
-                new("Suppressions", _ => 4),
-                new("Console", _ => 0) { Goal = 0 },
-                new("Format", _ => 1) { IsSkipped = true },
-            ]);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = culture;
-        }
+        // Reports look the same on every machine, so none of them may show a decimal comma. It ends with this async method.
+        CultureInfo.CurrentCulture = new CultureInfo(string.Empty) { NumberFormat = { NumberDecimalSeparator = "," } };
+        return await ReportAsync(reporter,
+        [
+            new("Nullable warnings", _ => [known, known with { File = "src/B.cs", Line = 14, Column = 20 }]) { Owner = "@platform" },
+            new("Installer in MB", _ => 4.25),
+            new("TODOs", _ => ["a", "b", "c"]) { Budget = 2 },
+            new("Coverage", _ => 71.5) { BiggerIsBetter = true, Budget = 80.5 },
+            new("Seconds to start", _ => 1.5) { Goal = 0.5, Deadline = new(2020, 1, 31) },
+            new("Layers", _ => ["App.Order", "App.Price"]) { Goal = 0, Deadline = new(2020, 1, 31) },
+            new("Hits per line", _ => 0 / 0d),
+            new("Goto", _ => ["Program.Main"]),
+            new("Async void", _ => 7),
+            new("Suppressions", _ => 4),
+            new("Console", _ => 0) { Goal = 0 },
+            new("Format", _ => 1) { IsSkipped = true },
+        ]);
     }
 }

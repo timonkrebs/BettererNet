@@ -15,7 +15,7 @@ public sealed class BettererCoverageTestTests : TestInDirectory
 
     private void WriteReportFor(string source, string fileName) => WriteReport(
         $"""<class name="A" filename="{fileName}"><lines><line number="4" hits="0"/></lines></class>""",
-        $"<sources><source>{source}</source></sources>");
+        $"<sources><source>/elsewhere/</source><source>{source}</source></sources>");
 
     [Fact]
     public async Task EveryUncoveredLine_IsAnIssue()
@@ -52,6 +52,7 @@ public sealed class BettererCoverageTestTests : TestInDirectory
             (Root, Path.Combine("App", "Order.cs")), // coverlet, as soon as there are two
             (root, file[root.Length..]), // coverlet, while only one file is covered
             (string.Empty, file), // the collector of Microsoft
+            ("App", "Order.cs"), // relative
         ];
 
         foreach (var (source, fileName) in reports)
@@ -105,12 +106,12 @@ public sealed class BettererCoverageTestTests : TestInDirectory
     public async Task GeneratedCode_IsLeftOut()
     {
         WriteReport("""
-            <class name="A" filename="App/A.cs"><lines><line number="1" hits="0"/></lines></class>
+            <class name="A" filename="App/myobj/A.cs"><lines><line number="1" hits="0"/></lines></class>
             <class name="B" filename="App/obj/Debug/net10.0/B.g.cs"><lines><line number="1" hits="0"/></lines></class>
             <class name="C" filename="obj\Debug\net10.0\C.g.cs"><lines><line number="1" hits="0"/></lines></class>
             """);
 
-        Assert.Equal("App/A.cs", Assert.Single(await FindAsync(Test)).File);
+        Assert.Equal("App/myobj/A.cs", Assert.Single(await FindAsync(Test)).File);
     }
 
     [Fact]

@@ -66,13 +66,16 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
         Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", Output.ToString());
     }
 
-    [Fact]
-    public async Task SummaryThatCannotBeWritten_DoesNotStopTheRun()
+    // In a container, the variable can name a file that only exists outside, or one of another user. The other reports
+    // still have to be written.
+    [Theory]
+    [InlineData("missing/summary.md")]
+    [InlineData("")] // access to the folder itself is denied, too
+    public async Task SummaryThatCannotBeWritten_IsAWarning(string path)
     {
-        // In a container, the variable can name a file that only exists outside. The other reports still have to be written.
-        var reporter = new BettererGitHubActionsReporter(Output, Root, PathOf("missing/summary.md"));
+        await ReportAsync(new BettererGitHubActionsReporter(Output, Root, PathOf(path)), [new("Coverage", _ => 3)]);
 
-        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", _ => 3)])));
+        Assert.StartsWith("::warning title=Betterer::Cannot write the summary. ", Output.ToString());
     }
 
     [Fact]

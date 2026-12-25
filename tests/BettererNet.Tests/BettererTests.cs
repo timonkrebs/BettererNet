@@ -222,6 +222,7 @@ public sealed class BettererTests : TestInDirectory
         var error = new FileNotFoundException("no report");
 
         Assert.Same(error, await Assert.ThrowsAsync<FileNotFoundException>(() => Check(new("Count", double (_) => throw error))));
+        Assert.Contains(nameof(ErrorInATest_IsThrownAsItIs), error.StackTrace); // the line that failed
         Assert.False(File.Exists(ResultsPath));
     }
 
@@ -284,7 +285,7 @@ public sealed class BettererTests : TestInDirectory
         Write("src/Order.cs", "// TODO");
 
         // A relative one starts at the test project, although the tests run in the build output.
-        var directory = isFull ? Root : Path.GetRelativePath(BettererProjectDirectory.Find(""), Root);
+        var directory = isFull ? Root : Path.GetRelativePath(BettererProjectDirectory.Find("", AppContext.BaseDirectory), Root);
         await new Betterer { BaseDirectory = directory, Variable = _ => null }.AssertAsync(
             BettererRegexTest.Create("Todos", "TODO", ["**/*.cs"]), allowFirstFailure: true);
 
@@ -348,8 +349,23 @@ public sealed class BettererTests : TestInDirectory
     }
 
     [Fact]
+    public void Variables_AreThoseOfTheEnvironment() => Assert.Equal(Environment.GetEnvironmentVariable("PATH"), new Betterer().Variable("PATH"));
+
+    [Fact]
     public void ProjectDirectory_IsTheDirectoryOfTheProjectFile() =>
-        Assert.True(File.Exists(Path.Combine(BettererProjectDirectory.Find(""), "BettererNet.Tests.csproj")));
+        Assert.True(File.Exists(Path.Combine(BettererProjectDirectory.Find("", AppContext.BaseDirectory), "BettererNet.Tests.csproj")));
+
+    // With the artifacts layout of the SDK, for example.
+    [Fact]
+    public void ProjectDirectory_IsFoundByTheSourceFile_IfTheOutputIsElsewhere()
+    {
+        Write("App.Tests/App.Tests.csproj");
+        var source = Write("App.Tests/Orders/OrderTests.cs");
+        var output = Path.GetDirectoryName(Write("artifacts/bin/App.Tests/debug/App.Tests.dll"))!;
+
+        Assert.Equal(PathOf("App.Tests"), BettererProjectDirectory.Find(source, output));
+        Assert.Equal(PathOf("App.Tests"), BettererProjectDirectory.Find("/_/App.Tests/Orders/OrderTests.cs", output)); // a CI build
+    }
 
     private sealed class BlockedContext : SynchronizationContext
     {

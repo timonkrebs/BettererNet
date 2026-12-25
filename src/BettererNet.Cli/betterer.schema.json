@@ -110,7 +110,7 @@
         "diagnostics": {
           "description": "The IDs to look for, e.g. CA1822 or CA18*, or nullable for all warnings about nullable reference types. They count even if they are only suggestions. Defaults to all warnings.",
           "type": "array",
-          "items": { "pattern": "^[\\w*]+$", "type": "string" },
+          "items": { "pattern": "^(?!\\d)[\\w*]+$", "type": "string" },
           "minItems": 1
         },
         "configuration": {
@@ -187,7 +187,7 @@
         "diagnostics": {
           "description": "The IDs to look for, e.g. WHITESPACE or IDE0055. Defaults to all.",
           "type": "array",
-          "items": { "pattern": "^[\\w*]+$", "type": "string" },
+          "items": { "pattern": "^(?!\\d)[\\w*]+$", "type": "string" },
           "minItems": 1
         },
         "goal": { "$ref": "#/definitions/goal" },

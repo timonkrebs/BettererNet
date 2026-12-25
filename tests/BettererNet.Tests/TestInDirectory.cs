@@ -3,6 +3,9 @@ namespace BettererNet.Tests;
 /// <summary>A test class with a directory of its own, which is deleted after each test.</summary>
 public abstract class TestInDirectory : IDisposable
 {
+    // In a git hook, these name the repository of the hook. The tests would change that one instead of their own.
+    static TestInDirectory() => Array.ForEach(["GIT_DIR", "GIT_INDEX_FILE"], name => Environment.SetEnvironmentVariable(name, null));
+
     protected string Root { get; } = Directory.CreateTempSubdirectory("betterernet").FullName;
 
     protected string ResultsPath => PathOf(".betterer.results");

@@ -21,11 +21,15 @@ public static partial class BettererFormatTest
     {
         var filter = diagnostics is null ? null : new DiagnosticFilter(diagnostics);
         return new BettererTest(name, context => Read(context.GetFullPath(reportPath))
-            .Distinct() // dotnet format runs the analyzers once for each target framework of a project
-            .Where(issue => filter?.Includes(issue.Rule) ?? true));
+            .Where(change => filter?.Includes(change.Issue.Rule) ?? true)
+
+            // dotnet format runs the analyzers once for each target framework of a project. Only the first run sees the changes
+            // of whitespace, which can move the lines. So of equal findings in a file, only those of one framework count.
+            .GroupBy(change => (change.Issue.File, change.Issue.Text))
+            .SelectMany(same => same.GroupBy(change => change.Document, change => change.Issue).MaxBy(issues => issues.Count())!));
     }
 
-    private static IEnumerable<BettererIssue> Read(string reportPath)
+    private static IEnumerable<(BettererIssue Issue, string? Document)> Read(string reportPath)
     {
         // Skipping what does not look like a report would find no issues and pass for a perfect result.
         InvalidDataException NotAReport() => new($"'{reportPath}' is not a `dotnet format` report.");
@@ -43,7 +47,7 @@ public static partial class BettererFormatTest
                 var analyzer = FindingOfAnAnalyzer().Match(description);
 
                 // The details of other changes, such as "Insert '\r\n'.", depend on the line endings of the machine.
-                yield return new BettererIssue(analyzer.Success ? description[analyzer.Length..] : description.Split(". ")[0])
+                var issue = new BettererIssue(analyzer.Success ? description[analyzer.Length..] : description.Split(". ")[0])
                 {
                     File = file.GetValue<string>(),
                     Line = change["LineNumber"]?.GetValue<int>() ?? 0,
@@ -51,6 +55,7 @@ public static partial class BettererFormatTest
                     Rule = change["DiagnosticId"]?.GetValue<string>(),
                     Level = analyzer.Groups["severity"].Value switch { "hidden" => "none", "info" => "note", "error" => "error", _ => "warning" },
                 };
+                yield return (issue, document["DocumentId"]?.ToString());
             }
         }
     }

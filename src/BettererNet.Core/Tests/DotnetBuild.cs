@@ -23,21 +23,22 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
               <BettererNewReport>$(BettererReports)/$([System.Guid]::NewGuid()).sarif</BettererNewReport>
               <ErrorLog>$(BettererNewReport),version=2.1</ErrorLog>
             </PropertyGroup>
-            <!-- MSBuild notices settings that are new or changed, but not if their file is gone. -->
-            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(EditorConfigFiles);@(AdditionalFiles);@(Analyzer);$(DirectoryBuildPropsPath);$(DirectoryBuildTargetsPath)" />
             <ItemGroup>
+              <BettererInput Include="@(Compile);@(EditorConfigFiles);@(AdditionalFiles);@(Analyzer);@(ReferencePathWithRefAssemblies);$(ResolvedCodeAnalysisRuleSet);$(MSBuildAllProjects);$(DirectoryBuildPropsPath);$(DirectoryBuildTargetsPath);$(RoslynTargetsPath)" />
               <!-- Compile when the report is missing or older than the inputs, even if the assembly is up to date. -->
               <CustomAdditionalCompileInputs Include="$(BettererReport).inputs" />
               <CustomAdditionalCompileOutputs Include="$(BettererReport)" />
             </ItemGroup>
             <PropertyGroup>
-              <BettererStart>$([System.DateTime]::Now.ToString('o'))</BettererStart>
+              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)')</BettererInputs>
             </PropertyGroup>
+            <!-- MSBuild only notices what is newer than the report, not what is gone, has its old time again, or was saved while the compiler was running. -->
+            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
           </Target>
           <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererNewReport)') or Exists('$(BettererReport)')">
+            <!-- Again, because another run may have seen newer files in the meantime. -->
+            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
             <Move Condition="Exists('$(BettererNewReport)')" SourceFiles="$(BettererNewReport)" DestinationFiles="$(BettererReport)" />
-            <!-- A source that somebody has saved since then is newer, so the next build compiles it. The compiler may have read it before. -->
-            <Touch Files="$(BettererReport)" Time="$(BettererStart)" />
             <WriteLinesToFile File="$(BettererReports)/$([System.Guid]::NewGuid()).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
           </Target>
         </Project>
@@ -102,6 +103,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
 
         // The messages are part of the baseline, so they must not depend on the language of the machine.
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        startInfo.Environment["PreferredUILang"] = "en"; // `dotnet` sets it for a local tool or a script, and would not replace it
         startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off"; // colors the errors
 
         // `dotnet test` sets this. It makes MSBuild hand its output on to the processes that it leaves running for

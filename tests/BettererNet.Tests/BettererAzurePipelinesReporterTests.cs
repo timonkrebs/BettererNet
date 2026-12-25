@@ -57,16 +57,17 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
         var line = Output.ToString().TrimEnd();
         Assert.StartsWith(Command, line);
 
-        // The agent uploads the file later, so it has to stay.
+        // The agent uploads the file later, so it has to stay, also when the job runs another command.
+        await ReportAsync(new BettererAzurePipelinesReporter(TextWriter.Null, Root, Root), [new("Errors", _ => 1)]);
         Assert.Equal(BettererMarkdownReporter.Render(suite), File.ReadAllText(line[Command.Length..]));
     }
 
     [Fact]
-    public async Task SummaryThatCannotBeWritten_DoesNotStopTheRun()
+    public async Task SummaryThatCannotBeWritten_IsAWarning()
     {
-        var reporter = new BettererAzurePipelinesReporter(Output, Root, PathOf("missing"));
+        await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, PathOf("missing")), [new("Coverage", _ => 3)]);
 
-        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", _ => 3)])));
+        Assert.StartsWith("##vso[task.logissue type=warning;]Betterer: Cannot write the summary. ", Output.ToString());
     }
 
     [Fact]

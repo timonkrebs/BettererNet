@@ -89,6 +89,7 @@ public sealed class BettererRunContextTests : TestInDirectory
         Assert.Equal(expected, Context.MakePortable(file));
         Assert.Equal(expected, Context.MakePortable(file.Replace('/', '\\')));
         Assert.Equal(expected, Context.MakePortable(PathOf(file)));
+        Assert.False(Path.IsPathRooted(Context.MakePortable(PathOf(file).ToUpperInvariant()))); // on Windows and macOS, that is the same file
     }
 
     [Theory]

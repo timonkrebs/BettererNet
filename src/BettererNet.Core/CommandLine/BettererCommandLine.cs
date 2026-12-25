@@ -23,7 +23,7 @@ internal sealed class BettererCommandLine
     private static readonly Option[] Options =
     [
         new("--config", "-c", "<path>", $"{RunningCommands} results init", "The betterer.json. By default, the one in the current directory, or next to the script."),
-        new("--results", "-r", "<path>", $"{RunningCommands} results", "The results file. By default, the one that the betterer.json names, or .betterer.results next to it."),
+        new("--results", "-r", "<path>", $"{RunningCommands} results init", "The results file. By default, the one that the betterer.json names, or .betterer.results next to it."),
         new("--filter", "-f", "<regex>", $"{RunningCommands} results", "Only take tests whose name matches, or does not match with a leading !. Repeatable."),
         new("--update", "-u", null, RecordingCommands, "Accept what got worse, and record everything as it is now."),
         new("--strict", null, null, RecordingCommands, "Never accept what got worse, not even with --update."),

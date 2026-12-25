@@ -217,7 +217,7 @@ internal sealed class BettererCommands(
                   }
                 }
 
-                """.ReplaceLineEndings("\n"));
+                """);
             output.WriteLine($"Created {config}.");
         }
 

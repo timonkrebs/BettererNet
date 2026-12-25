@@ -93,7 +93,8 @@ public sealed class BettererCommandLineTests
         Assert.Equal("Missing value for --sarif.", Assert.Throws<ArgumentException>(() => BettererCommandLine.Parse(["ci", "--sarif", ""])).Message);
 
     [Fact]
-    public async Task Version_IsThatOfThePackage() => Assert.Matches(@"^\d+\.\d+\.\d+(-\w+)?$", await GetHelpAsync("--version"));
+    public async Task Version_IsThatOfThePackage() =>
+        Assert.Matches($@"^{typeof(BettererCli).Assembly.GetName().Version!.ToString(3)}(-[\w.-]+)?$", await GetHelpAsync("--version"));
 
     [Fact]
     public async Task Help_NeedsNoFilesToMerge() =>

@@ -22,6 +22,7 @@ public static class BettererSarifTest
         }
 
         return new BettererTest(name, context => SarifReport.Read(context.GetFullPath(reportPath))
+            .Distinct() // a report can contain the same file several times, for example for each target framework
             .Select(result => result.Issue)
             .Where(issue => included.Contains(issue.Level)));
     }

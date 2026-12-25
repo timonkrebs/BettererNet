@@ -98,7 +98,7 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
         await ReportAsync(Reporter,
         [
             new("No [x](y) | List<T>", _ => [new("`a` | <b> &lt; ~c~ \\\r\n# d") { File = "_e_/*f*.cs", Line = 1, Column = 2 }]),
-            new("Broken", _ => Task.FromException<BettererResult>(new IOException("<no>\nreport"))),
+            new("Broken", _ => Task.FromException<BettererResult>(new IOException("<no>\nreport: *.cs & `~\\_x`"))),
         ]);
 
         AssertMarkdown("""
@@ -110,7 +110,7 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
             | Broken | failed |  |
 
             - **No \[x\](y) \| List\<T\>** got worse: 1 new issue(s)
-            - **Broken** failed: \<no\> report
+            - **Broken** failed: \<no\> report: \*.cs \& \`\~\\\_x\`
 
             ### New issues
 

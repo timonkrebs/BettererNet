@@ -74,6 +74,7 @@ public sealed class ToolTests : TestInDirectory
 
     [Theory]
     [InlineData("start -c tool/betterer.json", 0, "OK: 1 test(s), 1 new.", "")]
+    [InlineData("ci -c tool/betterer.json", 1, "The results file is out of date for 1 test(s): Notizen. Run `dotnet betterernet start --config tool/betterer.json` and commit the updated results file.", "")]
     [InlineData("ci -c tool/betterer.json -R silent", 1, "", "")]
     [InlineData("--bogus", 2, "", "Unknown option '--bogus'. See --help.")]
     public async Task TheExitCode_TellsHowItWent(string args, int exitCode, string lastLine, string error)

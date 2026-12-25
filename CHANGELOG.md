@@ -21,8 +21,8 @@ in a script without a project. For that, most of the API and the format of the r
 4. In `betterer.json`, write `"goal": 0` instead of `"goalZero": true`, and `"directory"` instead of `"baseDirectory"`.
 5. In C#, change the tests as in the table below.
 6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. Until then,
-   known issues can count as new, because more paths start in the directory of the `betterer.json` or of the test project.
-   The numbers should be about the same as before. The lists below say what counts differently now.
+   known issues can count as new. The numbers should be about the same as before. The lists below say what counts
+   differently now.
 
 | Version 0.4 | Now |
 |---|---|
@@ -60,8 +60,8 @@ in a script without a project. For that, most of the API and the format of the r
   With coverlet they used to move as soon as a second project was covered, so every recorded line counted as new.
   Generated code in `obj` does not count any more.
 - **Architecture:** a rule that selects no types fails. After somebody renamed a namespace, all issues seemed to be fixed.
-- **Regular expressions:** the folder `.git` and the results file are never searched. In C#, `bin` and `obj` are left out
-  by default, as in a `betterer.json`.
+- **Regular expressions:** the folder `.git` and files with the name `.betterer.results` are never searched. In C#,
+  `bin` and `obj` are left out by default, as in a `betterer.json`.
 - **Syntax:** `SyntaxQuery` also sees directives and documentation comments.
 - **SARIF export:** results have the rule and the level of the compiler or analyzer, and the name of the test is a tag. So
   GitHub Code Scanning closes its alerts and opens new ones, once.
@@ -83,7 +83,8 @@ in a script without a project. For that, most of the API and the format of the r
 - **Build:** in a WPF project, warnings without a location counted as new in every run.
 - **Format:** in a project with several target frameworks, each finding of an analyzer counted several times. The messages
   about whitespace depended on the line endings of the machine.
-- **SARIF:** a report counted as clean if it says that the tool failed, or if it contains no run.
+- **SARIF:** a report counted as clean if it says that the tool failed, or if it contains no run. Results that the report
+  itself marks as fixed counted, too.
 - A typo in the `levels` of a SARIF test matched nothing, so `start` reported an improvement and emptied the results.
 - `--strict` had no effect.
 - An exception in the goal or the constraint of a test aborted the whole run.
@@ -110,7 +111,7 @@ in a script without a project. For that, most of the API and the format of the r
   and referenced projects.
 - `--history`. Git already knows [how the numbers changed](DOCUMENTATION.md#the-results-file).
 - `--workers`. Tests run one after the other. The build tests are the slow ones, and they share a build.
-- `matchTimeout` of the regex test. A pattern that needs more than two seconds for a file fails.
+- `matchTimeout` of the regex test. A pattern that needs more than two seconds for a match fails.
 - Interfaces, constraints and serializers for own types of results, own reporters, and results files of version 1.
 
 ## [0.4.0-alpha] - 2026-12-24

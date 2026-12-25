@@ -84,11 +84,11 @@ public sealed class BettererSarifReporterTests : ReporterTest
         [
             new("No TODOs", _ => [new("TODO") { File = "A.cs" }]), // without a rule, it stands for its test
             new("Warnings", _ => [issue, issue with { Line = 2 }]),
-            new("Nullable", _ => [issue]),
+            .. Enumerable.Range(1, 12).Select(i => new BettererTest($"T{i:D2}", _ => [issue])), // GitHub takes ten names
         ]);
 
         Assert.Equal(
-            ["CS8603: Warnings, Nullable", "No TODOs: No TODOs"],
+            ["CS8603: Warnings, T01, T02, T03, T04, T05, T06, T07, T08, T09", "No TODOs: No TODOs"],
             Run["tool"]!["driver"]!["rules"]!.AsArray().Select(rule => $"{rule!["id"]}: {string.Join(", ", rule["properties"]!["tags"]!.AsArray())}"));
     }
 
@@ -103,6 +103,8 @@ public sealed class BettererSarifReporterTests : ReporterTest
             new("issue") { File = "Bar.cs" },
         ];
 
+        // The second report replaces the first one. It has the known issues, too, where they are now.
+        await ReportAsync(Reporter, [new("Analyzers", _ => issues.Select(issue => issue with { Line = 99 }))]);
         await ReportAsync(Reporter, [new("Analyzers", _ => issues)]);
 
         Assert.Equal(

@@ -15,20 +15,22 @@ public sealed class BettererResultsOverviewTests : TestInDirectory
     [Fact]
     public void Issues_AreCountedByRule_AndByFolder() => AssertOverview(
         """
-          - Test (owner: @platform-team): 6 issue(s) across 3 file(s), budget: 50
+          - Test (owner: @platform-team): 7 issue(s) across 4 file(s), budget: 50
               Most frequent:
                 3  CS0219
                 2  CS8602: Dereference of a possibly null reference.
-                1  TODO
+                2  TODO
               Most affected:
-                5  src
+                6  src
                 3    A.cs
                 2    B.cs
+                1    Web/Cart.cs
                 1  Program.cs
         """,
         new BettererIssues(
         [
             new("TODO") { File = "Program.cs", Line = 1 },
+            new("TODO") { File = "src/Web/Cart.cs", Line = 1 },
             new("Dereference of a possibly null reference.") { File = "src/A.cs", Line = 1, Rule = "CS8602" },
             new("Dereference of a possibly null reference.") { File = "src/A.cs", Line = 2, Rule = "CS8602" },
             new("The variable 'a' is assigned but its value is never used") { File = "src/A.cs", Line = 3, Rule = "CS0219" },
