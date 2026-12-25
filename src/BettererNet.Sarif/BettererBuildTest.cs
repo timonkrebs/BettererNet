@@ -71,9 +71,6 @@ public static class BettererBuildTest
 
         public bool IsSkipped => false;
 
-        // Only the project knows which files a build reads. The build skips what is up to date by itself.
-        public string? ComputeFingerprint() => null;
-
         public Task<BettererRunSummary> RunAsync(
             JsonNode? baselineValue,
             BettererRunContext context,

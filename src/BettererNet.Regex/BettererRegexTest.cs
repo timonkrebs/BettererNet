@@ -55,8 +55,7 @@ public static class BettererRegexTest
             name,
             () => Scan(regex, root, includes, excludes),
             goal,
-            deadline,
-            fingerprint: () => BettererFileFingerprint.Compute(MatchedFiles(root, includes, excludes)));
+            deadline);
     }
 
     private static Matcher BuildMatcher(IReadOnlyList<string> includes, IReadOnlyList<string>? excludes)

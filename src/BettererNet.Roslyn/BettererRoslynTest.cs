@@ -44,7 +44,7 @@ public static class BettererRoslynTest
             var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, baseDirectory, cancellationToken)
                 .ConfigureAwait(false);
             return ToIssues(compilation.GetDiagnostics(cancellationToken).Where(matches), baseDirectory);
-        }, goal, deadline, fingerprint: () => BettererFileFingerprint.Compute(sourcePaths));
+        }, goal, deadline);
     }
 
     /// <summary>Track diagnostics reported by the given Roslyn analyzers.</summary>
@@ -75,7 +75,7 @@ public static class BettererRoslynTest
             }
 
             return ToIssues(diagnostics.Where(matches), baseDirectory);
-        }, goal, deadline, fingerprint: () => BettererFileFingerprint.Compute(sourcePaths));
+        }, goal, deadline);
     }
 
     /// <summary>Count syntax nodes matching <paramref name="predicate"/> — the .NET answer to tsquery.</summary>
@@ -113,7 +113,7 @@ public static class BettererRoslynTest
             }
 
             return issues;
-        }, goal, deadline, fingerprint: () => BettererFileFingerprint.Compute(sourcePaths));
+        }, goal, deadline);
     }
 
     private static async Task<CSharpCompilation> CompileAsync(

@@ -14,7 +14,6 @@ public sealed class BettererTest<T> : IBettererTest
     private readonly IBettererSerializer<T> _serializer;
     private readonly Func<T, bool>? _goal;
     private readonly DateTimeOffset? _deadline;
-    private readonly Func<string?>? _fingerprint;
 
     /// <summary>Create a test from an asynchronous function.</summary>
     /// <param name="name">The key the result is stored under in the results file.</param>
@@ -24,7 +23,6 @@ public sealed class BettererTest<T> : IBettererTest
     /// <param name="goal">Optional predicate that marks the test complete once it holds.</param>
     /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
     /// <param name="isSkipped">Whether the test is skipped rather than run.</param>
-    /// <param name="fingerprint">Optional fingerprint of the test's inputs; lets the run cache skip the test while they are unchanged.</param>
     public BettererTest(
         string name,
         Func<CancellationToken, Task<T>> test,
@@ -32,8 +30,7 @@ public sealed class BettererTest<T> : IBettererTest
         IBettererSerializer<T>? serializer = null,
         Func<T, bool>? goal = null,
         DateTimeOffset? deadline = null,
-        bool isSkipped = false,
-        Func<string?>? fingerprint = null)
+        bool isSkipped = false)
     {
         Name = name;
         _test = test;
@@ -42,7 +39,6 @@ public sealed class BettererTest<T> : IBettererTest
         _goal = goal;
         _deadline = deadline;
         IsSkipped = isSkipped;
-        _fingerprint = fingerprint;
     }
 
     /// <summary>Create a test from a synchronous function.</summary>
@@ -53,7 +49,6 @@ public sealed class BettererTest<T> : IBettererTest
     /// <param name="goal">Optional predicate that marks the test complete once it holds.</param>
     /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
     /// <param name="isSkipped">Whether the test is skipped rather than run.</param>
-    /// <param name="fingerprint">Optional fingerprint of the test's inputs; lets the run cache skip the test while they are unchanged.</param>
     public BettererTest(
         string name,
         Func<T> test,
@@ -61,9 +56,8 @@ public sealed class BettererTest<T> : IBettererTest
         IBettererSerializer<T>? serializer = null,
         Func<T, bool>? goal = null,
         DateTimeOffset? deadline = null,
-        bool isSkipped = false,
-        Func<string?>? fingerprint = null)
-        : this(name, _ => Task.FromResult(test()), constraint, serializer, goal, deadline, isSkipped, fingerprint)
+        bool isSkipped = false)
+        : this(name, _ => Task.FromResult(test()), constraint, serializer, goal, deadline, isSkipped)
     {
     }
 
@@ -72,10 +66,6 @@ public sealed class BettererTest<T> : IBettererTest
 
     /// <inheritdoc />
     public bool IsSkipped { get; }
-
-    /// <inheritdoc />
-    /// <remarks>None once the deadline has passed: from then on the verdict no longer follows from the inputs alone.</remarks>
-    public string? ComputeFingerprint() => _deadline < DateTimeOffset.UtcNow ? null : _fingerprint?.Invoke();
 
     /// <inheritdoc />
     public async Task<BettererRunSummary> RunAsync(

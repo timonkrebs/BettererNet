@@ -36,8 +36,7 @@ public static class BettererSarifTest
             name,
             () => Parse(sarifReportPath, included, root),
             goal,
-            deadline,
-            fingerprint: () => BettererFileFingerprint.Compute(new[] { sarifReportPath }));
+            deadline);
     }
 
     private static BettererFileIssues Parse(string reportPath, ISet<string> levels, string baseDirectory)

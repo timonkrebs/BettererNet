@@ -6,7 +6,7 @@ public sealed class BettererCliOptions
     /// <summary>Path to the results file.</summary>
     public string ResultsPath { get; init; } = BettererResultsFile.DefaultFileName;
 
-    /// <summary>Path of the config the tests come from, if there is one. The cache is only valid for this config.</summary>
+    /// <summary>Path of the config the tests come from, if there is one.</summary>
     public string? ConfigPath { get; init; }
 
     /// <summary>Test-name regex filters. A leading <c>!</c> negates. Empty means "all tests".</summary>
@@ -38,9 +38,6 @@ public sealed class BettererCliOptions
 
     /// <summary>When set, append a per-test count snapshot to this history file and render a markdown trend beside it.</summary>
     public string? HistoryPath { get; init; }
-
-    /// <summary>When set, use a machine-local fingerprint cache (at this path) to skip tests with unchanged inputs.</summary>
-    public string? CachePath { get; init; }
 
     /// <summary>
     /// An explicit reporter, taking precedence over the rest. When null, the reporter is chosen by

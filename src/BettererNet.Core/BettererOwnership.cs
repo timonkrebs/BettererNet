@@ -36,10 +36,6 @@ internal sealed class OwnedBettererTest : IBettererTest
 
     public int? Budget { get; }
 
-    // Fold the budget into the fingerprint: lowering it must invalidate a cached (now over-budget) result.
-    public string? ComputeFingerprint() =>
-        _inner.ComputeFingerprint() is { } fingerprint ? $"{fingerprint}|budget={Budget?.ToString() ?? "none"}" : null;
-
     public async Task<BettererRunSummary> RunAsync(
         JsonNode? baselineValue,
         BettererRunContext context,

@@ -80,19 +80,4 @@ public sealed class BettererOwnershipTests
         Assert.False(summary.ShouldUpdateResults); // an over-budget baseline must never be recorded
     }
 
-    [Fact]
-    public void Budget_IsFoldedIntoTheFingerprint()
-    {
-        var inner = new BettererTest<long>("t", () => 1, BettererConstraints.Smaller, fingerprint: () => "abc");
-
-        Assert.NotEqual(inner.WithOwnership(budget: 10).ComputeFingerprint(), inner.WithOwnership(budget: 20).ComputeFingerprint());
-    }
-
-    [Fact]
-    public void Fingerprint_StaysNullWhenInnerIsUncacheable()
-    {
-        var inner = BettererCountTest.Create("t", () => 1); // no fingerprint
-
-        Assert.Null(inner.WithOwnership(budget: 10).ComputeFingerprint());
-    }
 }

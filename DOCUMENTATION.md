@@ -425,8 +425,7 @@ For large teams, any test can carry two extra keys (or, in code, be wrapped with
 - **`budget`** — a *hard ceiling* on the issue count, distinct from the ratchet and the goal. A run
   whose count exceeds the budget **fails the suite even if it improved on (or matched) its baseline**,
   and an over-budget result is never recorded — so a baseline can't be seeded above the ceiling. Set
-  it at or above today's count to cap runaway growth while the ratchet drives the number down. (The
-  budget is also folded into the `--cache` fingerprint, so lowering it re-runs the test.)
+  it at or above today's count to cap runaway growth while the ratchet drives the number down.
 
 The ratchet says "no worse than last time"; the goal is the aspirational target; the budget is the
 line you've decided must never be crossed.
@@ -510,10 +509,9 @@ Options:
 | `--strict` | Never accept regressions, even with `--update`. |
 | `--workers <n>` / `-w` | Run up to *n* tests concurrently. |
 | `--reporter <name>` / `-R` | `console` (default), `github`, `azure`, or `silent` (case-insensitive). |
-| `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). Runs every test, even with `--cache`. |
+| `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). |
 | `--markdown <path>` | Also write a markdown run summary (verdict, per-test table, new issues) — post it as a PR comment from CI. |
 | `--history <path>` | Append a per-test count snapshot to a history file and render a markdown trend (burn-down) beside it. |
-| `--cache` / `--cache-path <path>` | Skip tests whose input files, baseline and config are unchanged, via a machine-local fingerprint cache (`.betterer.cache`; gitignore it). |
 | `--silent` / `-s` | Suppress reporter output. |
 
 Exit codes: `0` success, `1` a test failed or (`ci` only) the results file is out of date, `2` nothing

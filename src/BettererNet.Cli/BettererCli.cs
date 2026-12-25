@@ -65,11 +65,10 @@ public static class BettererCli
         }
 
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
-        var cache = await LoadCacheAsync(options, cancellationToken).ConfigureAwait(false);
         var context = new BettererRunContext { Update = options.Update && !options.Strict };
 
         var summary = await BettererRunner
-            .RunAsync(selected, resultsFile, context, write: true, maxDegreeOfParallelism: options.Workers, cache: cache, cancellationToken: cancellationToken)
+            .RunAsync(selected, resultsFile, context, write: true, maxDegreeOfParallelism: options.Workers, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         Report(reporter, summary);
         return summary.IsFailure ? 1 : 0;
@@ -85,10 +84,9 @@ public static class BettererCli
         }
 
         var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
-        var cache = await LoadCacheAsync(options, cancellationToken).ConfigureAwait(false);
 
         var summary = await BettererRunner
-            .RunAsync(selected, resultsFile, new BettererRunContext(), write: false, maxDegreeOfParallelism: options.Workers, cache: cache, cancellationToken: cancellationToken)
+            .RunAsync(selected, resultsFile, new BettererRunContext(), write: false, maxDegreeOfParallelism: options.Workers, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         Report(reporter, summary);
 
@@ -260,7 +258,6 @@ public static class BettererCli
         string? sarifPath = null;
         string? markdownPath = null;
         string? historyPath = null;
-        string? cachePath = null;
         bool update = false, strict = false, silent = false;
 
         for (var i = 0; i < args.Count; i++)
@@ -342,19 +339,6 @@ public static class BettererCli
                     historyPath = args[i];
                     break;
 
-                case "--cache":
-                    cachePath = BettererCache.DefaultFileName;
-                    break;
-
-                case "--cache-path":
-                    if (++i >= args.Count)
-                    {
-                        return (command, new BettererCliOptions(), "Missing value for --cache-path.");
-                    }
-
-                    cachePath = args[i];
-                    break;
-
                 case "-R" or "--reporter":
                     if (++i >= args.Count)
                     {
@@ -399,7 +383,6 @@ public static class BettererCli
             SarifPath = sarifPath,
             MarkdownPath = markdownPath,
             HistoryPath = historyPath,
-            CachePath = cachePath,
         };
         return (command, options, null);
     }
@@ -407,23 +390,6 @@ public static class BettererCli
     // Filter patterns are user-provided; compile each once with a match timeout so a pathological
     // pattern can't hang the CLI via catastrophic backtracking (ReDoS).
     private static readonly TimeSpan FilterTimeout = TimeSpan.FromSeconds(1);
-
-    private static async Task<BettererCache?> LoadCacheAsync(BettererCliOptions options, CancellationToken cancellationToken)
-    {
-        // A test that is skipped only knows its recorded issues, and code above them can have moved them since.
-        if (options.CachePath is null || options.SarifPath is not null)
-        {
-            return null;
-        }
-
-        // A fingerprint covers the inputs of a test. Its settings are in the config: in the file itself, or in
-        // the code of a compiled config and its dependencies.
-        var definition = options.ConfigPath is not { } config ? null
-            : BettererConfigFile.IsConfigFile(config) ? BettererFileFingerprint.Compute([config])
-            : BettererFileFingerprint.Compute(Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(config))!, "*.dll"));
-
-        return await BettererCache.LoadAsync(options.CachePath, definition, cancellationToken).ConfigureAwait(false);
-    }
 
     // Checking nothing must not look like success, e.g. in the wrong directory or with a typo in a filter.
     private static List<IBettererTest> Select(IEnumerable<IBettererTest> tests, BettererCliOptions options)

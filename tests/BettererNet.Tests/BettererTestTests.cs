@@ -98,16 +98,6 @@ public sealed class BettererTestTests
     }
 
     [Fact]
-    public void Fingerprint_IsUnavailable_OnceTheDeadlineHasPassed()
-    {
-        BettererTest<long> Test(int days) => new(
-            "t", () => 1, BettererConstraints.Smaller, deadline: DateTimeOffset.UtcNow.AddDays(days), fingerprint: () => "abc");
-
-        Assert.Equal("abc", Test(1).ComputeFingerprint());
-        Assert.Null(Test(-1).ComputeFingerprint()); // the same inputs no longer pass, so nothing may be cached
-    }
-
-    [Fact]
     public async Task Expired_WhenDeadlinePassedAndGoalUnmet()
     {
         var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);

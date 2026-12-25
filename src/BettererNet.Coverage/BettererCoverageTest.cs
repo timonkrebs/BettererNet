@@ -20,8 +20,7 @@ public static class BettererCoverageTest
             name,
             () => Parse(coberturaReportPath),
             goal,
-            deadline,
-            fingerprint: () => BettererFileFingerprint.Compute(new[] { coberturaReportPath }));
+            deadline);
 
     private static BettererFileIssues Parse(string reportPath)
     {

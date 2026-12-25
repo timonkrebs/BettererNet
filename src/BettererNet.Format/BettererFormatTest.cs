@@ -38,8 +38,7 @@ public static class BettererFormatTest
             name,
             () => Parse(formatReportPath, diagnostics, root),
             goal,
-            deadline,
-            fingerprint: () => BettererFileFingerprint.Compute(new[] { formatReportPath }));
+            deadline);
     }
 
     private static BettererFileIssues Parse(string reportPath, ISet<string>? diagnostics, string baseDirectory)

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `--cache` and `--cache-path`. A cached run could hide a regression: for a project test it did not notice changes
+  in the project file or in referenced projects. It saved about half a second on 4,000 files.
+
 ### Changed
 
 - The rules in the report of `--sarif` have descriptions, which GitHub Code Scanning shows next to the issues.

@@ -23,7 +23,7 @@ Wrong results today
   lost again. Equal names overwrite each other. A failure does not say what is new. *Step 4*
 - [ ] **2. Paths are normalized in seven places, and not at all for coverage.** Unchanged lines count as new when a
   second project is covered; a single covered file records the path of the machine. *Steps 3 and 7*
-- [ ] **3. `--cache` can hide a regression.** *Step 1*
+- [x] **3. `--cache` can hide a regression.** *Step 1*
 - [ ] **4. A typo in a value of `betterer.json` empties the baseline** (`"levels": ["eror"]`). *Step 2*
 
 Structural causes
@@ -164,7 +164,7 @@ Core, all packed from one project. `BettererNet.Roslyn.MSBuild` gets no new vers
 
 ## Steps
 
-- [ ] **1. Remove the run cache** (3): `BettererCache`, `BettererFileFingerprint`, fingerprints in all factories,
+- [x] **1. Remove the run cache** (3): `BettererCache`, `BettererFileFingerprint`, fingerprints in all factories,
   `--cache`, `--cache-path`, docs, tests.
 - [ ] **2. Reject wrong values** (4): unknown SARIF levels fail with the allowed ones; exceptions in goal,
   constraint or serializer fail only their test.
