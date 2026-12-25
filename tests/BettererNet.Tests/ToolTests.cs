@@ -50,6 +50,29 @@ public sealed class ToolTests : TestInDirectory
         Assert.Equal("Major", config?["runtimeOptions"]?["rollForward"]?.GetValue<string>());
     }
 
+    // .NET needs this mode where there is no data about languages, as in small containers. It does not even know `en`.
+    [Fact]
+    public async Task BuildTest_WorksInTheInvariantMode()
+    {
+        Write("App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+              </PropertyGroup>
+            </Project>
+            """);
+        Write("App.cs", "class App;");
+        Write("betterer.json", """{ "tests": { "Warnings": { "type": "build" } } }""");
+
+        var (_, output, _) = await StartAsync(
+            "dotnet",
+            $"{Tool} start",
+            variables: [("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1"), ("UseSharedCompilation", "false")]);
+
+        Assert.StartsWith("  [new] Warnings: 0", output);
+    }
+
     [Theory]
     [InlineData("github", "::error title=Betterer (Notizen),file=tool/Größe.cs,line=1,col=4::TODO für später")]
     [InlineData("azure", "##vso[task.logissue type=error;sourcepath=tool/Größe.cs;linenumber=1;columnnumber=4;]Betterer (Notizen): TODO für später")]
