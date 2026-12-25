@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -34,6 +35,21 @@ public sealed class BettererRoslynTestTests : TestInDirectory
         async Task<IEnumerable<int>> FindLinesAsync(CSharpParseOptions? options) =>
             (await FindAsync(BettererRoslynTest.Create("classes", ["**/*.cs"], node => node is ClassDeclarationSyntax, options: options)))
                 .Select(issue => issue.Line);
+    }
+
+    // An older parser takes the first one for a class that is not public, and the last one for a method.
+    [Fact]
+    public async Task UnderstandsCSharp15()
+    {
+        Write("Shape.cs", "public closed class Shape;\npublic class Circle : Shape;\npublic union Either(int, string);\n");
+
+        var issues = await FindAsync(BettererRoslynTest.Create(
+            "public types",
+            ["*.cs"],
+            node => node is TypeDeclarationSyntax type && type.Modifiers.Any(SyntaxKind.PublicKeyword),
+            node => ((TypeDeclarationSyntax)node).Identifier.Text));
+
+        Assert.Equal(["Shape", "Circle", "Either"], issues.Select(issue => issue.Message));
     }
 
     // A file without a statement is a node itself. Directives and documentation are nodes, too.
