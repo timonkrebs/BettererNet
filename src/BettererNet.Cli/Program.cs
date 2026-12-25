@@ -1,5 +1,4 @@
 using BettererNet;
-using BettererNet.Cli;
 
 var argList = args.ToList();
 
@@ -35,14 +34,12 @@ if (configPath is not null)
 {
     try
     {
-        if (BettererConfigFile.IsConfigFile(configPath))
+        if (configPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
         {
-            (tests, declaredResults) = BettererConfigFile.Load(configPath);
+            throw new InvalidOperationException("Compiled configs are not supported any more.");
         }
-        else
-        {
-            tests = ConfigLoader.Load(configPath);
-        }
+
+        (tests, declaredResults) = BettererConfigFile.Load(configPath);
     }
     catch (Exception exception)
     {

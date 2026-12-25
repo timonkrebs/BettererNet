@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>An error for the log of a CI system. The path, if there is one, starts at the root of the repository.</summary>
 internal sealed record BettererCiError(string Title, string Message, string? SourcePath = null, int Line = 0, int Column = 0)

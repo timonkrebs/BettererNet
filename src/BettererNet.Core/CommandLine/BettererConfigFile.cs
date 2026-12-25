@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// Loads a declarative <c>betterer.json</c> so the built-in data-driven tests (regex, build, coverage,

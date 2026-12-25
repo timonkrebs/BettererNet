@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// Writes the current file-test issues as a SARIF 2.1.0 report — the inverse of

@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// Reporter for Azure Pipelines: logs an error for every new issue, for other failures and for an

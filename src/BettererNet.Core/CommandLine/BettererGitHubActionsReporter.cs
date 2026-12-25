@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// Reporter for GitHub Actions: emits <c>::error::</c> workflow annotations for every new issue, for other

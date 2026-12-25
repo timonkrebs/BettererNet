@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// Writes a markdown summary of the run (verdict, per-test table, and the new issues on a

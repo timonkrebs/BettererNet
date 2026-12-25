@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using BettererNet.Cli;
 using Xunit;
 
 namespace BettererNet.Tests;

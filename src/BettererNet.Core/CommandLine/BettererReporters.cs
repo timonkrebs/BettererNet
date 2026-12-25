@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>Plain-text reporter: a line per run (with the new issues on a regression) and a suite summary.</summary>
 public sealed class BettererConsoleReporter : IBettererReporter

@@ -1,4 +1,3 @@
-using BettererNet.Cli;
 using Xunit;
 
 namespace BettererNet.Tests;

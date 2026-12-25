@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RootNamespace>BettererNet.Cli</RootNamespace>
     <AssemblyName>betterernet</AssemblyName>
 
     <!-- Distributed as a global tool: `dotnet tool install -g BettererNet.Cli`, run as `betterernet`. -->
@@ -11,17 +10,11 @@
     <RollForward>Major</RollForward>
     <ToolCommandName>betterernet</ToolCommandName>
     <PackageId>BettererNet.Cli</PackageId>
-    <IsPackable>true</IsPackable>
-    <Description>The betterernet CLI — run BettererNet suites (init/start/ci/watch/precommit/results/merge), from a betterer.json or a compiled config.</Description>
+    <Description>The command betterernet: runs the tests of a betterer.json, records progress and fails if something got worse.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The data-driven integrations are bundled so `betterer.json` works out of the box. -->
     <ProjectReference Include="..\BettererNet.Core\BettererNet.Core.csproj" />
-    <ProjectReference Include="..\BettererNet.Regex\BettererNet.Regex.csproj" />
-    <ProjectReference Include="..\BettererNet.Coverage\BettererNet.Coverage.csproj" />
-    <ProjectReference Include="..\BettererNet.Sarif\BettererNet.Sarif.csproj" />
-    <ProjectReference Include="..\BettererNet.Format\BettererNet.Format.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>Options shared by the CLI commands.</summary>
 public sealed class BettererCliOptions

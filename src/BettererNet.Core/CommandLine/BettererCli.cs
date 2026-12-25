@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>The CLI commands, built on <see cref="BettererRunner"/>. Each returns a process exit code.</summary>
 public static class BettererCli

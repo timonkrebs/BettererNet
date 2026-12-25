@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>Sums up the recorded issues of a test: which are the most frequent, and where most of them are.</summary>
 internal static partial class BettererResultsOverview

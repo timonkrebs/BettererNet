@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>Names files the way CI systems and code scanning expect it: from the root of the repository.</summary>
 internal static class BettererRepositoryPath

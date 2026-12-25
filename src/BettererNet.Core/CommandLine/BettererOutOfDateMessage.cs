@@ -1,4 +1,4 @@
-namespace BettererNet.Cli;
+namespace BettererNet;
 
 /// <summary>
 /// The wording the reporters share when a read-only run finds the results file out of date
