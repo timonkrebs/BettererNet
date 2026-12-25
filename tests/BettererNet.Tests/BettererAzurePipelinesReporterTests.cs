@@ -29,9 +29,9 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     [InlineData(null)]
     public async Task OutOfDateResultsFile_IsAnError_EvenWithoutASummary(string? temporaryDirectory)
     {
-        await RunAsync(new BettererTest("Good", () => 2));
+        await RunAsync(new BettererTest("Good", _ => 2));
 
-        await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, temporaryDirectory), [new("Good", () => 1)], isReadOnly: true);
+        await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, temporaryDirectory), [new("Good", _ => 1)], isReadOnly: true);
 
         AssertOutput(
             "##vso[task.logissue type=error;]Betterer: The results file is out of date for 1 test(s): Good. " +
@@ -41,9 +41,9 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     [Fact]
     public async Task OutsideOfAzurePipelines_APassingRunWritesNothing()
     {
-        await RunAsync(new BettererTest("Warnings", () => 3));
+        await RunAsync(new BettererTest("Warnings", _ => 3));
 
-        await ReportAsync(Reporter, [new("Warnings", () => 3)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Warnings", _ => 3)], isReadOnly: true);
 
         AssertOutput(string.Empty);
     }
@@ -51,7 +51,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     [Fact]
     public async Task Summary_IsAttachedToTheRun()
     {
-        var suite = await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, Root), [new("Warnings", () => 3)]);
+        var suite = await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, Root), [new("Warnings", _ => 3)]);
 
         const string Command = "##vso[task.addattachment type=Distributedtask.Core.Summary;name=Betterer;]";
         var line = Output.ToString().TrimEnd();
@@ -66,13 +66,13 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     {
         var reporter = new BettererAzurePipelinesReporter(Output, Root, PathOf("missing"));
 
-        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", () => 3)])));
+        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", _ => 3)])));
     }
 
     [Fact]
     public async Task SpecialCharacters_AreEscaped()
     {
-        await RunAsync(new BettererTest("100% [x];", () => []));
+        await RecordNothingAsync("100% [x];");
 
         await ReportAsync(Reporter, [new("100% [x];", _ => [new("100%; [x]\r\ny") { File = "a;b]c%d.cs", Line = 1, Column = 2 }])]);
 
@@ -85,7 +85,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     {
         Directory.CreateDirectory(PathOf(".git"));
         Write("tool/A.cs");
-        await RunAsync(new BettererTest("T", () => []));
+        await RecordNothingAsync("T");
 
         await ReportAsync(
             new BettererAzurePipelinesReporter(Output, PathOf("tool"), temporaryDirectory: null),

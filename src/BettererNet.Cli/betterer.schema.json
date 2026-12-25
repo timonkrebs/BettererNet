@@ -7,7 +7,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "results": {
-      "description": "Path of the results file, which belongs into the repository.",
+      "description": "Path of the results file, which belongs in the repository.",
       "type": "string",
       "minLength": 1,
       "default": ".betterer.results"

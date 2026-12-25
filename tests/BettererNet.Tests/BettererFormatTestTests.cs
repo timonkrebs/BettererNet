@@ -78,7 +78,7 @@ public sealed class BettererFormatTestTests : TestInDirectory
         // There, the rule was part of the message, and not every rule looks like one with a number.
         Write(Report, """
             [ { "FileName": "A.cs", "FilePath": "A.cs", "FileChanges": [
-              { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "WHITESPACE", "FormatDescription": "Fix whitespace formatting. Insert '\\s\\s'." },
+              { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "IMPORTS", "FormatDescription": "Fix imports ordering." },
               { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "warning IDE0040: Accessibility modifiers required" } ] } ]
             """);
         Write(".betterer.results", """
@@ -87,7 +87,7 @@ public sealed class BettererFormatTestTests : TestInDirectory
               "results": {
                 "format": {
                   "A.cs": [
-                    { "column": 1, "hash": "2057c5715a59dc6e", "length": 0, "line": 1, "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s'." },
+                    { "column": 1, "hash": "0", "length": 0, "line": 1, "message": "IMPORTS: Fix imports ordering." },
                     { "column": 9, "hash": "ad5a908c691d7389", "length": 0, "line": 8, "message": "IDE0040: warning IDE0040: Accessibility modifiers required" }
                   ]
                 }
@@ -98,6 +98,27 @@ public sealed class BettererFormatTestTests : TestInDirectory
         var run = await RunAsync(Test);
 
         Assert.Equal(BettererRunStatus.Same, run.Status);
+    }
+
+    [Theory]
+    [InlineData("Fix whitespace formatting. Replace 3 characters with '\\n'.")]
+    [InlineData("Fix whitespace formatting. Replace 4 characters with '\\r\\n'.")]
+    public async Task LineEndingsOfTheMachine_AreNotInTheMessage(string description)
+    {
+        Write(Report, $$"""
+            [ { "FilePath": "A.cs", "FileChanges": [ { "DiagnosticId": "WHITESPACE", "FormatDescription": {{JsonSerializer.Serialize(description)}} } ] } ]
+            """);
+
+        Assert.Equal("Fix whitespace formatting", Assert.Single(await FindAsync(Test)).Message);
+    }
+
+    [Fact]
+    public async Task ProjectWithSeveralTargetFrameworks_HasEachFindingOnce()
+    {
+        const string finding = """{ "LineNumber": 1, "CharNumber": 7, "DiagnosticId": "IDE0040", "FormatDescription": "info IDE0040: Accessibility modifiers required" }""";
+        Write(Report, $$"""[ { "FilePath": "A.cs", "FileChanges": [ {{finding}}, {{finding}} ] } ]""");
+
+        Assert.Single(await FindAsync(Test));
     }
 
     [Fact]

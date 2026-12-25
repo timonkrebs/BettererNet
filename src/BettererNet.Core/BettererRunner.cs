@@ -63,7 +63,7 @@ internal static class BettererRunner
         BettererResult result;
         try
         {
-            result = MakeComparable(await test.MeasureAsync(context).ConfigureAwait(false), context);
+            result = NameFilesPortably(await test.MeasureAsync(context).ConfigureAwait(false), context);
         }
         catch (Exception error)
         {
@@ -86,16 +86,11 @@ internal static class BettererRunner
         });
     }
 
-    // Name the files the same way on every machine, and count an issue once that two projects report for a file they share.
-    // If they do not agree how severe it is, the worse counts. A recorded result is not touched: after a merge, two
-    // different issues can seem to be at the same place.
-    private static BettererResult MakeComparable(BettererResult? result, BettererRunContext context) => result switch
+    private static BettererResult NameFilesPortably(BettererResult? result, BettererRunContext context) => result switch
     {
         null => throw new InvalidOperationException("It returned nothing."),
-        BettererIssues issues => new BettererIssues(issues.All
-            .Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) })
-            .OrderByDescending(issue => issue.Severity)
-            .DistinctBy(issue => (issue.File, issue.Line, issue.Column, issue.Text))),
+        BettererIssues issues => new BettererIssues(
+            issues.All.Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) })),
         _ => result,
     };
 }

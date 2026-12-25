@@ -30,7 +30,7 @@ public sealed class BettererNumber(double value) : BettererResult
 }
 
 /// <summary>A list of issues, such as warnings, or the names of types that break a rule.</summary>
-/// <param name="issues">What a test found. If it finds the same issue at the same place several times, that counts once.</param>
+/// <param name="issues">What a test found.</param>
 public sealed class BettererIssues(IEnumerable<BettererIssue> issues) : BettererResult
 {
     /// <summary>The issues, sorted by file and position.</summary>
@@ -54,12 +54,7 @@ public sealed class BettererIssues(IEnumerable<BettererIssue> issues) : Betterer
     /// </summary>
     internal IReadOnlyList<BettererIssue> NewSince(BettererIssues? baseline)
     {
-        if (baseline is null)
-        {
-            return All;
-        }
-
-        var known = baseline.All.ToLookup(issue => issue.File, StringComparer.Ordinal);
+        var known = (baseline?.All ?? []).ToLookup(issue => issue.File, StringComparer.Ordinal);
         return
         [
             .. All.GroupBy(issue => issue.File, StringComparer.Ordinal).SelectMany(file =>

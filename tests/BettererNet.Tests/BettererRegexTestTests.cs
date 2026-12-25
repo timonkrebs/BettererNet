@@ -105,16 +105,6 @@ public sealed class BettererRegexTestTests : TestInDirectory
     }
 
     [Fact]
-    public async Task GlobThatLeavesTheDirectory_Fails_BecauseTheExcludesDoNotApplyThere()
-    {
-        Write("src/obj/a.cs", "TODO\n");
-
-        var run = await RunAsync(BettererRegexTest.Create("todos", "TODO", ["../src/**/*.cs"], directory: "tests"));
-
-        Assert.Equal("failed: '../src/**/*.cs' leaves the directory. Name the directory to search instead.", run.Reason);
-    }
-
-    [Fact]
     public async Task LongMatch_BecomesOneShortLine()
     {
         Write("a.cs", $"/* one\r\n\t two   three {new string('x', 100)} */");

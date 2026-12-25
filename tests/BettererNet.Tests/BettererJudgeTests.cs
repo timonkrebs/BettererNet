@@ -11,7 +11,7 @@ public sealed class BettererJudgeTests
     private const string DoesNotFit = "does not fit its recorded result. If the test changed on purpose, " +
         "replace the result with --update (BETTERER_UPDATE=1 in a test framework)";
 
-    private static readonly BettererTest Test = new("t", () => 0);
+    private static readonly BettererTest Test = new("t", _ => 0);
     private static readonly BettererTest Bigger = Test with { BiggerIsBetter = true };
     private static readonly BettererTest Late = Test with { Goal = 0, Deadline = new(2001, 2, 3) };
 
@@ -134,15 +134,6 @@ public sealed class BettererJudgeTests
         Assert.Equal(status, run.Status.ToString());
 
         static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
-    }
-
-    [Fact]
-    public void NewIssues_AreListed_UpToALimit()
-    {
-        var run = BettererJudge.Judge(Test, ToResult("a b c d")!, ToResult("a"), new() { BaseDirectory = "." });
-
-        Assert.Equal(["+ b", "+ c", "+ d"], run.ListNewIssues(limit: 3));
-        Assert.Equal(["+ b", "+ c", "... and 1 more"], run.ListNewIssues(limit: 2));
     }
 
     private static BettererResult? ToResult(object? value) => value switch

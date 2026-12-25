@@ -118,7 +118,12 @@ internal sealed class BettererCommands(
         watcher.Created += OnChange;
         watcher.Deleted += OnChange;
         watcher.Renamed += OnChange;
-        watcher.Error += (_, _) => changes.Writer.TryWrite(true); // too many changes at once
+        string? problem = null; // too many changes at once, or more folders than this system can watch
+        watcher.Error += (_, failure) =>
+        {
+            problem = failure.GetException().Message;
+            changes.Writer.TryWrite(true);
+        };
         watcher.EnableRaisingEvents = true;
 
         while (true)
@@ -130,6 +135,11 @@ internal sealed class BettererCommands(
                 written = [.. reports, suite.ResultsPath, $"{suite.ResultsPath}.tmp"];
                 return CheckAsync(line, suite);
             }).ConfigureAwait(false);
+
+            if (Interlocked.Exchange(ref problem, null) is { } message)
+            {
+                await error.WriteLineAsync(message).ConfigureAwait(false);
+            }
 
             await output.WriteLineAsync("Waiting for changes. Ctrl+C stops.").ConfigureAwait(false);
             await changes.Reader.ReadAsync(stop).ConfigureAwait(false);
@@ -187,6 +197,11 @@ internal sealed class BettererCommands(
 
     private int Init(BettererCommandLine line)
     {
+        if (line.Automerge)
+        {
+            return SetUpMerge(LoadSuite(line).ResultsPath);
+        }
+
         var config = FindConfig(line) ?? Path.Combine(Home, "betterer.json");
         if (File.Exists(config))
         {
@@ -194,10 +209,9 @@ internal sealed class BettererCommands(
         }
         else
         {
-            // The schema belongs to this version: another one may know other options.
-            File.WriteAllText(config, $$"""
+            File.WriteAllText(config, """
                 {
-                  "$schema": "https://raw.githubusercontent.com/timonkrebs/BettererNet/v{{Version}}/src/BettererNet.Cli/betterer.schema.json",
+                  "$schema": "https://raw.githubusercontent.com/timonkrebs/BettererNet/main/src/BettererNet.Cli/betterer.schema.json",
                   "tests": {
                     "No TODOs": { "type": "regex", "pattern": "TODO", "includes": ["**/*.cs"] }
                   }
@@ -207,26 +221,26 @@ internal sealed class BettererCommands(
             output.WriteLine($"Created {config}.");
         }
 
-        if (line.Automerge)
-        {
-            var results = BettererConfigFile.Load(config).ResultsPath;
-            var directory = Path.GetDirectoryName(results)!;
-            Directory.CreateDirectory(directory);
-            var attributes = Path.Combine(directory, ".gitattributes");
-            var entry = $"{Quote(Path.GetFileName(results))} merge=betterer";
-            var existing = File.Exists(attributes) ? File.ReadAllText(attributes) : string.Empty;
-            if (!existing.Split('\n').Any(attribute => attribute.Trim() == entry))
-            {
-                File.AppendAllText(attributes, $"{(existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : string.Empty)}{entry}\n");
-            }
+        output.WriteLine($"Next: {StartCommand(line)}");
+        return 0;
+    }
 
-            // Git runs this at the top of the repository.
-            var driver = $"{ProgramIn(TopOf(directory))} merge";
-            RunGit(directory, "config", "merge.betterer.driver", $"{driver} %O %A %B");
-            output.WriteLine($"Git now merges with `{driver}`. Commit {attributes}. Everybody else has to run this once, too.");
+    private int SetUpMerge(string results)
+    {
+        var directory = Path.GetDirectoryName(results)!;
+        Directory.CreateDirectory(directory);
+        var attributes = Path.Combine(directory, ".gitattributes");
+        var entry = $"{Quote(Path.GetFileName(results))} merge=betterer";
+        var existing = File.Exists(attributes) ? File.ReadAllText(attributes) : string.Empty;
+        if (!existing.Split('\n').Any(attribute => attribute.Trim() == entry))
+        {
+            File.AppendAllText(attributes, $"{(existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : string.Empty)}{entry}\n");
         }
 
-        output.WriteLine($"Next: {StartCommand(line)}");
+        // Git runs this at the top of the repository.
+        var driver = $"{ProgramIn(TopOf(directory))} merge";
+        RunGit(directory, "config", "merge.betterer.driver", $"{driver} %O %A %B");
+        output.WriteLine($"Git now merges with `{driver}`. Commit {attributes}. Everybody else has to run this once, too.");
         return 0;
     }
 
@@ -273,8 +287,8 @@ internal sealed class BettererCommands(
     // A filter that starts with ! leaves out what it matches.
     private static List<T> Filter<T>(IEnumerable<T> items, Func<T, string> nameOf, IReadOnlyList<string> filters)
     {
-        var wanted = filters.Where(filter => !filter.StartsWith('!')).Select(CreateRegex).ToList();
-        var unwanted = filters.Where(filter => filter.StartsWith('!')).Select(filter => CreateRegex(filter[1..])).ToList();
+        var wanted = filters.Where(filter => !filter.StartsWith('!')).Select(filter => new Regex(filter)).ToList();
+        var unwanted = filters.Where(filter => filter.StartsWith('!')).Select(filter => new Regex(filter[1..])).ToList();
         var matches = items
             .Where(item => wanted.Count == 0 || wanted.Exists(filter => filter.IsMatch(nameOf(item))))
             .Where(item => !unwanted.Exists(filter => filter.IsMatch(nameOf(item))))
@@ -282,18 +296,6 @@ internal sealed class BettererCommands(
 
         // Checking nothing, because of a typo, must not look like success.
         return matches.Count > 0 || filters.Count == 0 ? matches : throw new ArgumentException($"No test matches --filter {string.Join(", ", filters)}.");
-
-        static Regex CreateRegex(string pattern)
-        {
-            try
-            {
-                return new Regex(pattern);
-            }
-            catch (RegexParseException error)
-            {
-                throw new ArgumentException($"Invalid value for --filter. {error.Message}", error);
-            }
-        }
     }
 
     // How to start this program. For a script, the -- keeps dotnet from taking options such as -f for itself.

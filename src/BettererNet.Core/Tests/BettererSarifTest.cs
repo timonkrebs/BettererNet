@@ -21,6 +21,8 @@ public static class BettererSarifTest
             throw new ArgumentException("The list of levels is empty.");
         }
 
-        return new BettererTest(name, context => SarifReport.Read(context.GetFullPath(reportPath)).Where(issue => included.Contains(issue.Level)));
+        return new BettererTest(name, context => SarifReport.Read(context.GetFullPath(reportPath))
+            .Select(result => result.Issue)
+            .Where(issue => included.Contains(issue.Level)));
     }
 }

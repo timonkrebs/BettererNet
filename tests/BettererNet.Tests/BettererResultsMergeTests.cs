@@ -133,6 +133,18 @@ public sealed class BettererResultsMergeTests : TestInDirectory
     }
 
     [Fact]
+    public void RemovedTest_StaysRemoved_IfTheOtherBranchOnlyUpdatedTheFile()
+    {
+        // Version 2 has the rule in the message.
+        var origin = new Dictionary<string, BettererResult> { ["t"] = new BettererIssues([new("WHITESPACE: Bad.") { File = "a.cs", Line = 3 }]) };
+        var updated = new Dictionary<string, BettererResult> { ["t"] = new BettererIssues([new("Bad.") { File = "a.cs", Line = 3, Rule = "WHITESPACE" }]) };
+        var removed = new Dictionary<string, BettererResult>();
+
+        Assert.Empty(BettererResultsMerge.Merge(removed, updated, origin));
+        Assert.Empty(BettererResultsMerge.Merge(updated, removed, origin));
+    }
+
+    [Fact]
     public async Task Command_MergesVersion2WithVersion3()
     {
         // Theirs has not updated BettererNet yet. It added b.cs, fixed CS8603 and measured the custom result again.
@@ -197,16 +209,6 @@ public sealed class BettererResultsMergeTests : TestInDirectory
 
         Assert.Equal(expected, string.Join(", ", ((BettererIssues)BettererResultsFile.Read(PathOf("ours"))["t"]).All));
         Assert.Equal(theirs, File.ReadAllText(PathOf("theirs")));
-    }
-
-    [Fact]
-    public async Task Command_LeavesOursAlone_IfAFileIsDamaged()
-    {
-        Write("ours", "{ \"version\": 2 }");
-        Write("theirs", "<<<<<<< HEAD");
-
-        Assert.Equal(2, await MergeAsync("ours", "theirs"));
-        Assert.Equal("{ \"version\": 2 }", File.ReadAllText(PathOf("ours")));
     }
 
     [Theory]

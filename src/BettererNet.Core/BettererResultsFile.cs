@@ -32,8 +32,8 @@ internal static partial class BettererResultsFile
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
         {
             throw new InvalidDataException(text.Contains("<<<<<<<", StringComparison.Ordinal)
-                ? $"'{path}' contains conflict markers. Merge both versions of the file with `betterernet merge <base> <ours> <theirs>`. " +
-                    "After `betterernet init --automerge`, git does that by itself."
+                ? $"'{path}' contains conflict markers. BettererNet can merge both versions: run its command `init --automerge`, " +
+                    "and then `git checkout -m` for this file."
                 : $"'{path}' is not a valid results file: {error.Message}", error);
         }
     }
@@ -51,6 +51,11 @@ internal static partial class BettererResultsFile
         {
             File.WriteAllText(temporary, Format(results));
             File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // On Windows, the message of .NET does not say which file is read-only or in use.
+            throw new IOException($"Cannot write '{path}': {error.Message}", error);
         }
         finally
         {
@@ -145,7 +150,7 @@ internal static partial class BettererResultsFile
 
     // Version 2 had the rule in the message, such as "CS8602: Dereference of a possibly null reference." Some findings of
     // `dotnet format` had it twice, and the level: "IDE0040: warning IDE0040: Accessibility modifiers required".
-    [GeneratedRegex(@"^(?<rule>[A-Za-z]+\d+): (\w+ \k<rule>: )?")]
+    [GeneratedRegex(@"^(?<rule>[A-Za-z]+\d+): ((hidden|info|warning|error) \k<rule>: )?")]
     private static partial Regex RuleInMessage();
 
     /// <summary>

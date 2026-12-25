@@ -35,7 +35,7 @@ public sealed class BettererResultsOverviewTests : TestInDirectory
             new("The variable 'b' is assigned but its value is never used") { File = "src/B.cs", Line = 1, Rule = "CS0219" },
             new("The variable 'c' is assigned but its value is never used") { File = "src/B.cs", Line = 2, Rule = "CS0219" },
         ]),
-        new BettererTest("Test", () => 0) { Owner = "@platform-team", Budget = 50 });
+        new BettererTest("Test", _ => 0) { Owner = "@platform-team", Budget = 50 });
 
     [Fact]
     public void Names_AreCountedByNamespace() => AssertOverview(

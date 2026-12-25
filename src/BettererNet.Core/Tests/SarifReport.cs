@@ -6,9 +6,12 @@ namespace BettererNet;
 /// <summary>Reads SARIF 2.x reports.</summary>
 internal static class SarifReport
 {
-    /// <summary>All results that are not suppressed in the source, with the paths of the report.</summary>
-    /// <exception cref="InvalidDataException">The file is not a SARIF 2.x report.</exception>
-    public static IEnumerable<BettererIssue> Read(string reportPath)
+    /// <summary>
+    /// All results that are not suppressed in the source, with the paths of the report. Each comes with the place where it
+    /// ends, because several can start at the same one: in <c>a.B.C</c>, both <c>a</c> and <c>a.B</c> can be null.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file is not a SARIF 2.x report, or the tool that wrote it failed.</exception>
+    public static IEnumerable<(BettererIssue Issue, string End)> Read(string reportPath)
     {
         var root = JsonNode.Parse(File.ReadAllText(reportPath)) as JsonObject;
         if (root?["runs"] is not JsonArray runs || root["version"]?.ToString().StartsWith("2.", StringComparison.Ordinal) != true)
@@ -19,6 +22,11 @@ internal static class SarifReport
                 "set <ErrorLog>report.sarif,version=2.1</ErrorLog> in the project.");
         }
 
+        if (runs.Count == 0 || runs.SelectMany(run => ObjectsIn(run?["invocations"])).Any(run => run["executionSuccessful"]?.GetValue<bool>() == false))
+        {
+            throw new InvalidDataException($"'{reportPath}' says that the tool failed or did not run, so its results are unknown.");
+        }
+
         return
             from run in runs.OfType<JsonObject>()
             let files = ObjectsIn(run["artifacts"]).Select(artifact => artifact["location"]).ToList()
@@ -26,14 +34,14 @@ internal static class SarifReport
                 .SelectMany(component => ObjectsIn(component?["rules"]))
                 .ToLookup(rule => rule["id"]?.GetValue<string>())
             from result in ObjectsIn(run["results"])
-            where !IsSuppressed(result)
+            where !IsSuppressed(result) && result["baselineState"]?.GetValue<string>() != "absent" // fixed since an earlier run
+            let place = ObjectsIn(result["locations"]).FirstOrDefault()?["physicalLocation"]
             let ruleId = result["ruleId"]?.GetValue<string>()
-            select ToIssue(result, ruleId, rules[ruleId].FirstOrDefault(), files);
+            select (ToIssue(result, place, ruleId, rules[ruleId].FirstOrDefault(), files), $"{place?["region"]?["endLine"]}:{place?["region"]?["endColumn"]}");
     }
 
-    private static BettererIssue ToIssue(JsonObject result, string? ruleId, JsonObject? rule, List<JsonNode?> files)
+    private static BettererIssue ToIssue(JsonObject result, JsonNode? place, string? ruleId, JsonObject? rule, List<JsonNode?> files)
     {
-        var place = ObjectsIn(result["locations"]).FirstOrDefault()?["physicalLocation"];
         var file = place?["artifactLocation"];
         var uri = (file?["uri"] ?? files.ElementAtOrDefault(file?["index"]?.GetValue<int>() ?? -1)?["uri"])?.GetValue<string>();
         return new BettererIssue(ReadMessage(result["message"], rule))

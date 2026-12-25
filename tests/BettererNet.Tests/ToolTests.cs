@@ -85,6 +85,17 @@ public sealed class ToolTests : TestInDirectory
         Assert.Equal((exitCode, lastLine, error), (result.ExitCode, result.Output.Split('\n')[^1], result.Error));
     }
 
+    // .NET keeps the mutex for the results file in the home directory. A container may not have one.
+    [Fact]
+    public async Task WithoutAHomeDirectory_ItStillRuns()
+    {
+        WriteProject();
+
+        var result = await StartAsync("dotnet", $"{Tool} start -c tool/betterer.json", variables: [("HOME", $"{Write("file")}/home")]);
+
+        Assert.Equal((0, "OK: 1 test(s), 1 new.", ""), (result.ExitCode, result.Output.Split('\n')[^1], result.Error));
+    }
+
     // Git sets GIT_DIR for the hooks of a linked worktree, and then takes the current directory for the top of the worktree.
     [Theory]
     [InlineData("", "--config tool/betterer.json")]

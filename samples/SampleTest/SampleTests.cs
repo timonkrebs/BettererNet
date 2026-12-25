@@ -22,7 +22,7 @@ public class SampleTests
     [Fact]
     public Task AsyncMethodsEndWithAsync() => new Betterer().AssertAsync(new BettererTest(
         "Async methods end with Async",
-        () =>
+        _ =>
             from type in Sample.GetTypes()
             from method in type.GetRuntimeMethods()
             where method.ReturnType.IsAssignableTo(typeof(Task)) && !method.Name.EndsWith("Async")
@@ -36,5 +36,5 @@ public class SampleTests
     // A number may go down, but not up.
     [Fact]
     public Task PublicTypes() => new Betterer().AssertAsync(new BettererTest(
-        "Public types", () => Sample.GetExportedTypes().Length));
+        "Public types", _ => Sample.GetExportedTypes().Length));
 }

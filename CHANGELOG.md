@@ -13,29 +13,30 @@ in a script without a project. For that, most of the API and the format of the r
 ### Upgrading from 0.4
 
 1. Get `betterernet ci`, or your tests, to pass with the old version. The new one takes over what is recorded then.
-2. Update the tool and the packages at the same time, on every machine and on the CI system. Version 0.4 does not read
-   the new results file, also not when git merges with it. In a
+2. Update the tool and the packages at the same time, on every machine and on the CI system. Version 0.4 can neither read
+   nor merge the new results file. In a
    [tool manifest](https://learn.microsoft.com/dotnet/core/tools/local-tools-how-to-use), everybody has the same version.
 3. Replace `BettererNet.Xunit`, `.NUnit`, `.MSTest`, `.TUnit`, `.Regex`, `.Coverage`, `.Format` and `.Sarif` by
    `BettererNet.Core`, and remove `BettererNet.Roslyn.MSBuild`.
 4. In `betterer.json`, write `"goal": 0` instead of `"goalZero": true`, and `"directory"` instead of `"baseDirectory"`.
 5. In C#, change the tests as in the table below.
-6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. This
-   writes the new format. The numbers should be the same as before, with two exceptions: the same issue at the same place
-   counts once, and SARIF results without a location count, too.
+6. Run `betterernet start --update` once, or your tests with `BETTERER_UPDATE=1`, and commit the results file. Until then,
+   known issues can count as new, because more paths start in the directory of the `betterer.json` or of the test project.
+   The numbers should be about the same as before. The lists below say what counts differently now.
 
 | Version 0.4 | Now |
 |---|---|
 | `new Betterer("name", resultsPath)` | `new Betterer { ResultsPath = resultsPath }` |
-| `AssertAsync(new BettererResult { FailingTypeNames = names })` | `AssertAsync(new BettererTest("Class.Method", () => names))`. The names of the file and the method were the default, so your results stay valid with them. |
+| `AssertAsync(new BettererResult { FailingTypeNames = names })` | `AssertAsync(new BettererTest("File.Method", _ => names))`. The names of the file and the method were the default, so your results stay valid with them. |
 | `BettererAssertions.FindProjectDirectory()` | Paths start there anyway. In a test of your own, `context.GetFullPath("...")` does it. |
-| `BettererCountTest.Create("name", () => 5, goal: 0)` | `new BettererTest("name", () => 5) { Goal = 0 }` |
+| `BettererCountTest.Create("name", () => 5, goal: 0)` | `new BettererTest("name", _ => 5) { Goal = 0 }` |
 | `BettererFileTest.Create("name", () => fileIssues)` | `new BettererTest("name", context => issues)`, where each issue is a `BettererIssue` |
 | `new BettererTest<T>(...)` with a constraint | A number, with `BiggerIsBetter` or `Tolerance`, or issues. Instead of a dictionary, one test for each key. |
 | `goal: ..., deadline: ...` and `.WithOwnership(...)` | `with { Goal = 0, Deadline = new(2027, 6, 30), Owner = "@platform", Budget = 50 }` |
-| `baseDirectory: ...` | Paths start in the directory of the test project or script. The regex test has a `directory` to search. |
-| `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.SyntaxQuery(name, ["src/**/*.cs"], ...)` |
-| `BettererRoslynTest.Analyzers(...)` and `.Diagnostics(...)` | `BettererBuildTest.Create(...)` |
+| `baseDirectory: ...` | Paths start in the directory of the test project or script. The regex test and `SyntaxQuery` have a `directory` to search. |
+| `BettererRoslynTest.SyntaxQuery(name, files, ...)` | `BettererRoslynTest.SyntaxQuery(name, ["**/*.cs"], ..., directory: "../../src")` |
+| `BettererNullableTest.Create(name, project)` | `BettererBuildTest.Create(name, project, ["nullable"]) with { Goal = 0 }`. It belongs in a script or, as `"type": "build"`, in a `betterer.json`, because it cannot run inside of `dotnet test`. |
+| `BettererProjectTest.FromProject(...)` and `.FromSolution(...)`, `BettererRoslynTest.Analyzers(...)` and `.Diagnostics(...)` | Also `BettererBuildTest.Create(...)` |
 | `IBettererSuiteProvider`, `--config My.dll` | [A script](DOCUMENTATION.md#scripts) |
 | `--silent`, `--workers`, `--cache`, `--history` | `--reporter silent`. The others are gone. |
 
@@ -43,7 +44,7 @@ in a script without a project. For that, most of the API and the format of the r
 
 - [Scripts](DOCUMENTATION.md#scripts): `BettererCli.RunAsync(args, tests)` is the whole command line for tests in C#. It
   replaces compiled configurations, which needed a project, an interface and special build settings.
-- `goal`, `deadline` and `skip` for every test in `betterer.json`. A goal can be any number.
+- `goal`, `deadline` and `skip` for every test in `betterer.json`. A goal can be any whole number.
 - `BiggerIsBetter` and `Tolerance` for tests that measure a number.
 - `--help`, `--version` and `--option=value`. An option that a command does not know is an error instead of being ignored.
 - The console shows each test as soon as it is finished, and how its number changed, such as `214 -> 215`.
@@ -57,6 +58,11 @@ in a script without a project. For that, most of the API and the format of the r
   overwriting each other's results.
 - **Coverage:** paths start in the directory of the `betterer.json` or of the test project, wherever the report says.
   With coverlet they used to move as soon as a second project was covered, so every recorded line counted as new.
+  Generated code in `obj` does not count any more.
+- **Architecture:** a rule that selects no types fails. After somebody renamed a namespace, all issues seemed to be fixed.
+- **Regular expressions:** the folder `.git` and the results file are never searched. In C#, `bin` and `obj` are left out
+  by default, as in a `betterer.json`.
+- **Syntax:** `SyntaxQuery` also sees directives and documentation comments.
 - **SARIF export:** results have the rule and the level of the compiler or analyzer, and the name of the test is a tag. So
   GitHub Code Scanning closes its alerts and opens new ones, once.
 - **Globs:** one that names a folder or a file, such as `src/**/*.cs`, has to match something. All issues of a renamed
@@ -67,10 +73,17 @@ in a script without a project. For that, most of the API and the format of the r
 - `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
 - `precommit` fails if git does.
 - `merge` fails if a file does not exist, instead of taking it for an empty one.
-- `init` refers to the JSON schema of its own version, and does not create a `betterer.json` next to a `betterer.jsonc`.
+- `init` does not create a `betterer.json` next to a `betterer.jsonc`. `init --automerge` creates none at all, and only
+  tells git how to merge.
 
 ### Fixed
 
+- **Build:** the test read an outdated report after an `.editorconfig` or a `Directory.Build.props` was deleted, for example
+  by a change of the branch, and after a file was saved during the build. An interrupted build broke all later runs.
+- **Build:** in a WPF project, warnings without a location counted as new in every run.
+- **Format:** in a project with several target frameworks, each finding of an analyzer counted several times. The messages
+  about whitespace depended on the line endings of the machine.
+- **SARIF:** a report counted as clean if it says that the tool failed, or if it contains no run.
 - A typo in the `levels` of a SARIF test matched nothing, so `start` reported an improvement and emptied the results.
 - `--strict` had no effect.
 - An exception in the goal or the constraint of a test aborted the whole run.
@@ -97,6 +110,7 @@ in a script without a project. For that, most of the API and the format of the r
   and referenced projects.
 - `--history`. Git already knows [how the numbers changed](DOCUMENTATION.md#the-results-file).
 - `--workers`. Tests run one after the other. The build tests are the slow ones, and they share a build.
+- `matchTimeout` of the regex test. A pattern that needs more than two seconds for a file fails.
 - Interfaces, constraints and serializers for own types of results, own reporters, and results files of version 1.
 
 ## [0.4.0-alpha] - 2026-12-24

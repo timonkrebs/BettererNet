@@ -35,6 +35,30 @@ public sealed class BettererRoslynTestTests : TestInDirectory
                 .Select(issue => issue.Line);
     }
 
+    // A file without a statement is a node itself. Directives and documentation are nodes, too.
+    [Fact]
+    public async Task SyntaxQuery_SeesEveryNode()
+    {
+        Write("A.cs", "#pragma warning disable CS0168\n/// <summary>A</summary>\nclass A;\n");
+        var expected = new[] { SyntaxKind.CompilationUnit, SyntaxKind.PragmaWarningDirectiveTrivia, SyntaxKind.XmlElement, SyntaxKind.ClassDeclaration };
+
+        var issues = await FindAsync(BettererRoslynTest.SyntaxQuery("nodes", ["*.cs"], node => expected.Contains(node.Kind())));
+
+        Assert.Equal(expected.Select(kind => kind.ToString()).Order(), issues.Select(issue => issue.Message).Order());
+    }
+
+    [Fact]
+    public async Task SyntaxQuery_GivesTheSameTexts_WhateverTheLineEndingsAre()
+    {
+        var test = BettererRoslynTest.SyntaxQuery("classes", ["*.cs"], node => node is ClassDeclarationSyntax, node => node.ToString());
+
+        Write("A.cs", "class A\n{\n}\n");
+        await RunAsync(test);
+        Write("A.cs", "class A\r\n{\r\n}\r\n");
+
+        Assert.Equal(BettererRunStatus.Same, (await RunAsync(test)).Status);
+    }
+
     [Fact]
     public async Task SyntaxQuery_WithoutAFile_Fails_InsteadOfLookingClean()
     {

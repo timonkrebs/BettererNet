@@ -85,11 +85,11 @@ internal static class BettererResultsMerge
         var added = ours.Where((_, index) => fromOurs[index] < 0).ToList();
         var known = added.ConvertAll(Place);
         return kept.Concat(added).Concat(theirs.Where((issue, index) => fromTheirs[index] < 0 && !known.Remove(Place(issue))));
-
-        // The text and not the issue itself, because an older version of the file can have the rule in the message.
-        static (int, int, string) Place(BettererIssue issue) => (issue.Line, issue.Column, issue.Text);
     }
 
     private static bool AreEqual(BettererResult? left, BettererResult? right) =>
-        (left, right) is (BettererIssues a, BettererIssues b) ? a.All.SequenceEqual(b.All) : left?.ToString() == right?.ToString();
+        (left, right) is (BettererIssues a, BettererIssues b) ? a.All.Select(Place).SequenceEqual(b.All.Select(Place)) : left?.ToString() == right?.ToString();
+
+    // The text and not the issue itself, because an older version of the file can have the rule in the message.
+    private static (string?, int, int, string) Place(BettererIssue issue) => (issue.File, issue.Line, issue.Column, issue.Text);
 }

@@ -80,7 +80,7 @@ public sealed class BettererCommandLineTests
 
         Options:
           -c, --config <path>       The betterer.json. By default, the one in the current directory, or next to the script.
-          -r, --results <path>      The results file. By default, .betterer.results next to the betterer.json.
+          -r, --results <path>      The results file. By default, the one that the betterer.json names, or .betterer.results next to it.
           -f, --filter <regex>      Only take tests whose name matches, or does not match with a leading !. Repeatable.
           -h, --help                Show this help.
               --version             Show the version.
@@ -91,6 +91,9 @@ public sealed class BettererCommandLineTests
     [Fact]
     public void EmptyValue_IsMissing() =>
         Assert.Equal("Missing value for --sarif.", Assert.Throws<ArgumentException>(() => BettererCommandLine.Parse(["ci", "--sarif", ""])).Message);
+
+    [Fact]
+    public async Task Version_IsThatOfThePackage() => Assert.Matches(@"^\d+\.\d+\.\d+(-\w+)?$", await GetHelpAsync("--version"));
 
     [Fact]
     public async Task Help_NeedsNoFilesToMerge() =>

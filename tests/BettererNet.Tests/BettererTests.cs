@@ -12,9 +12,9 @@ public sealed class BettererTests : TestInDirectory
 
     private IEnumerable<string>? RecordedIssues(string test) => ((BettererIssues?)Recorded(test))?.All.Select(issue => issue.ToString());
 
-    private static BettererTest Count(double count) => new("Count", () => count);
+    private static BettererTest Count(double count) => new("Count", _ => count);
 
-    private static BettererTest Names(params string[] names) => new("Names", () => names);
+    private static BettererTest Names(params string[] names) => new("Names", _ => names);
 
     private static BettererTest Todos(params int[] lines) =>
         new("Todos", _ => lines.Select(line => new BettererIssue("TODO") { File = $"src/{line}.cs", Line = line, Column = 5 }));
@@ -221,7 +221,7 @@ public sealed class BettererTests : TestInDirectory
     {
         var error = new FileNotFoundException("no report");
 
-        Assert.Same(error, await Assert.ThrowsAsync<FileNotFoundException>(() => Check(new("Count", double () => throw error))));
+        Assert.Same(error, await Assert.ThrowsAsync<FileNotFoundException>(() => Check(new("Count", double (_) => throw error))));
         Assert.False(File.Exists(ResultsPath));
     }
 
@@ -229,7 +229,7 @@ public sealed class BettererTests : TestInDirectory
     public async Task ResultOfAnotherKind_FailsTheTest_UntilAnUpdateReplacesIt()
     {
         await Check(Count(5), allowFirstFailure: true);
-        var other = new BettererTest("Count", () => ["App.Order"]);
+        var other = new BettererTest("Count", _ => ["App.Order"]);
 
         var message = await Fails(Check(other));
         Assert.Equal(
@@ -250,7 +250,7 @@ public sealed class BettererTests : TestInDirectory
         _variables["BETTERER_UPDATE"] = "1";
 
         // Measuring can take long, so the file is read before.
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Check(new("Count", double () => throw new InvalidOperationException())));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Check(new("Count", double (_) => throw new InvalidOperationException())));
 
         Assert.Contains("contains conflict markers", error.Message);
         Assert.Equal(Conflict, await File.ReadAllTextAsync(ResultsPath));
@@ -259,7 +259,7 @@ public sealed class BettererTests : TestInDirectory
     [Fact]
     public async Task SkippedTest_DoesNotRun()
     {
-        await Check(new("Count", double () => throw new InvalidOperationException()) { IsSkipped = true });
+        await Check(new("Count", double (_) => throw new InvalidOperationException()) { IsSkipped = true });
 
         Assert.False(File.Exists(ResultsPath));
     }
@@ -329,7 +329,7 @@ public sealed class BettererTests : TestInDirectory
         // Each test waits for the other one, so both only get past the barrier when they overlap.
         using var barrier = new Barrier(2);
         Task Run(string name) => Task.Run(() => Check(
-            new(name, () => barrier.SignalAndWait(TimeSpan.FromSeconds(30)) ? 1 : throw new TimeoutException()), allowFirstFailure: true));
+            new(name, _ => barrier.SignalAndWait(TimeSpan.FromSeconds(30)) ? 1 : throw new TimeoutException()), allowFirstFailure: true));
 
         await Task.WhenAll(Run("A"), Run("B"));
 
@@ -341,7 +341,7 @@ public sealed class BettererTests : TestInDirectory
     {
         var names = Enumerable.Range(0, 25).Select(number => $"Test{number:00}").ToList();
 
-        await Task.WhenAll(names.Select(name => Task.Run(() => Check(new(name, () => [$"Issue of {name}"]), allowFirstFailure: true))));
+        await Task.WhenAll(names.Select(name => Task.Run(() => Check(new(name, _ => [$"Issue of {name}"]), allowFirstFailure: true))));
 
         Assert.Equal(names, BettererResultsFile.Read(ResultsPath).Keys);
         Assert.All(names, name => Assert.Equal([$"Issue of {name}"], RecordedIssues(name)));

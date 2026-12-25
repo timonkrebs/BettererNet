@@ -78,14 +78,14 @@ twice, so the pattern `\bTODO\b` is `"\\bTODO\\b"`.
 
 | Option | Meaning |
 |---|---|
-| `-c`, `--config <path>` | The `betterer.json`. By default, the one in the current directory. |
-| `-r`, `--results <path>` | The results file. By default, `.betterer.results` next to the `betterer.json`. |
+| `-c`, `--config <path>` | The `betterer.json` (or `betterer.jsonc`). By default, the one in the current directory. |
+| `-r`, `--results <path>` | The results file. By default, the one that the `betterer.json` names, or `.betterer.results` next to it. |
 | `-f`, `--filter <regex>` | Only take tests whose name matches, or does not match with a leading `!`. Repeatable. |
 | `-u`, `--update` | Accept what got worse, and record everything as it is now. |
 | `--strict` | Never accept what got worse, not even with `--update`. |
 | `-R`, `--reporter <name>` | [How to report](#reports): `console`, `github`, `azure` or `silent`. |
 | `--sarif <path>`, `--markdown <path>` | Also write a [report](#reports) to a file. |
-| `--automerge` | For `init`: also let git merge the results file with this tool. |
+| `--automerge` | For `init`: let git [merge](#merging-branches) the results file, instead of creating a `betterer.json`. |
 | `-h`, `--help`, `--version` | Show the options of a command, or the version. |
 
 The exit code is 0 if everything is fine, 1 if a test failed, and 2 if the command could not do its work, for example
@@ -101,7 +101,7 @@ public Task NoTodos() => new Betterer().AssertAsync(
     BettererRegexTest.Create("No TODOs", "TODO", ["**/*.cs"], directory: "../../src") with { Goal = 0 });
 ```
 
-- **Paths** start in the directory of the test project. There is also the results file. If you prefer other places, set
+- **Paths** start in the directory of the test project. The results file is there, too. If you prefer other places, set
   `new Betterer { BaseDirectory = "../..", ResultsPath = "tests.results" }`.
 - **The first issues** need somebody who agrees to them. Run the tests once with the environment variable
   `BETTERER_UPDATE=1`, or write `AssertAsync(test, allowFirstFailure: true)`. `BETTERER_UPDATE=1` also accepts what got
@@ -110,7 +110,7 @@ public Task NoTodos() => new Betterer().AssertAsync(
   lost otherwise: run the tests on your machine and commit the file. A CI system is recognized by one of the variables
   `CI`, `TF_BUILD`, `TEAMCITY_VERSION` and `JENKINS_URL`.
 - **Names** have to be unique, because the results are recorded by name. In a theory, put the test case into the name,
-  and the target framework if the project has several ones.
+  and the target framework if the project has several.
 
 ## Scripts
 
@@ -121,7 +121,6 @@ same command line:
 #:package BettererNet.Core@0.5.0-alpha
 #:package BettererNet.NetArchTest@0.5.0-alpha
 #:project ../src/App/App.csproj
-#:property FileBasedProgramCanSkipMSBuild=false
 #:property PublishAot=false
 
 using BettererNet;
@@ -133,7 +132,7 @@ return await BettererCli.RunAsync(
         .That().ResideInNamespace("App.Domain")
         .ShouldNot().HaveDependencyOnAny("App.Database")
         .GetResult()),
-    new BettererTest("Public types", () => typeof(App.Order).Assembly.GetExportedTypes().Length));
+    new BettererTest("Public types", _ => typeof(App.Order).Assembly.GetExportedTypes().Length));
 ```
 
 ```bash
@@ -142,10 +141,8 @@ dotnet betterer.cs -- ci --reporter github
 ```
 
 - Paths start in the directory of the script, and the results file is there, too. If there is a `betterer.json`, its
-  tests run as well.
+  tests run as well. With `--config`, all paths start in the directory of that file, also those of the script.
 - Write `--` before the arguments, or `dotnet` takes some of them for itself, such as `-f`.
-- `FileBasedProgramCanSkipMSBuild=false` belongs to every `#:project`. Without it, the script does not notice when
-  that project changes, and checks the old one.
 - `PublishAot=false` avoids warnings about reflection.
 - `watch` does not compile anything again. After a change to the script or to its projects, start it anew.
 - Give the script a directory without a project file, and one that no project includes. Otherwise it is compiled as part
@@ -172,7 +169,7 @@ BettererRegexTest.Create("No TODOs", "TODO", ["**/*.cs"]) with { Goal = 0, Deadl
 ## Built-in tests
 
 A test that cannot do its work fails. It never counts as a result without issues. So it is an error if a pattern matches
-no file, or if a report is missing, empty or of another kind.
+no file, or if a report is missing, empty, of another kind, or from a tool that says that it failed.
 
 ### Build warnings
 
@@ -189,9 +186,12 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
 
 - `project` is a solution, a project, or the directory that holds it. By default, that is the directory of the
   `betterer.json`.
-- Without `diagnostics`, every warning counts. With it, only these rules do, **whatever their severity**: a rule can stay
-  a suggestion in your `.editorconfig`, so the normal build is quiet, and a new violation still fails the test. `CA18*`
+- Without `diagnostics`, every warning counts. With it, only these rules do, **even if they are just suggestions**. So they
+  can stay that in your `.editorconfig`: the normal build is quiet, and a new violation still fails the test. `CA18*`
   stands for all rules that start like this, and `nullable` for all warnings about nullable reference types.
+- A rule that is off finds nothing. Set `<Nullable>enable</Nullable>` in the projects, and give a rule that is off by
+  default, such as `CA1031`, at least the severity `suggestion`. Rules that start with `IDE` also need
+  `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`.
 - After the first run, `betterernet results` shows the most frequent rules and the folders with the most issues.
 - It is a normal build in place, so projects that did not change are not compiled again. All tests of a run with the
   same project and `configuration` share one build. On a CI system, run `betterernet ci` before you build with the same
@@ -218,7 +218,8 @@ BettererRegexTest.Create("No Console.WriteLine", @"Console\.WriteLine", ["**/*.c
 ```
 
 - `includes` and `excludes` are globs, which start in `directory`. By default, everything in `bin` and `obj` is
-  excluded. A list of your own replaces that. In a `betterer.json`, `includes` defaults to `**/*.cs`.
+  excluded. A list of your own replaces that. In a `betterer.json`, `includes` defaults to `**/*.cs`. The folder `.git`
+  and files with the name `.betterer.results` are never searched.
 - A glob that names a folder or a file, such as `src/**/*.cs`, has to match something. Otherwise, all issues in it would
   seem to be fixed after somebody renamed it. One that starts with `*` may match nothing, as long as another one does.
 - `^` and `$` stand for the start and the end of the file. After `(?m)`, they stand for those of each line.
@@ -231,8 +232,9 @@ BettererRegexTest.Create("No Console.WriteLine", @"Console\.WriteLine", ["**/*.c
 Every line that a report in the Cobertura format calls uncovered is an issue.
 
 ```bash
-dotnet test --collect "XPlat Code Coverage"             # coverlet
-dotnet test --collect "Code Coverage;Format=cobertura"  # Microsoft
+rm -rf coverage # every run adds a report
+dotnet test --collect "XPlat Code Coverage" --results-directory coverage
+cp coverage/*/*.cobertura.xml coverage.cobertura.xml
 ```
 
 ```json
@@ -243,12 +245,20 @@ dotnet test --collect "Code Coverage;Format=cobertura"  # Microsoft
 BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml")
 ```
 
+- This uses coverlet. For the collector of Microsoft, write `--collect "Code Coverage;Format=cobertura"`.
+- Several test projects write a report each. Merge them with
+  [`dotnet-coverage`](https://learn.microsoft.com/dotnet/core/additional-tools/dotnet-coverage) instead of `cp`:
+  `dotnet-coverage merge "coverage/*/*.cobertura.xml" -f cobertura -o coverage.cobertura.xml`.
+- Generated code in `obj` does not count.
+- Leave coverlet's option `UseSourceLink` off. With it, the paths contain the hash of the commit, so every commit makes
+  all lines new.
+
 ### Formatting and code style
 
 Every change that `dotnet format` would make is an issue. Let it write a report, instead of changing the files:
 
 ```bash
-dotnet format --verify-no-changes --report format.json
+dotnet format --verify-no-changes --report format.json || true # it ends with 2 if there is something to change
 ```
 
 ```json
@@ -264,7 +274,7 @@ Without `diagnostics`, every change counts.
 ### SARIF reports
 
 Many tools write reports in the format SARIF 2.1. Every result in it is an issue, except for suppressed ones, such as
-those of `#pragma warning disable`.
+those of `#pragma warning disable`, and those that the report itself marks as fixed.
 
 ```json
 "Security": { "type": "sarif", "report": "analysis.sarif", "levels": ["error"] }
@@ -279,7 +289,8 @@ unless you ask for `<ErrorLog>analysis.sarif,version=2.1</ErrorLog>`.
 
 ### Architecture
 
-Every type that breaks a rule is an issue. This needs the package `BettererNet.NetArchTest`.
+Every type that breaks a rule is an issue. A rule that selects no types fails, because somebody may have renamed a
+namespace. This needs the package `BettererNet.NetArchTest`.
 
 ```csharp
 BettererArchTest.Create("Domain does not know the database", () => Types.InAssembly(typeof(Order).Assembly)
@@ -290,8 +301,8 @@ BettererArchTest.Create("Domain does not know the database", () => Types.InAssem
 
 ### Syntax
 
-Every node of the syntax that matches is an issue, where a regular expression is too coarse. This needs the package
-`BettererNet.Roslyn`.
+This finds C# code by its syntax, where a regular expression is too coarse. Every node that matches is an issue, also a
+directive such as `#pragma`, or a part of a documentation comment. This needs the package `BettererNet.Roslyn`.
 
 ```csharp
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -306,9 +317,12 @@ For your own analyzers, add them to the projects and use a [build test](#build-w
 `BettererTest` takes a function that returns a number, names, or issues:
 
 ```csharp
-new BettererTest("Projects without tests", () => FindProjectsWithoutTests()) // IEnumerable<string>
+new BettererTest("Projects without tests", _ => FindProjectsWithoutTests()) // IEnumerable<string>
 
-new BettererTest("Size of the installer in MB", () => new FileInfo("setup.exe").Length / 1e6) { Tolerance = 0.5 }
+new BettererTest("Size of the installer in MB", context => new FileInfo(context.GetFullPath("setup.exe")).Length / 1e6)
+{
+    Tolerance = 0.5,
+}
 
 new BettererTest("No long files", context =>
     from file in context.FindFiles(["src/**/*.cs"])
@@ -317,9 +331,9 @@ new BettererTest("No long files", context =>
     select new BettererIssue("Longer than 500 lines") { File = file })
 ```
 
-- Always write a lambda, such as `() => CountTodos()`. The name of the method alone does not fit if it returns an `int`.
 - The `context` knows where relative paths start: `context.GetFullPath(...)`. `context.FindFiles(...)` finds files, and
   fails if there are none.
+- Always write a lambda, such as `_ => CountTodos()`. The name of the method alone does not fit.
 - An issue has a message, and optionally `File`, `Line`, `Column`, `Rule` and `Level`. The file, the rule and the message
   tell issues apart. So leave out of the message what changes from run to run, such as the current number of lines.
   Otherwise, every change is a new issue.
@@ -336,10 +350,10 @@ new BettererTest("Open bugs", async context => new BettererNumber(await CountOpe
 | `new` | Nothing was recorded for this test yet. | yes |
 | `better` | There are fewer issues, or the number improved. | yes |
 | `same` | Nothing changed, except for the position of issues. | |
-| `complete` | The goal is met. | if it is better |
+| `complete` | The goal is met. | if it is new or better |
 | `updated` | It is worse, but `--update` accepts that. | yes |
 | `worse` | **Fails.** There is a new issue, the number got worse, or it is over budget. | |
-| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is better |
+| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better |
 | `failed` | **Fails.** The test could not do its work. | |
 | `skipped` | The test was left out. | |
 
@@ -349,7 +363,7 @@ file. `betterernet precommit` in a [git hook](https://git-scm.com/docs/githooks)
 
 ## The results file
 
-`.betterer.results` belongs into the repository. The same results always give the same text, and each issue has its own
+`.betterer.results` belongs in the repository. The same results always give the same text, and each issue has its own
 line, so changes are easy to review:
 
 ```json
@@ -407,7 +421,8 @@ done
 ## Merging branches
 
 Two branches that both change the results file can conflict. `betterernet merge <base> <ours> <theirs>` applies what both
-fixed and added since they parted, and writes the first of the two versions. Let git do that by itself:
+fixed and added since they parted, and writes the result to `<ours>`. Let git do that by itself. In the directory of the
+`betterer.json` or of the test project, run:
 
 ```bash
 betterernet init --automerge
@@ -415,7 +430,10 @@ betterernet init --automerge
 
 This adds the results file to `.gitattributes`, which you commit, and tells git in your clone to merge with this command.
 Everybody else has to run it once, too. Git starts the command as you did, so with a tool manifest that is
-`dotnet betterernet init --automerge`, and with a script `dotnet betterer.cs -- init --automerge`.
+`dotnet betterernet init --automerge`, and with a script `dotnet betterer.cs -- init --automerge`. It runs at the top of the
+repository, so the tool manifest has to be there.
+
+For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
 - Of two numbers, the one that is further from the base wins, or the base if they moved in opposite directions.
 - Without a base, `betterernet merge <ours> <theirs>` keeps the issues that both have, and the smaller number.

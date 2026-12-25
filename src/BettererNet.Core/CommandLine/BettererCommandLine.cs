@@ -23,14 +23,14 @@ internal sealed class BettererCommandLine
     private static readonly Option[] Options =
     [
         new("--config", "-c", "<path>", $"{RunningCommands} results init", "The betterer.json. By default, the one in the current directory, or next to the script."),
-        new("--results", "-r", "<path>", $"{RunningCommands} results", "The results file. By default, .betterer.results next to the betterer.json."),
+        new("--results", "-r", "<path>", $"{RunningCommands} results", "The results file. By default, the one that the betterer.json names, or .betterer.results next to it."),
         new("--filter", "-f", "<regex>", $"{RunningCommands} results", "Only take tests whose name matches, or does not match with a leading !. Repeatable."),
         new("--update", "-u", null, RecordingCommands, "Accept what got worse, and record everything as it is now."),
         new("--strict", null, null, RecordingCommands, "Never accept what got worse, not even with --update."),
         new("--reporter", "-R", "<name>", RunningCommands, $"How to report: {string.Join(", ", Reporters)}. By default, console."),
         new("--sarif", null, "<path>", RunningCommands, "Also write the current issues to a SARIF report."),
         new("--markdown", null, "<path>", RunningCommands, "Also write a summary in Markdown."),
-        new("--automerge", null, null, "init", "Also let git merge the results file with this tool."),
+        new("--automerge", null, null, "init", "Let git merge the results file with this tool, instead of creating a betterer.json."),
         new("--help", "-h", null, AllCommands, "Show this help."),
         new("--version", null, null, AllCommands, "Show the version."),
     ];

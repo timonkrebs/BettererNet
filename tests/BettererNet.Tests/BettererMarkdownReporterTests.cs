@@ -56,9 +56,9 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     public async Task PassingSuite_IsReportedAsOk()
     {
         Write("reports/betterer.md", "The summary of the last run, which was longer than this one.".PadRight(1000));
-        await RunAsync(new BettererTest("Coverage", () => 3));
+        await RunAsync(new BettererTest("Coverage", _ => 3));
 
-        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Coverage", _ => 3)], isReadOnly: true);
 
         AssertMarkdown("""
             ## Betterer: OK
@@ -73,9 +73,9 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     [Fact]
     public async Task OutOfDateResultsFile_IsReportedAsFailed_WithTheWayToFixIt()
     {
-        await RunAsync(new BettererTest("Async_void", () => 2));
+        await RunAsync(new BettererTest("Async_void", _ => 2));
 
-        await ReportAsync(Reporter, [new("Async_void", () => 1)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Async_void", _ => 1)], isReadOnly: true);
 
         // The command is code. The name is not, so it needs the backslash.
         AssertMarkdown("""
@@ -93,7 +93,7 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     [Fact]
     public async Task SpecialCharacters_StayText()
     {
-        await RunAsync(new BettererTest("No [x](y) | List<T>", () => []));
+        await RecordNothingAsync("No [x](y) | List<T>");
 
         await ReportAsync(Reporter,
         [
@@ -122,12 +122,23 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     [Fact]
     public async Task LineNumbers_DoNotTurnIntoEmoji()
     {
-        await RunAsync(new BettererTest("No TODOs", () => []));
+        await RecordNothingAsync("No TODOs");
 
         await ReportAsync(Reporter, [new("No TODOs", _ => [new("TODO") { File = "A.cs", Line = 100, Column = 5 }])]);
 
         // GitHub shows a picture for :100:, unless it is code.
         Assert.DoesNotContain(":100:", Regex.Replace(File.ReadAllText(MarkdownPath), "`.*?`", string.Empty));
+    }
+
+    // GitHub would tell the account with that name about the report, unless it is code.
+    [Fact]
+    public async Task NameOfATest_IsNotTheNameOfAPerson()
+    {
+        await RecordNothingAsync("No @media");
+
+        await ReportAsync(Reporter, [new("No @media", _ => [new("@media print") { File = "a.css" }])]);
+
+        Assert.DoesNotContain("@media", Regex.Replace(File.ReadAllText(MarkdownPath), "`.*?`", string.Empty));
     }
 
     // Code ends at the first fence that has the length of the one it started with.
@@ -139,9 +150,9 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     [InlineData("a`", "`` a` ``")]
     public async Task Issue_IsCode_WhateverItContains(string message, string expected)
     {
-        await RunAsync(new BettererTest("T", () => []));
+        await RecordNothingAsync("T");
 
-        await ReportAsync(Reporter, [new("T", () => [message])]);
+        await ReportAsync(Reporter, [new("T", _ => [message])]);
 
         Assert.EndsWith($"\n- {expected} (T)\n", File.ReadAllText(MarkdownPath));
     }
@@ -151,9 +162,9 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     [InlineData(52, "... and 2 more")]
     public async Task LongListOfNewIssues_IsCutShort(int count, string lastLine)
     {
-        await RunAsync(new BettererTest("Layers", () => []));
+        await RecordNothingAsync("Layers");
 
-        await ReportAsync(Reporter, [new("Layers", () => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))]);
+        await ReportAsync(Reporter, [new("Layers", _ => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))]);
 
         var markdown = File.ReadAllText(MarkdownPath);
         Assert.Contains("T50", markdown);

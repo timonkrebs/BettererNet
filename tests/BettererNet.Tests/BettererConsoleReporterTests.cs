@@ -41,9 +41,9 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     [Fact]
     public async Task PassingSuite_SaysOk_WithoutMentioningTheResultsFile()
     {
-        await RunAsync(new BettererTest("Coverage", () => 3));
+        await RunAsync(new BettererTest("Coverage", _ => 3));
 
-        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Coverage", _ => 3)], isReadOnly: true);
 
         AssertOutput("""
               [same] Coverage: 3
@@ -54,10 +54,10 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     [Fact]
     public async Task OutOfDateResultsFile_FailsTheVerdict_AndSaysWhatToDo()
     {
-        await RunAsync(new BettererTest("Analyzer", () => 2));
-        await RunAsync(new BettererTest("Coverage", () => 3));
+        await RunAsync(new BettererTest("Analyzer", _ => 2));
+        await RunAsync(new BettererTest("Coverage", _ => 3));
 
-        await ReportAsync(Reporter, [new("Analyzer", () => 1), new("Coverage", () => 3)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Analyzer", _ => 1), new("Coverage", _ => 3)], isReadOnly: true);
 
         AssertOutput("""
               [better] Analyzer: 2 -> 1
@@ -72,7 +72,7 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     [InlineData(12, "T10, and 2 more")]
     public async Task LongListOfOutOfDateTests_IsCutShort(int count, string end)
     {
-        var tests = Enumerable.Range(1, count).Select(i => new BettererTest($"T{i:D2}", () => i)).ToArray();
+        var tests = Enumerable.Range(1, count).Select(i => new BettererTest($"T{i:D2}", _ => i)).ToArray();
 
         await ReportAsync(Reporter, tests, isReadOnly: true, startCommand: "dotnet betterer.cs -- start");
 
@@ -88,9 +88,9 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     [InlineData(12, "+ T10\n      ... and 2 more")]
     public async Task LongListOfNewIssues_IsCutShort(int count, string end)
     {
-        await RunAsync(new BettererTest("Layers", () => []));
+        await RecordNothingAsync("Layers");
 
-        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", () => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))));
+        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", _ => Enumerable.Range(1, count).Select(i => $"T{i:D2}"))));
 
         Assert.EndsWith($"      + T09\n      {end}\n", Output.ToString().ReplaceLineEndings("\n"));
     }
@@ -98,9 +98,9 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     [Fact]
     public async Task AcceptedRegression_IsNoFailure()
     {
-        await RunAsync(new BettererTest("Layers", () => ["App.Order"]));
+        await RunAsync(new BettererTest("Layers", _ => ["App.Order"]));
 
-        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", () => ["App.Order", "App.Price"]), update: true));
+        Reporter.ReportRun(await RunAsync(new BettererTest("Layers", _ => ["App.Order", "App.Price"]), update: true));
 
         AssertOutput("  [updated] Layers: 1 -> 2");
     }

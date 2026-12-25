@@ -25,7 +25,7 @@ internal sealed partial class DiagnosticFilter
     {
         _patterns = [.. diagnostics.SelectMany(id => id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings : [id])];
 
-        // An empty list, or an ID such as "CS8602;CS8603", matches nothing, which would pass for a perfect result.
+        // An empty list, or an ID such as "CS8602;CS8603" or "8602", matches nothing, which would pass for a perfect result.
         if (_patterns.Count == 0)
         {
             throw new ArgumentException("The list of diagnostics is empty.");
@@ -39,6 +39,6 @@ internal sealed partial class DiagnosticFilter
 
     public bool Includes(string? id) => _patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id ?? string.Empty));
 
-    [GeneratedRegex(@"^[\w*]+$")]
+    [GeneratedRegex(@"^(?!\d)[\w*]+$")]
     private static partial Regex Pattern();
 }

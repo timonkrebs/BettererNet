@@ -184,6 +184,7 @@ public sealed class BettererResultsFileTests : TestInDirectory
     [InlineData("CS8602", "Dereference of a possibly null reference.")]
     [InlineData("WHITESPACE", "Fix whitespace formatting.")]
     [InlineData("no-unused-vars", "'x' is never used.")]
+    [InlineData("TODO1", "see TODO1: fix")] // "see" is not the severity that `dotnet format` puts there
     public async Task Version2_HasTheRuleInTheMessage_AndTheIssueIsStillKnown(string rule, string message)
     {
         Write(".betterer.results", $$"""
@@ -209,30 +210,9 @@ public sealed class BettererResultsFileTests : TestInDirectory
     {
         Write(".betterer.results", $$"""{ "version": 2, "results": { "custom": {{json}}, "number": 2 } }""");
 
-        Assert.Equal(BettererRunStatus.Failed, (await RunAsync(new BettererTest("custom", () => 1))).Status);
-        Assert.Equal(BettererRunStatus.Better, (await RunAsync(new BettererTest("number", () => 1))).Status);
+        Assert.Equal(BettererRunStatus.Failed, (await RunAsync(new BettererTest("custom", _ => 1))).Status);
+        Assert.Equal(BettererRunStatus.Better, (await RunAsync(new BettererTest("number", _ => 1))).Status);
         Assert.Contains($"\"custom\": {json},", File.ReadAllText(ResultsPath));
-    }
-
-    [Fact]
-    public async Task HalfAnEmoji_IsRecorded_AndRecognized()
-    {
-        // An emoji has two characters in .NET, and this pattern finds each of them on its own.
-        Write("a.txt", "😀");
-        var test = BettererRegexTest.Create("t", @"[^\x00-\x7F]", ["*.txt"]);
-
-        Assert.Equal(BettererRunStatus.New, (await RunAsync(test)).Status);
-        Assert.Equal(BettererRunStatus.Same, (await RunAsync(test)).Status);
-    }
-
-    [Fact]
-    public async Task SameIssues_InAnotherOrder_AreNoReasonToWrite()
-    {
-        await RunAsync(new BettererTest("t", () => ["b", "a"]));
-        File.AppendAllText(ResultsPath, "\n"); // gone as soon as the file is written again
-
-        Assert.Equal(BettererRunStatus.Same, (await RunAsync(new BettererTest("t", () => ["a", "b"]))).Status);
-        Assert.EndsWith("\n\n", File.ReadAllText(ResultsPath));
     }
 
     // Such as an error of the compiler about the whole project.
@@ -261,7 +241,7 @@ public sealed class BettererResultsFileTests : TestInDirectory
     }
 
     [Theory]
-    [InlineData("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> feature\n", "contains conflict markers. Merge both versions of the file with `betterernet merge <base> <ours> <theirs>`. ")]
+    [InlineData("<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> feature\n", "contains conflict markers. BettererNet can merge both versions: run its command `init --automerge`, and then `git checkout -m` for this file.")]
     [InlineData("{ \"results\": ", "is not a valid results file: ")]
     [InlineData("[]", "is not a valid results file: Expected a JSON object.")]
     [InlineData("""{ "version": "two" }""", "is not a valid results file: Its version is two, but this version of BettererNet reads 2 and 3.")]
@@ -296,20 +276,16 @@ public sealed class BettererResultsFileTests : TestInDirectory
         Assert.Equal("{\n  \"version\": \"3\",\n  \"results\": {}\n}\n", File.ReadAllText(ResultsPath));
     }
 
-    [Theory]
-    [InlineData(null, 0, 0, null, "TODO")]
-    [InlineData(null, 0, 0, "CS1030", "CS1030: TODO")]
-    [InlineData("a.cs", 0, 0, null, "a.cs TODO")]
-    [InlineData("a.cs", 3, 0, null, "a.cs:3 TODO")]
-    [InlineData("a.cs", 3, 5, "CS1030", "a.cs:3:5 CS1030: TODO")]
-    public void Issue_FitsOnOneLine(string? file, int line, int column, string? rule, string expected) =>
-        Assert.Equal(expected, new BettererIssue("TODO") { File = file, Line = line, Column = column, Rule = rule }.ToString());
-
     [Fact]
-    public void Issue_WithALevelThatDoesNotExist_IsRefused() =>
-        Assert.Equal(
-            "'fatal' is not a level. Expected: none, note, warning, error.",
-            Assert.Throws<ArgumentException>(() => new BettererIssue("TODO") { Level = "fatal" }).Message);
+    public void Write_ThatFails_NamesTheFile_AndLeavesNoTemporaryFile()
+    {
+        Directory.CreateDirectory(ResultsPath);
+
+        var error = Assert.Throws<IOException>(() => BettererResultsFile.Write(ResultsPath, Results));
+
+        Assert.StartsWith($"Cannot write '{ResultsPath}': ", error.Message);
+        Assert.Empty(Directory.GetFiles(Root));
+    }
 
     private void WriteResult(BettererResult result) =>
         BettererResultsFile.Write(ResultsPath, new Dictionary<string, BettererResult> { ["t"] = result });

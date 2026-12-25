@@ -33,7 +33,7 @@ This creates a `betterer.json`. List there what you want to get rid of:
 }
 ```
 
-`betterernet start` records what is there in `.betterer.results`. Commit both files. From then on, the same command
+`betterernet start` records the issues of today in `.betterer.results`. Commit both files. From then on, the same command
 fails if there is a new issue, and records the ones that are gone:
 
 ```
@@ -104,4 +104,5 @@ dotnet run --project src/BettererNet.Cli --configuration Release --no-build # Be
 ```
 
 The last command records progress. It builds everything in Debug, including the tool, so the tool itself has to run in
-Release. The packages in `src` build with warnings as errors and need XML comments on their public API.
+Release. The packages in `src` build with warnings as errors and need XML comments on their public API. On macOS, run the
+tests with `TMPDIR=/private/tmp`, because the usual directory for temporary files is behind a link there.

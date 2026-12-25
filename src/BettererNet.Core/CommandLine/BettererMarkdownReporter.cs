@@ -45,9 +45,11 @@ internal sealed partial class BettererMarkdownReporter(string path) : IBettererR
     }
 
     // Names and messages contain types such as List<string>, which would pass for HTML, and a | would start a new column.
-    private static string Escape(string text) => SpecialCharacter().Replace(text.ReplaceLineEndings(" "), @"\$0");
+    // An invisible space keeps GitHub from taking @media for the name of somebody to notify.
+    private static string Escape(string text) =>
+        SpecialCharacter().Replace(text.ReplaceLineEndings(" "), @"\$0").Replace("@", "@&#8203;");
 
-    // As code, because a line number such as :100: would become an emoji, and a name such as @media somebody to notify.
+    // As code, because a line number such as :100: would become an emoji.
     private static string Code(string text)
     {
         text = text.ReplaceLineEndings(" ");

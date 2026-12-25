@@ -29,7 +29,8 @@ public static class BettererRoslynTest
         CSharpParseOptions? options = null) =>
         new(name, context =>
             from file in context.FindFiles(includes, excludes, directory)
-            from node in CSharpSyntaxTree.ParseText(File.ReadAllText(file), options).GetRoot().DescendantNodes()
+            let text = File.ReadAllText(file).Replace("\r\n", "\n") // a message can contain several lines
+            from node in CSharpSyntaxTree.ParseText(text, options).GetRoot().DescendantNodesAndSelf(descendIntoTrivia: true)
             where predicate(node)
             let position = node.GetLocation().GetLineSpan().StartLinePosition
             select new BettererIssue(describe?.Invoke(node) ?? node.Kind().ToString())

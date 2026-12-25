@@ -53,13 +53,13 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal([basic, nullable, unused], ListIssues(first));
 
         // The next build has nothing to compile, which must not look like nothing to report.
-        var report = new FileInfo(PathOf($"{Lib}/obj/Debug/net10.0/Lib.betterer.sarif"));
-        var compiled = report.LastWriteTimeUtc;
+        var assembly = new FileInfo(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll"));
+        var compiled = assembly.LastWriteTimeUtc;
         var unchanged = await RunAsync(test);
-        report.Refresh();
+        assembly.Refresh();
         Assert.Equal(BettererRunStatus.Same, unchanged.Status);
         Assert.Equal([basic, nullable, unused], ListIssues(unchanged));
-        Assert.Equal(compiled, report.LastWriteTimeUtc);
+        Assert.Equal(compiled, assembly.LastWriteTimeUtc);
 
         Write($"{Lib}/Shared.cs", "class Shared { }");
         var better = await RunAsync(test);
@@ -113,6 +113,74 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(["Debug", "Release", "Debug"], File.ReadAllLines(PathOf($"{Lib}/builds.txt")));
     }
 
+    // MSBuild compares times to find out what to compile. That is not enough for a report.
+    [Fact]
+    public async Task Report_IsNeverOutdated()
+    {
+        var source = PathOf($"{Lib}/Lib.cs");
+        var code = File.ReadAllText(source);
+        var saved = File.GetLastWriteTimeUtc(source);
+        string[] all = ["CS8602", "CS0219"], onlyNullable = ["CS8602"];
+        Assert.Equal(all, await FindRulesAsync());
+
+        // Nothing that is still there has changed when somebody deletes such a file, or leaves the branch that has it.
+        var settings = Write($"{Lib}/.editorconfig", "[*.cs]\ndotnet_diagnostic.CS0219.severity = none");
+        Assert.Equal(onlyNullable, await FindRulesAsync());
+        File.Delete(settings);
+        Assert.Equal(all, await FindRulesAsync());
+
+        settings = Write("Directory.Build.props", "<Project><PropertyGroup><NoWarn>CS0219</NoWarn></PropertyGroup></Project>");
+        Assert.Equal(onlyNullable, await FindRulesAsync());
+        File.Delete(settings);
+        Assert.Equal(all, await FindRulesAsync());
+
+        // A compilation that fails says nothing about what was there before.
+        Write($"{Lib}/Lib.cs", "error");
+        await Assert.ThrowsAsync<InvalidOperationException>(FindRulesAsync);
+        File.WriteAllText(source, code);
+        File.SetLastWriteTimeUtc(source, saved);
+        Assert.Equal(all, await FindRulesAsync());
+
+        // Somebody saves a file while the compiler runs, but after it has read the file.
+        Write($"{Lib}/Other.cs", "class Other;");
+        Assert.Equal(all, await FindRulesAsync());
+        Write($"{Lib}/Lib.cs", "class Lib;");
+        File.SetLastWriteTimeUtc(source, File.GetLastWriteTimeUtc(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll")).AddMilliseconds(-10));
+        Assert.Equal(["CS0219"], await FindRulesAsync());
+
+        async Task<IEnumerable<string?>> FindRulesAsync() =>
+            (await FindAsync(BettererBuildTest.Create("Warnings", Lib))).Select(issue => issue.Rule);
+    }
+
+    [Fact]
+    public async Task FileOfSeveralProjects_HasEachIssueOnce_AtTheWorseLevel()
+    {
+        Write($"{Lib}/Shared.cs", """
+            #nullable enable
+            class Shared
+            {
+                Shared? next = null;
+                object? M(Shared? shared) => shared.next.next.next; // three warnings start at the same place
+            }
+            """);
+        Write("App/.globalconfig", "is_global = true\ndotnet_diagnostic.CS8602.severity = suggestion\ndotnet_diagnostic.CA1014.severity = warning");
+        Write("Wpf/Wpf_x1y2z3_wpftmp.csproj", File.ReadAllText(PathOf("App/App.csproj"))); // to compile XAML, WPF builds such a project
+        Write("Wpf/Wpf.cs", "class Wpf { void M() { int unused = 1; } }");
+        Write("All.slnx", $"""
+            <Solution><Project Path="App/App.csproj" /><Project Path="Wpf/Wpf_x1y2z3_wpftmp.csproj" /><Project Path="{Lib}/Lib.csproj" /></Solution>
+            """);
+
+        var runs = await BettererRunner.RunAsync(
+            [BettererBuildTest.Create("Warnings", "All.slnx"), BettererBuildTest.Create("Nullable", "All.slnx", ["nullable"])],
+            ResultsPath,
+            new() { BaseDirectory = Root, AcceptsNew = true });
+
+        const string message = "CS8602: Dereference of a possibly null reference.", chain = $"{Lib}/Shared.cs:5:34 {message}";
+        string[] nullable = [$"{Lib}/Lib.cs:3:40 {message}", chain, chain, chain];
+        Assert.Equal(["App/App.csproj CA1014: Mark assemblies with CLSCompliant", .. nullable], ListIssues(runs[0]));
+        Assert.Equal(nullable, ListIssues(runs[1]));
+    }
+
     [Fact]
     public void Nullable_IsTheGroupOfTheCompiler()
     {
@@ -124,6 +192,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
     [Theory]
     [InlineData(new[] { "CA1822", "CS8602;CS8603" }, "'CS8602;CS8603' is not a diagnostic ID.")]
     [InlineData(new[] { "" }, "'' is not a diagnostic ID.")]
+    [InlineData(new[] { "8602" }, "'8602' is not a diagnostic ID.")]
     [InlineData(new string[0], "The list of diagnostics is empty.")]
     public void DiagnosticsThatMatchNothing_AreRejected(string[] diagnostics, string expected)
     {

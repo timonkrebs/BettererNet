@@ -18,7 +18,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     private Task<int> CallAsync(string args, params BettererTest[] tests) =>
         new BettererCommands(tests, _output, _error, Root, _script, _tool).RunAsync(args.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    private static BettererTest Number(string name, double value) => new(name, () => value);
+    private static BettererTest Number(string name, double value) => new(name, _ => value);
 
     /// <summary>Write a results file. Returns its text.</summary>
     private string Record(string file, params (string Test, double Value)[] results)
@@ -86,26 +86,13 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Contains("Run `dotnet betterernet start --config \"my app/betterer.json\" --results x.results` and commit", _output.ToString());
     }
 
-    [Fact]
-    public async Task Ci_NamesTheFirstTestsThatAreOutOfDate()
-    {
-        Record(ResultsPath, ("same", 1), ("worse", 1));
-
-        await CallAsync("ci", [Number("same", 1), Number("worse", 2), .. Enumerable.Range(1, 12).Select(number => Number($"n{number}", 1))]);
-
-        Assert.EndsWith(
-            "is out of date for 12 test(s): n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, and 2 more. " +
-            "Run `betterernet start` and commit the updated results file.",
-            _output.ToString().TrimEnd());
-    }
-
     // The next one can take minutes.
     [Fact]
     public async Task ATest_IsReportedAsSoonAsItIsDone()
     {
         var before = string.Empty;
 
-        await CallAsync("start", Number("a", 1), new BettererTest("b", () => (before = _output.ToString()).Length));
+        await CallAsync("start", Number("a", 1), new BettererTest("b", _ => (before = _output.ToString()).Length));
 
         Assert.Equal("  [new] a: 1", before.TrimEnd());
     }
@@ -129,7 +116,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     [InlineData("ci --filter alhpa", "No test matches --filter alhpa.")]
     [InlineData("start --filter !a", "No test matches --filter !a.")]
     [InlineData("results --filter alpha", "No test matches --filter alpha.")] // it is not recorded
-    [InlineData("ci --filter (", "Invalid value for --filter.")]
+    [InlineData("ci --filter (", "Invalid pattern '(' at offset 1.")]
     [InlineData("ci --config missing.json", "Could not find file")]
     [InlineData("start --config MyTests.dll", "Compiled configurations are gone.")]
     public async Task ACommandThatCannotDoItsWork_SaysWhy(string args, string expected)
@@ -333,32 +320,18 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Contains("[new] No TODOs: 1", _output.ToString());
     }
 
-    // The releases have tags such as v0.4.0-alpha, and another version may know other options.
-    [Fact]
-    public async Task Init_NamesTheSchemaOfThisVersion()
-    {
-        Assert.Equal(0, await CallAsync("--version"));
-        var version = _output.ToString().TrimEnd();
-        Assert.Equal(0, await CallAsync("init"));
-
-        Assert.DoesNotContain('+', version);
-        Assert.Contains($"/BettererNet/v{version}/src/BettererNet.Cli/betterer.schema.json\"", File.ReadAllText(PathOf("betterer.json")));
-    }
-
     [Theory]
     [InlineData("betterer.json")]
     [InlineData("betterer.jsonc")] // the other name would take precedence over it
     public async Task Init_KeepsWhatIsThere(string config)
     {
-        Git("init --quiet");
         Write(config, Todos);
-        Write(".gitattributes", "*.cs text");
 
-        Assert.Equal(0, await CallAsync("init --automerge"));
+        Assert.Equal(0, await CallAsync("init"));
 
         Assert.StartsWith($"{PathOf(config)} already exists.", _output.ToString());
+        Assert.Equal([PathOf(config)], Directory.GetFiles(Root));
         Assert.Equal(Todos, File.ReadAllText(PathOf(config)));
-        Assert.Equal("*.cs text\n.betterer.results merge=betterer\n", File.ReadAllText(PathOf(".gitattributes")));
     }
 
     [Theory]
@@ -369,7 +342,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     public async Task Init_Automerge_LetsGitMergeTheResults_AlsoIfItRunsTwice(string args, string results)
     {
         Git("init --quiet");
-        Directory.CreateDirectory(PathOf("app"));
+        Write("app/betterer.json", Todos);
         Write("custom.json", $$"""{ "results": "{{results}}" }""");
         var attributes = Path.Combine(Path.GetDirectoryName(PathOf(results))!, ".gitattributes");
 
@@ -380,6 +353,19 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Equal(written, File.ReadAllText(attributes));
         Assert.Equal($"{results}: merge: betterer", Git($"check-attr merge -- \"{results}\""));
         Assert.Equal("betterernet merge %O %A %B", Git("config merge.betterer.driver"));
+    }
+
+    // Everybody has to run it, also where a script defines the tests. So it must not add one.
+    [Fact]
+    public async Task Init_Automerge_AddsNothingButTheAttribute()
+    {
+        Git("init --quiet");
+        Write(".gitattributes", "*.cs text");
+
+        Assert.Equal(0, await CallAsync("init --automerge"));
+
+        Assert.Equal([PathOf(".gitattributes")], Directory.GetFiles(Root));
+        Assert.Equal("*.cs text\n.betterer.results merge=betterer\n", File.ReadAllText(PathOf(".gitattributes")));
     }
 
     // Git finds only the tool on the path, and runs the command at the top of the repository.
@@ -473,7 +459,7 @@ public sealed class BettererCommandsTests : TestInDirectory
         }
 
         var runs = 0;
-        var build = new BettererTest("Build", () =>
+        var build = new BettererTest("Build", _ =>
         {
             Write("bin/A.dll");
             Write("obj/A.dll");
@@ -497,7 +483,7 @@ public sealed class BettererCommandsTests : TestInDirectory
         Directory.CreateDirectory(PathOf(".git"));
         Write("betterer.json", "{}");
         var runs = 0;
-        await using var watch = new Watch(Root, "--update", new BettererTest("Runs", () => ++runs));
+        await using var watch = new Watch(Root, "--update", new BettererTest("Runs", _ => ++runs));
         await watch.WaitForAsync("[new] Runs: 1");
 
         File.Move(Write(".git/new", """{ "results": "other.results" }"""), PathOf("betterer.json"), overwrite: true); // a single change

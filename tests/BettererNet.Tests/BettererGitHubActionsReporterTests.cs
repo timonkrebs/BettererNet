@@ -31,9 +31,9 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     public async Task PassingSuite_HasNoErrors_AndAddsAnOkSummary()
     {
         Write("summary.md", "What the step wrote before.\n");
-        await RunAsync(new BettererTest("Coverage", () => 3));
+        await RunAsync(new BettererTest("Coverage", _ => 3));
 
-        await ReportAsync(Reporter, [new("Coverage", () => 3)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Coverage", _ => 3)], isReadOnly: true);
 
         AssertOutput(string.Empty);
         Assert.StartsWith("What the step wrote before.\n## Betterer: OK\n", File.ReadAllText(SummaryPath));
@@ -42,9 +42,9 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     [Fact]
     public async Task OutOfDateResultsFile_IsAnError_AndFailsTheSummary()
     {
-        await RunAsync(new BettererTest("Analyzer", () => 2));
+        await RunAsync(new BettererTest("Analyzer", _ => 2));
 
-        await ReportAsync(Reporter, [new("Analyzer", () => 1)], isReadOnly: true);
+        await ReportAsync(Reporter, [new("Analyzer", _ => 1)], isReadOnly: true);
 
         // No test is worse, so without this the job would be red with nothing that explains why.
         AssertOutput(
@@ -61,7 +61,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     [InlineData(null)]
     public async Task WithoutASummaryFile_TheErrorsAreStillWritten(string? summaryPath)
     {
-        await ReportAsync(new BettererGitHubActionsReporter(Output, Root, summaryPath), [new("Fresh", () => 1)], isReadOnly: true);
+        await ReportAsync(new BettererGitHubActionsReporter(Output, Root, summaryPath), [new("Fresh", _ => 1)], isReadOnly: true);
 
         Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", Output.ToString());
     }
@@ -72,15 +72,15 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
         // In a container, the variable can name a file that only exists outside. The other reports still have to be written.
         var reporter = new BettererGitHubActionsReporter(Output, Root, PathOf("missing/summary.md"));
 
-        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", () => 3)])));
+        Assert.Null(await Record.ExceptionAsync(() => ReportAsync(reporter, [new("Coverage", _ => 3)])));
     }
 
     [Fact]
     public async Task LongListOfNewIssues_IsNotCutShort()
     {
-        await RunAsync(new BettererTest("Layers", () => []));
+        await RecordNothingAsync("Layers");
 
-        await ReportAsync(Reporter, [new("Layers", () => Enumerable.Range(1, 12).Select(i => $"T{i:D2}"))]);
+        await ReportAsync(Reporter, [new("Layers", _ => Enumerable.Range(1, 12).Select(i => $"T{i:D2}"))]);
 
         Assert.Equal(12, Output.ToString().TrimEnd().Split('\n').Length);
     }
@@ -88,7 +88,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     [Fact]
     public async Task SpecialCharacters_AreEscaped()
     {
-        await RunAsync(new BettererTest("100% x: never, ever", () => []));
+        await RecordNothingAsync("100% x: never, ever");
 
         await ReportAsync(Reporter, [new("100% x: never, ever", _ => [new("50%: a, b\r\n::c") { File = "C:/a,b%.cs", Line = 1, Column = 2 }])]);
 
@@ -99,7 +99,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     [Fact]
     public async Task UnknownPositions_AreLeftOut()
     {
-        await RunAsync(new BettererTest("T", () => []));
+        await RecordNothingAsync("T");
 
         await ReportAsync(Reporter, [new("T", _ => [new("no line") { File = "A.cs" }, new("no column") { File = "A.cs", Line = 7 }, new("no file")])]);
 

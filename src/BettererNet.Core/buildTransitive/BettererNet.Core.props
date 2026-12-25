@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Otherwise, a C# script does not notice when a project changes that it checks. -->
+    <FileBasedProgramCanSkipMSBuild>false</FileBasedProgramCanSkipMSBuild>
+  </PropertyGroup>
+</Project>

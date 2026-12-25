@@ -24,11 +24,31 @@ public sealed class BettererArchTestTests : TestInDirectory
 
     [Fact]
     public async Task PassingRule_IsClean() =>
-        Assert.Empty(await FindAsync(BettererArchTest.Create("classes", () =>
+        Assert.Empty(await FindAsync(BettererArchTest.Create("this class", () =>
             Types.InAssembly(typeof(BettererArchTestTests).Assembly)
-                .That().HaveNameStartingWith("ZzNonExistentPrefix")
+                .That().HaveName(nameof(BettererArchTestTests))
                 .Should().BePublic()
                 .GetResult())));
+
+    // After a namespace is renamed, for example. All types that break the rule would seem to be fixed.
+    [Fact]
+    public async Task RuleThatSelectsNoTypes_Fails_InsteadOfLookingClean()
+    {
+        var run = await RunAsync(BettererArchTest.Create("nothing", () =>
+            Types.InAssembly(typeof(BettererArchTestTests).Assembly).That().ResideInNamespace("Renamed").Should().BePublic().GetResult()));
+
+        Assert.Equal("failed: The rule selects no types, so it checks nothing.", run.Reason);
+    }
+
+    // For these rules, NetArchTest does not tell which types it has selected.
+    [Fact]
+    public async Task RuleForSlices_Works()
+    {
+        var issues = await FindAsync(BettererArchTest.Create("slices", () =>
+            Types.InAssembly(typeof(BettererArchTestTests).Assembly).Slice().ByNamespacePrefix("BettererNet.Tests.Slices").Should().NotHaveDependenciesBetweenSlices().GetResult()));
+
+        Assert.Equal(["BettererNet.Tests.Slices.Orders.Order"], issues.Select(issue => issue.Message));
+    }
 }
 
 public interface BadlyNamedContract;

@@ -20,7 +20,9 @@ public static partial class BettererFormatTest
     public static BettererTest Create(string name, string reportPath, IEnumerable<string>? diagnostics = null)
     {
         var filter = diagnostics is null ? null : new DiagnosticFilter(diagnostics);
-        return new BettererTest(name, context => Read(context.GetFullPath(reportPath)).Where(issue => filter?.Includes(issue.Rule) ?? true));
+        return new BettererTest(name, context => Read(context.GetFullPath(reportPath))
+            .Distinct() // dotnet format runs the analyzers once for each target framework of a project
+            .Where(issue => filter?.Includes(issue.Rule) ?? true));
     }
 
     private static IEnumerable<BettererIssue> Read(string reportPath)
@@ -39,7 +41,9 @@ public static partial class BettererFormatTest
             {
                 var description = change?["FormatDescription"]?.GetValue<string>() ?? throw NotAReport();
                 var analyzer = FindingOfAnAnalyzer().Match(description);
-                yield return new BettererIssue(description[analyzer.Length..])
+
+                // The details of other changes, such as "Insert '\r\n'.", depend on the line endings of the machine.
+                yield return new BettererIssue(analyzer.Success ? description[analyzer.Length..] : description.Split(". ")[0])
                 {
                     File = file.GetValue<string>(),
                     Line = change["LineNumber"]?.GetValue<int>() ?? 0,

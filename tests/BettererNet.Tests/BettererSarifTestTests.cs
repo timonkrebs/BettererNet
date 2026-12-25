@@ -131,18 +131,22 @@ public sealed class BettererSarifTestTests : TestInDirectory
         Assert.Equal(["Passed.cs:1 Error: m [none]"], await ListAsync(["none"]));
     }
 
+    // Several can start at the same place, for example in a.B.C, where both a and a.B can be null.
     [Fact]
-    public async Task SameIssueAtTwoLevels_CountsOnce_AndStaysTheSame()
+    public async Task EveryResult_Counts()
     {
-        // Two projects can compile the same file with different settings.
-        WriteReport(
-            Result(""" "ruleId": "CA1822", "level": "warning" """),
-            Result(""" "ruleId": "CA1822", "level": "error" """));
-        var test = BettererSarifTest.Create("sarif", Report);
+        const string rule = """ "ruleId": "CS8602" """;
+        WriteReport(Result(rule, region: """{ "startLine": 1, "endColumn": 2 }"""), Result(rule, region: """{ "startLine": 1, "endColumn": 4 }"""));
 
-        Assert.Single(await FindAsync(test));
-        Assert.Equal(BettererRunStatus.New, (await RunAsync(test)).Status);
-        Assert.Equal(BettererRunStatus.Same, (await RunAsync(test)).Status);
+        Assert.Equal(["A.cs:1 CS8602: m [warning]", "A.cs:1 CS8602: m [warning]"], await ListAsync());
+    }
+
+    [Fact]
+    public async Task ResultThatTheToolCallsFixed_IsLeftOut()
+    {
+        WriteReport(Result(""" "ruleId": "Fixed", "baselineState": "absent" """), Result(""" "ruleId": "Known", "baselineState": "unchanged" """));
+
+        Assert.Equal(["A.cs:1 Known: m [warning]"], await ListAsync());
     }
 
     [Theory]
@@ -150,7 +154,9 @@ public sealed class BettererSarifTestTests : TestInDirectory
     [InlineData("[]")]
     [InlineData("""{ "version": "2.1.0" }""")]
     [InlineData("""{ "version": "1.0.0", "runs": [ { "results": [] } ] }""")] // what the C# compiler writes by default
-    public async Task UnsupportedReport_Fails_InsteadOfLookingClean(string json)
+    [InlineData("""{ "version": "2.1.0", "runs": [] }""")]
+    [InlineData("""{ "version": "2.1.0", "runs": [ { "results": [] }, { "invocations": [ { "executionSuccessful": false } ], "results": [] } ] }""")]
+    public async Task ReportWithoutKnownResults_Fails_InsteadOfLookingClean(string json)
     {
         Write(Report, json);
 
@@ -158,5 +164,15 @@ public sealed class BettererSarifTestTests : TestInDirectory
 
         Assert.Equal(BettererRunStatus.Failed, run.Status);
         Assert.Contains("report.sarif", run.Reason);
+    }
+
+    [Theory]
+    [InlineData(""" "results": [] """)]
+    [InlineData(""" "invocations": [ { "executionSuccessful": true } ], "results": null """)]
+    public async Task ReportWithoutResults_IsClean(string run)
+    {
+        Write(Report, $$"""{ "version": "2.1.0", "runs": [ { {{run}} } ] }""");
+
+        Assert.Empty(await ListAsync());
     }
 }

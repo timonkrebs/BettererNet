@@ -29,7 +29,8 @@ else is needed.
 ## Cutting a release
 
 1. Pick the version (e.g. `0.1.0-alpha`). Update `<Version>` in
-   [`Directory.Build.props`](Directory.Build.props) if it differs.
+   [`Directory.Build.props`](Directory.Build.props), and the version of the packages in the
+   [script in the documentation](DOCUMENTATION.md#scripts), if they differ.
 2. Move the relevant notes under a new heading in [`CHANGELOG.md`](CHANGELOG.md) and update the
    compare links at the bottom.
 3. Commit, then tag and push:
@@ -51,8 +52,8 @@ uncheck **“Pack only — do not push to NuGet”** to actually publish. Tag pu
 BettererNet is pre-1.0, so the public API and the results file can still change between releases. The changelog has to say
 how to upgrade then. After 1.0, prefer new overloads over changing an existing signature.
 
-`betterernet init` writes the address of the JSON schema with the tag of its version. So a schema that is wrong in a
-release can only be repaired with the next one.
+Editors take the JSON schema for a `betterer.json` from the branch `main`, whatever version of the tool somebody has. So a
+key that is not released yet is already offered there.
 
 ## Verifying
 

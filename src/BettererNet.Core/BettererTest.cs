@@ -29,17 +29,17 @@ public sealed record BettererTest
 
     /// <summary>Create a test that finds names, for example of types that break a rule. It fails as soon as there is a new one.</summary>
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>
-    /// <param name="find">Returns the current names.</param>
-    public BettererTest(string name, Func<IEnumerable<string>> find)
-        : this(name, _ => find().Select(found => new BettererIssue(found)))
+    /// <param name="find">Returns the current names. The same name counts once.</param>
+    public BettererTest(string name, Func<BettererRunContext, IEnumerable<string>> find)
+        : this(name, context => find(context).Distinct().Select(found => new BettererIssue(found)))
     {
     }
 
     /// <summary>Create a test that measures a number. It fails when the number goes up, or down with <see cref="BiggerIsBetter"/>.</summary>
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>
     /// <param name="measure">Returns the current number.</param>
-    public BettererTest(string name, Func<double> measure)
-        : this(name, _ => Task.FromResult<BettererResult>(new BettererNumber(measure())))
+    public BettererTest(string name, Func<BettererRunContext, double> measure)
+        : this(name, context => Task.FromResult<BettererResult>(new BettererNumber(measure(context))))
     {
     }
 

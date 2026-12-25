@@ -23,7 +23,10 @@ public sealed class BettererRunContext
     /// Globs of the files, such as <c>**/*.cs</c>. One that does not start with <c>*</c>, such as <c>src/**/*.cs</c>, has to
     /// match a file.
     /// </param>
-    /// <param name="excludes">Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>.</param>
+    /// <param name="excludes">
+    /// Globs of the files to leave out. Defaults to everything in <c>bin</c> and <c>obj</c>. The results file and the folder
+    /// <c>.git</c> are always left out.
+    /// </param>
     /// <param name="directory">The directory to search, in which the globs start. Defaults to <see cref="BaseDirectory"/>.</param>
     /// <returns>The full paths, in the same order on every machine.</returns>
     /// <exception cref="InvalidDataException">There is no such file.</exception>
@@ -32,6 +35,12 @@ public sealed class BettererRunContext
     {
         var root = GetFullPath(directory ?? string.Empty);
         var (included, excluded) = (includes.ToList(), excludes?.ToList() ?? ["**/bin/**", "**/obj/**"]);
+        if (included.Concat(excluded).FirstOrDefault(glob => glob.Split('/', '\\').Contains("..")) is { } outside)
+        {
+            // It has no effect in the excludes, and they have none on such an include.
+            throw new ArgumentException($"'{outside}' leaves the directory. Name the directory to search instead.");
+        }
+
         var files = included.SelectMany(Match).Distinct().OrderBy(file => file.Replace('\\', '/'), StringComparer.Ordinal).ToList();
 
         // Looking at nothing would pass for a perfect result.
@@ -39,15 +48,11 @@ public sealed class BettererRunContext
 
         List<string> Match(string glob)
         {
-            if (glob.Split('/', '\\').Contains(".."))
-            {
-                // The excludes would not apply there.
-                throw new ArgumentException($"'{glob}' leaves the directory. Name the directory to search instead.");
-            }
-
             var matcher = new Matcher();
             matcher.AddInclude(glob);
-            matcher.AddExcludePatterns(excluded);
+
+            // The results file repeats what was found, so searching it would find more in every run.
+            matcher.AddExcludePatterns([.. excluded, "**/.git/**", $"**/{BettererResultsFile.DefaultFileName}"]);
             var matches = matcher.GetResultsInFullPath(root).ToList();
 
             // If somebody moves a folder that a glob names, all of its issues would seem to be fixed.

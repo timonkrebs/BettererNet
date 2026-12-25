@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
@@ -7,27 +6,38 @@ namespace BettererNet;
 /// <summary>Runs <c>dotnet build</c> and reads what the compiler reported for each project.</summary>
 /// <param name="Project">Full path of the project or solution, or of the directory that holds it.</param>
 /// <param name="Configuration">The configuration to build, or <c>null</c> for the default.</param>
-/// <param name="BaseDirectory">The directory the paths in the results are relative to.</param>
-internal sealed partial record DotnetBuild(string Project, string? Configuration, string BaseDirectory)
+/// <param name="Context">The run that needs the results.</param>
+internal sealed partial record DotnetBuild(string Project, string? Configuration, BettererRunContext Context)
 {
     private const int MaxErrorsShown = 10;
 
-    // MSBuild adds this to every project. The compiler writes its report next to its other intermediate files,
-    // where it stays: a project that is up to date is not compiled again, but its report is still there.
+    // MSBuild adds this to every project. The report of the compiler stays next to its other intermediate files: a project
+    // that is up to date is not compiled again, but its report is still there.
     private const string Targets = """
         <Project>
-          <Target Name="BettererRequestReport" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)' != '.fsproj'">
+          <!-- To compile XAML, WPF also builds a temporary project with a random name. The real one contains the same code. -->
+          <Target Name="BettererRequestReport" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)' != '.fsproj' and !$(MSBuildProjectName.EndsWith('_wpftmp'))">
             <PropertyGroup>
               <BettererReport>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).betterer.sarif'))</BettererReport>
-              <!-- Relative to the project, because the compiler would split the option at a comma in the path. -->
-              <ErrorLog>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '$(BettererReport)')),version=2.1</ErrorLog>
+              <!-- A compilation can fail or be stopped, and another one can run at the same time. So each writes a new file. -->
+              <BettererNewReport>$(BettererReports)/$([System.Guid]::NewGuid()).sarif</BettererNewReport>
+              <ErrorLog>$(BettererNewReport),version=2.1</ErrorLog>
             </PropertyGroup>
+            <!-- MSBuild notices settings that are new or changed, but not if their file is gone. -->
+            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(EditorConfigFiles);@(AdditionalFiles);@(Analyzer);$(DirectoryBuildPropsPath);$(DirectoryBuildTargetsPath)" />
             <ItemGroup>
-              <!-- Compile when the report is missing or older than the sources, even if the assembly is up to date. -->
+              <!-- Compile when the report is missing or older than the inputs, even if the assembly is up to date. -->
+              <CustomAdditionalCompileInputs Include="$(BettererReport).inputs" />
               <CustomAdditionalCompileOutputs Include="$(BettererReport)" />
             </ItemGroup>
+            <PropertyGroup>
+              <BettererStart>$([System.DateTime]::Now.ToString('o'))</BettererStart>
+            </PropertyGroup>
           </Target>
-          <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererReport)')">
+          <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererNewReport)') or Exists('$(BettererReport)')">
+            <Move Condition="Exists('$(BettererNewReport)')" SourceFiles="$(BettererNewReport)" DestinationFiles="$(BettererReport)" />
+            <!-- A source that somebody has saved since then is newer, so the next build compiles it. The compiler may have read it before. -->
+            <Touch Files="$(BettererReport)" Time="$(BettererStart)" />
             <WriteLinesToFile File="$(BettererReports)/$([System.Guid]::NewGuid()).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
           </Target>
         </Project>
@@ -76,11 +86,10 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             WorkingDirectory = Directory.Exists(Project) ? Project : Path.GetDirectoryName(Project), // where the search for global.json starts
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false,
             ArgumentList =
             {
                 "build", Project, "--nologo", "--verbosity", "quiet", "--consoleLoggerParameters:ErrorsOnly;NoSummary",
-                $"--property:CustomAfterMicrosoftCommonTargets={Escape(targets)}",
+                $"--property:CustomAfterDirectoryBuildTargets={Escape(targets)}",
                 $"--property:BettererReports={Escape(reports)}",
             },
         };
@@ -99,35 +108,16 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         // the next build, and then waiting for the end of that output takes many minutes.
         startInfo.Environment.Remove("MSBUILDENSURESTDOUTFORTASKPROCESSES");
 
-        var (exitCode, output) = await RunAsync(startInfo).ConfigureAwait(false);
-        if (exitCode != 0)
+        using var build = Process.Start(startInfo)!;
+        var output = await Task.WhenAll(build.StandardError.ReadToEndAsync(), build.StandardOutput.ReadToEndAsync()).ConfigureAwait(false);
+        await build.WaitForExitAsync().ConfigureAwait(false);
+        if (build.ExitCode != 0)
         {
-            throw new InvalidOperationException($"'{Project}' does not build, so its warnings are unknown.{DescribeErrors(output)}");
+            throw new InvalidOperationException($"'{Project}' does not build, so its warnings are unknown.{DescribeErrors(string.Concat(output))}");
         }
     }
 
-    private static async Task<(int ExitCode, string Output)> RunAsync(ProcessStartInfo startInfo)
-    {
-        Process process;
-        try
-        {
-            process = Process.Start(startInfo)!;
-        }
-        catch (Win32Exception error)
-        {
-            throw new InvalidOperationException("Cannot start 'dotnet'. A build test needs the .NET SDK.", error);
-        }
-
-        using (process)
-        {
-            var output = process.StandardOutput.ReadToEndAsync();
-            var errors = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync().ConfigureAwait(false);
-            return (process.ExitCode, await errors.ConfigureAwait(false) + await output.ConfigureAwait(false));
-        }
-    }
-
-    private List<BettererIssue> ReadReports(DirectoryInfo directory)
+    private IReadOnlyList<BettererIssue> ReadReports(DirectoryInfo directory)
     {
         var entries = directory.GetFiles("*.txt");
         if (entries.Length == 0)
@@ -136,19 +126,26 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             throw new InvalidOperationException($"'{Project}' contains no C# or Visual Basic project, so there is nothing to check.");
         }
 
-        var issues = new List<BettererIssue>();
-        foreach (var entry in entries)
-        {
-            var lines = File.ReadAllLines(entry.FullName);
-            var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
-            issues.AddRange(SarifReport.Read(lines[0]).Select(issue => issue with
-            {
-                File = MakeRelative(issue.File ?? lines[1], packages),
-                Message = MakePortable(issue.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
-            }));
-        }
+        // The compiler sees a file once for each project that contains it, and once for each target framework. If they do not
+        // agree how severe an issue is, the worse counts.
+        return
+        [
+            .. entries.SelectMany(ReadReport)
+                .OrderByDescending(result => result.Issue.Severity)
+                .DistinctBy(result => (result.Issue with { Level = "none" }, result.End))
+                .Select(result => result.Issue),
+        ];
+    }
 
-        return issues;
+    private IEnumerable<(BettererIssue Issue, string End)> ReadReport(FileInfo entry)
+    {
+        var lines = File.ReadAllLines(entry.FullName);
+        var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
+        return SarifReport.Read(lines[0]).Select(result => (result.Issue with
+        {
+            File = MakePathPortable(result.Issue.File ?? lines[1], packages),
+            Message = MakePortable(result.Issue.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
+        }, result.End));
     }
 
     private string DescribeErrors(string output)
@@ -165,25 +162,25 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
     }
 
     // Some messages name a file with its full path, which is different on every machine. The file does not have to
-    // be in the base directory, so this replaces every path that starts with the same top directory.
+    // be in the base directory, so this replaces every path that starts with the same top directory. Other texts can start
+    // like that, too, such as the route /home/index, but then there is no such folder.
     private string MakePortable(string message, params string[] packageFolders)
     {
-        var end = BaseDirectory.IndexOf(Path.DirectorySeparatorChar, Path.GetPathRoot(BaseDirectory)!.Length);
-        var top = (end < 0 ? BaseDirectory : BaseDirectory[..end]) + Path.DirectorySeparatorChar;
+        var root = Context.BaseDirectory;
+        var end = root.IndexOf(Path.DirectorySeparatorChar, Path.GetPathRoot(root)!.Length);
+        var top = (end < 0 ? root : root[..end]) + Path.DirectorySeparatorChar;
         var starts = string.Join('|', packageFolders.Append(top).Select(Regex.Escape));
         return Regex.Replace(
             message,
-            $@"(?<!\w)({starts})[^'"":]*[^'"":\s]",
-            path => MakeRelative(path.Value, packageFolders));
+            $@"(?<!\w)(?<folder>({starts})[^'"":/\\]*)[^'"":]*(?<!\s)",
+            path => Path.Exists(path.Groups["folder"].Value) ? MakePathPortable(path.Value, packageFolders) : path.Value);
     }
 
     // Every machine keeps the NuGet packages somewhere else, so their files always get the path of the default folder.
-    private string MakeRelative(string path, string[] packageFolders)
+    private string MakePathPortable(string path, string[] packageFolders)
     {
-        path = Path.GetFullPath(path, BaseDirectory);
         var packages = Array.Find(packageFolders, folder => path.StartsWith(folder, StringComparison.Ordinal));
-        return (packages is null ? Path.GetRelativePath(BaseDirectory, path) : "~/.nuget/packages/" + path[packages.Length..])
-            .Replace('\\', '/');
+        return Context.MakePortable(packages is null ? path : "~/.nuget/packages/" + path[packages.Length..]);
     }
 
     // MSBuild splits a property at these characters and unescapes percent signs.

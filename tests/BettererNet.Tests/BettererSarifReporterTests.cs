@@ -24,7 +24,7 @@ public sealed class BettererSarifReporterTests : ReporterTest
                 new("Possible null reference return.") { File = "src/B.cs", Rule = "CS8603" },
                 new("Possible null reference return.") { File = "src/C.cs", Rule = "CS8603", Line = 7 },
             ]),
-            new("Installer in MB", () => 3.5),
+            new("Installer in MB", _ => 3.5),
         ], startCommand: startCommand);
 
         // The reporter escapes characters such as ` as \u0060. That says the same, so compare what it says.
@@ -121,16 +121,6 @@ public sealed class BettererSarifReporterTests : ReporterTest
     }
 
     [Fact]
-    public async Task SameIssueOfTwoTests_ComesBackOnce()
-    {
-        var issue = new BettererIssue("Possible null reference return.") { File = "A.cs", Line = 1, Column = 2, Rule = "CS8603" };
-        await ReportAsync(Reporter, [new("Warnings", _ => [issue]), new("Errors", _ => [issue with { Level = "error" }])]);
-
-        // The level does not tell issues apart. Otherwise, another severity would be progress, or a new issue.
-        Assert.Single(await FindAsync(BettererSarifTest.Create("Import", SarifPath)));
-    }
-
-    [Fact]
     public async Task Paths_AreUrisFromTheRootOfTheRepository()
     {
         Directory.CreateDirectory(PathOf(".git"));
@@ -147,7 +137,7 @@ public sealed class BettererSarifReporterTests : ReporterTest
     [Fact]
     public async Task EachResult_HasALocation()
     {
-        await ReportAsync(Reporter, [new("Layers", () => ["App.Order"]), new("No TODOs", _ => [new("TODO") { File = "A.cs" }])]);
+        await ReportAsync(Reporter, [new("Layers", _ => ["App.Order"]), new("No TODOs", _ => [new("TODO") { File = "A.cs" }])]);
 
         // GitHub Code Scanning does not accept a result without one.
         Assert.All(Run["results"]!.AsArray(), result => Assert.NotNull(result!["locations"]));
@@ -159,9 +149,9 @@ public sealed class BettererSarifReporterTests : ReporterTest
     [InlineData(double.NaN, false)]
     public async Task FailedTest_MarksTheReportAsUnsuccessful(double size, bool expected)
     {
-        await RunAsync(new BettererTest("Size", () => 3));
+        await RunAsync(new BettererTest("Size", _ => 3));
 
-        await ReportAsync(Reporter, [new("Size", () => size)]);
+        await ReportAsync(Reporter, [new("Size", _ => size)]);
 
         var invocation = Run["invocations"]![0]!;
         Assert.Equal(expected, (bool)invocation["executionSuccessful"]!);

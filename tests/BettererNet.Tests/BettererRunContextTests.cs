@@ -62,9 +62,22 @@ public sealed class BettererRunContextTests : TestInDirectory
     [InlineData("src\\..\\..\\*.cs")]
     public void FindFiles_DoesNotLeaveTheDirectory(string glob)
     {
-        var error = Assert.Throws<ArgumentException>(() => Context.FindFiles(["*.cs", glob]));
+        foreach (var find in new Func<object>[] { () => Context.FindFiles(["*.cs", glob]), () => Context.FindFiles(["*.cs"], [glob]) })
+        {
+            Assert.Equal($"'{glob}' leaves the directory. Name the directory to search instead.", Assert.Throws<ArgumentException>(find).Message);
+        }
+    }
 
-        Assert.Equal($"'{glob}' leaves the directory. Name the directory to search instead.", error.Message);
+    // The results file contains what was found, so every run would find more.
+    [Fact]
+    public void FindFiles_LeavesOutTheResultsFile_AndWhatGitKeeps()
+    {
+        foreach (var file in new[] { "a.txt", ".gitignore", ".betterer.results", "src/.betterer.results", ".git/config", "src/.git/hooks/pre-commit.sample" })
+        {
+            Write(file);
+        }
+
+        Assert.Equal([PathOf(".gitignore"), PathOf("a.txt")], Context.FindFiles(["**/*"], excludes: []));
     }
 
     [Theory]

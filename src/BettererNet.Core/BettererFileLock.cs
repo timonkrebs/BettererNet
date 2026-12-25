@@ -14,24 +14,38 @@ internal static class BettererFileLock
     /// <param name="action">What to do. It must not wait for other work, because a mutex belongs to its thread.</param>
     public static T Run<T>(string path, Func<T> action)
     {
-        var name = $"BettererNet-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..32]}";
-        using var mutex = new Mutex(name, new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
-        try
-        {
-            mutex.WaitOne();
-        }
-        catch (AbandonedMutexException)
-        {
-            // Another process was stopped in between. The file is never half written, so this one can go on.
-        }
-
+        using var mutex = Enter($"BettererNet-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..32]}");
         try
         {
             return action();
         }
         finally
         {
-            mutex.ReleaseMutex();
+            mutex?.ReleaseMutex();
+        }
+    }
+
+    private static Mutex? Enter(string name)
+    {
+        try
+        {
+            var mutex = new Mutex(name, new NamedWaitHandleOptions { CurrentUserOnly = true, CurrentSessionOnly = false });
+            try
+            {
+                mutex.WaitOne();
+            }
+            catch (AbandonedMutexException)
+            {
+                // Another process was stopped in between. The file is never half written, so this one can go on.
+            }
+
+            return mutex;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or TypeInitializationException)
+        {
+            // .NET keeps such a mutex in the home directory, which a container may not have. Go on without it: progress that
+            // two runs at the same time would lose shows as out of date in the next one.
+            return null;
         }
     }
 }

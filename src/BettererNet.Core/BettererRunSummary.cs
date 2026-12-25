@@ -34,6 +34,8 @@ internal enum BettererRunStatus
 /// <summary>How a test ended, and why.</summary>
 internal sealed record BettererRunSummary(BettererTest Test, BettererRunStatus Status)
 {
+    private const int MaxIssuesShown = 10;
+
     /// <summary>What the test measured, unless it was skipped or failed.</summary>
     public BettererResult? Result { get; init; }
 
@@ -61,8 +63,8 @@ internal sealed record BettererRunSummary(BettererTest Test, BettererRunStatus S
     public bool IsFailure => Reason is not null;
 
     /// <summary>The first new issues, a line each.</summary>
-    public IEnumerable<string> ListNewIssues(int limit = 10) =>
-        NewIssues.Take(limit).Select(issue => $"+ {issue}").Concat(NewIssues.Count > limit ? [$"... and {NewIssues.Count - limit} more"] : []);
+    public IEnumerable<string> ListNewIssues() => NewIssues.Take(MaxIssuesShown).Select(issue => $"+ {issue}")
+        .Concat(NewIssues.Count > MaxIssuesShown ? [$"... and {NewIssues.Count - MaxIssuesShown} more"] : []);
 
     public static BettererRunSummary Failed(BettererTest test, Exception error) =>
         new(test, BettererRunStatus.Failed) { Error = error, Reason = $"failed: {error.Message}" };

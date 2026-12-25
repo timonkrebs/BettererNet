@@ -21,6 +21,7 @@ git init --initial-branch main
 git config user.name ci
 git config user.email ci@example.invalid
 for file in A.cs B.cs C.cs; do echo "// TODO" > $file; done
+betterernet init
 betterernet init --automerge
 betterernet start
 betterernet ci
@@ -45,7 +46,6 @@ cat > tests/betterer.cs <<'EOF'
 #:package BettererNet.NetArchTest@0.0.0-ci
 #:package BettererNet.Roslyn@0.0.0-ci
 #:project ../app/App.csproj
-#:property FileBasedProgramCanSkipMSBuild=false
 #:property PublishAot=false
 using BettererNet;
 using Microsoft.CodeAnalysis.CSharp.Syntax;

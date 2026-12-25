@@ -6,9 +6,9 @@ public sealed class BettererRunnerTests : TestInDirectory
 {
     public static TheoryData<BettererTest> Measurements => new()
     {
-        new("fraction", () => 0.1 + 0.2),
-        new("huge number", () => -1e300),
-        new("names", () => ["b", "a", "b"]),
+        new("fraction", _ => 0.1 + 0.2),
+        new("huge number", _ => -1e300),
+        new("names", _ => ["b", "a", "b"]),
         new("issues", _ => [new("late") { File = "A.cs", Line = 10, Column = 5, Rule = "CS1", Level = "note" }, new("early") { File = "A.cs", Line = 1 }, new("z")]),
 
         // A SARIF result can have a line, but no file.
@@ -32,13 +32,13 @@ public sealed class BettererRunnerTests : TestInDirectory
 
         var runs = await BettererRunner.RunAsync(
             [
-                new("new", () => 7),
-                new("better", () => 2),
-                new("same", () => 3),
-                new("worse", () => 9),
-                new("done", () => 0) { Goal = 0 },
-                new("skipped", double () => throw new InvalidOperationException("It was measured.")) { IsSkipped = true },
-                new("unknown", () => 1),
+                new("new", _ => 7),
+                new("better", _ => 2),
+                new("same", _ => 3),
+                new("worse", _ => 9),
+                new("done", _ => 0) { Goal = 0 },
+                new("skipped", double (_) => throw new InvalidOperationException("It was measured.")) { IsSkipped = true },
+                new("unknown", _ => 1),
             ],
             ResultsPath,
             Options with { IsReadOnly = isReadOnly });
@@ -83,11 +83,11 @@ public sealed class BettererRunnerTests : TestInDirectory
     [Fact]
     public async Task SlowTest_DoesNotUndoWhatAFasterRunRecordedInTheMeantime()
     {
-        await RunAsync(new("t", () => 10));
+        await RunAsync(new("t", _ => 10));
 
         var slow = await RunAsync(new("t", async _ =>
         {
-            await RunAsync(new("t", () => 7));
+            await RunAsync(new("t", _ => 7));
             return new BettererNumber(9);
         }));
 
@@ -103,15 +103,15 @@ public sealed class BettererRunnerTests : TestInDirectory
 
         var runs = await BettererRunner.RunAsync(
             [
-                new("throws", double () => throw error),
+                new("throws", double (_) => throw error),
                 new("throws later", async _ =>
                 {
                     await Task.Yield();
                     throw error;
                 }),
-                new("0 of 0", () => 0.0 / 0),
-                new("1 of 0", () => 1.0 / 0),
-                new("fine", () => 7),
+                new("0 of 0", _ => 0.0 / 0),
+                new("1 of 0", _ => 1.0 / 0),
+                new("fine", _ => 7),
             ],
             ResultsPath,
             Options);
@@ -132,7 +132,7 @@ public sealed class BettererRunnerTests : TestInDirectory
     [Fact]
     public async Task ImpossiblePath_FailsTheTestThatReportsIt_AndTheOthersStillRun()
     {
-        var runs = await BettererRunner.RunAsync([new("t", _ => [new("x") { File = "A\0.cs" }]), new("fine", () => 7)], ResultsPath, Options);
+        var runs = await BettererRunner.RunAsync([new("t", _ => [new("x") { File = "A\0.cs" }]), new("fine", _ => 7)], ResultsPath, Options);
 
         Assert.Equal([BettererRunStatus.Failed, BettererRunStatus.New], runs.Select(run => run.Status));
         Assert.Equal("fine: 7", AllRecorded);
@@ -142,7 +142,7 @@ public sealed class BettererRunnerTests : TestInDirectory
     public async Task DuplicateNames_AreRejected_BeforeAnythingIsMeasured()
     {
         var measured = 0;
-        BettererTest Test(string name) => new(name, () => ++measured);
+        BettererTest Test(string name) => new(name, _ => ++measured);
 
         var error = await Assert.ThrowsAsync<ArgumentException>(
             () => BettererRunner.RunAsync([Test("dup"), Test("other"), Test("dup")], ResultsPath, Options));
@@ -162,7 +162,7 @@ public sealed class BettererRunnerTests : TestInDirectory
         var measured = 0;
 
         var error = await Assert.ThrowsAsync<ArgumentException>(() => BettererRunner.RunAsync(
-            [new("fine", () => ++measured), new("aimless", () => ++measured) { Deadline = DateOnly.MaxValue }], ResultsPath, Options));
+            [new("fine", _ => ++measured), new("aimless", _ => ++measured) { Deadline = DateOnly.MaxValue }], ResultsPath, Options));
 
         Assert.Equal("'aimless' has a deadline, but no goal to meet by then.", error.Message);
         Assert.Equal(0, measured);
@@ -171,7 +171,7 @@ public sealed class BettererRunnerTests : TestInDirectory
     [Theory]
     [InlineData(null)]
     [InlineData(" ")]
-    public void Name_IsRequired(string? name) => Assert.ThrowsAny<ArgumentException>(() => new BettererTest(name!, () => 0));
+    public void Name_IsRequired(string? name) => Assert.ThrowsAny<ArgumentException>(() => new BettererTest(name!, _ => 0));
 
     // A test in a project without nullable warnings can do that.
     [Fact]
@@ -188,14 +188,14 @@ public sealed class BettererRunnerTests : TestInDirectory
         Write(".betterer.results", "<<<<<<< HEAD");
 
         // An error while it measures would only fail this test.
-        await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new("t", double () => throw new InvalidOperationException("It was measured."))));
+        await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(new("t", double (_) => throw new InvalidOperationException("It was measured."))));
     }
 
     [Fact]
     public async Task Finished_IsCalledAfterEachTest_WhenItsResultIsRecorded()
     {
         var log = new List<string>();
-        BettererTest Test(string name) => new(name, () =>
+        BettererTest Test(string name) => new(name, _ =>
         {
             log.Add($"measure {name}");
             return 1;
@@ -231,8 +231,8 @@ public sealed class BettererRunnerTests : TestInDirectory
     }
 
     [Fact]
-    public async Task Names_AreIssuesWithoutAFile() =>
-        Assert.Equal([new("App.Order"), new("App.Price")], await FindAsync(new("t", () => ["App.Price", "App.Order", "App.Price"])));
+    public async Task Names_AreIssuesWithoutAFile_AndCountOnce() =>
+        Assert.Equal([new("App.Order"), new("App.Price")], await FindAsync(new("t", _ => ["App.Price", "App.Order", "App.Price"])));
 
     [Fact]
     public async Task Files_AreRecordedFromTheBaseDirectory()
@@ -241,25 +241,19 @@ public sealed class BettererRunnerTests : TestInDirectory
 
         await RunAsync(new("t", _ => [In(PathOf("App/Order.cs")), In("App/Order.cs"), In("App\\Order.cs"), In(PathOf("../Lib/Price.cs"))]));
 
-        Assert.Equal(["../Lib/Price.cs", "App/Order.cs"], ((BettererIssues)Recorded("t")!).All.Select(issue => issue.File));
+        Assert.Equal(["../Lib/Price.cs", "App/Order.cs", "App/Order.cs", "App/Order.cs"], ((BettererIssues)Recorded("t")!).All.Select(issue => issue.File));
     }
 
+    // In a.B.C, both a and a.B can be null.
     [Fact]
-    public async Task SameIssueAtTheSamePlace_CountsOnce_WhateverItsLevelIs()
+    public async Task EqualIssuesAtTheSamePlace_CountEach()
     {
-        // Two projects can share a file, but not the severity of their rules.
-        BettererTest Test(string level) => new("t", _ =>
-        [
-            new("x") { File = "Shared.cs", Line = 1, Column = 1 },
-            new("x") { File = "Shared.cs", Line = 1, Column = 1, Level = level },
-            new("x") { File = "Shared.cs", Line = 1, Column = 9 },
-            new("x") { File = "Shared.cs", Line = 2, Column = 1 },
-            new("y") { File = "Shared.cs", Line = 1, Column = 1 },
-        ]);
+        BettererTest Test(int count) => new("t", _ => Enumerable.Repeat(new BettererIssue("x") { File = "A.cs", Line = 1, Column = 1 }, count));
 
-        await RunAsync(Test("warning"));
-        var run = await RunAsync(Test("note"));
+        await RunAsync(Test(2));
 
-        Assert.Equal((BettererRunStatus.Same, "4 issue(s)"), (run.Status, run.Result!.ToString()));
+        Assert.Equal(BettererRunStatus.Same, (await RunAsync(Test(2))).Status);
+        Assert.Equal("got worse: 1 new issue(s)", (await RunAsync(Test(3))).Reason);
+        Assert.Equal(BettererRunStatus.Better, (await RunAsync(Test(1))).Status);
     }
 }

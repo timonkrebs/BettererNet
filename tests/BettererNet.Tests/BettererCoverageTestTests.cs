@@ -100,6 +100,19 @@ public sealed class BettererCoverageTestTests : TestInDirectory
         Assert.Equal("A.cs:5 Uncovered line", Assert.Single(await FindAsync(Test)).ToString());
     }
 
+    // It is not on the disk. Where its path starts depends on how many projects are covered, and on the machine.
+    [Fact]
+    public async Task GeneratedCode_IsLeftOut()
+    {
+        WriteReport("""
+            <class name="A" filename="App/A.cs"><lines><line number="1" hits="0"/></lines></class>
+            <class name="B" filename="App/obj/Debug/net10.0/B.g.cs"><lines><line number="1" hits="0"/></lines></class>
+            <class name="C" filename="obj\Debug\net10.0\C.g.cs"><lines><line number="1" hits="0"/></lines></class>
+            """);
+
+        Assert.Equal("App/A.cs", Assert.Single(await FindAsync(Test)).File);
+    }
+
     [Fact]
     public async Task ExternalDoctype_IsNotFetched()
     {

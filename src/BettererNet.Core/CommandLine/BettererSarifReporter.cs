@@ -52,7 +52,8 @@ internal sealed class BettererSarifReporter(string path, string baseDirectory) :
         File.WriteAllText(path, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    // GitHub Code Scanning shows these texts next to an issue, and lets people filter by the tags.
+    // GitHub Code Scanning shows these texts next to an issue, and lets people filter by the tags. It takes ten of them, and
+    // refuses a report with more than twenty.
     private static JsonObject ToRule(IGrouping<string, string> testsByRule, string startCommand) => new()
     {
         ["id"] = testsByRule.Key,
@@ -61,7 +62,7 @@ internal sealed class BettererSarifReporter(string path, string baseDirectory) :
         ["help"] = Text(
             $"Fix the issue and run `{startCommand}`, which records that it is gone. To accept a new issue instead, run " +
             $"`{startCommand} --update`. Then commit the results file."),
-        ["properties"] = new JsonObject { ["tags"] = ToArray(testsByRule.Distinct().Select(test => JsonValue.Create(test))) },
+        ["properties"] = new JsonObject { ["tags"] = ToArray(testsByRule.Distinct().Take(10).Select(test => JsonValue.Create(test))) },
     };
 
     private JsonObject ToResult(string rule, BettererIssue issue)

@@ -11,6 +11,9 @@ public abstract class ReporterTest : TestInDirectory
     private protected void AssertOutput(string expected) =>
         Assert.Equal(expected, Output.ToString().TrimEnd(), ignoreLineEndingDifferences: true);
 
+    /// <summary>Record that a test found nothing so far.</summary>
+    private protected Task RecordNothingAsync(string name) => RunAsync(new BettererTest(name, _ => Array.Empty<string>()));
+
     /// <summary>Run tests and report how they end, as the command <c>start</c> does, or <c>ci</c> if it is read-only.</summary>
     private protected async Task<BettererSuiteSummary> ReportAsync(
         IBettererReporter reporter, BettererTest[] tests, bool isReadOnly = false, string startCommand = "betterernet start")
@@ -49,17 +52,17 @@ public abstract class ReporterTest : TestInDirectory
             return await ReportAsync(reporter,
             [
                 new("Nullable warnings", _ => [known, known with { File = "src/B.cs", Line = 14, Column = 20 }]) { Owner = "@platform" },
-                new("Installer in MB", () => 4.25),
-                new("TODOs", () => ["a", "b", "c"]) { Budget = 2 },
-                new("Coverage", () => 71.5) { BiggerIsBetter = true, Budget = 80.5 },
-                new("Seconds to start", () => 1.5) { Goal = 0.5, Deadline = new(2020, 1, 31) },
-                new("Layers", () => ["App.Order", "App.Price"]) { Goal = 0, Deadline = new(2020, 1, 31) },
-                new("Hits per line", () => 0 / 0d),
-                new("Goto", () => ["Program.Main"]),
-                new("Async void", () => 7),
-                new("Suppressions", () => 4),
-                new("Console", () => 0) { Goal = 0 },
-                new("Format", () => 1) { IsSkipped = true },
+                new("Installer in MB", _ => 4.25),
+                new("TODOs", _ => ["a", "b", "c"]) { Budget = 2 },
+                new("Coverage", _ => 71.5) { BiggerIsBetter = true, Budget = 80.5 },
+                new("Seconds to start", _ => 1.5) { Goal = 0.5, Deadline = new(2020, 1, 31) },
+                new("Layers", _ => ["App.Order", "App.Price"]) { Goal = 0, Deadline = new(2020, 1, 31) },
+                new("Hits per line", _ => 0 / 0d),
+                new("Goto", _ => ["Program.Main"]),
+                new("Async void", _ => 7),
+                new("Suppressions", _ => 4),
+                new("Console", _ => 0) { Goal = 0 },
+                new("Format", _ => 1) { IsSkipped = true },
             ]);
         }
         finally

@@ -153,7 +153,7 @@ public sealed class BettererConfigFileTests : TestInDirectory
         var context = new BettererRunContext(Root);
         IReadOnlyList<BettererIssue> found = [new("a bug") { Rule = "CS8602" }, new("a hint") { Rule = "CA1822" }];
         await context.ShareAsync(
-            new DotnetBuild(context.GetFullPath("src/App.csproj"), "Release", context.BaseDirectory), () => Task.FromResult(found));
+            new DotnetBuild(context.GetFullPath("src/App.csproj"), "Release", context), () => Task.FromResult(found));
 
         var result = (BettererIssues)await test.MeasureAsync(context);
 
