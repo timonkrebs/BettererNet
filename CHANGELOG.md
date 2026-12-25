@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0-alpha] - 2026-12-25
+
 The command line and the test projects use the same engine now, there is one way to write a test, and tests in C# run
 in a script without a project. For that, most of the API and the format of the results changed.
 
@@ -259,7 +261,8 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...HEAD
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/a0dcfc2...HEAD
+[0.5.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...a0dcfc2
 [0.4.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...62aa0a0
 [0.3.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...e8b58fc
 [0.2.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/865a68e...1df6bb7
