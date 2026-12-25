@@ -216,7 +216,7 @@ public sealed class BettererRunnerTests : TestInDirectory
     [Fact]
     public async Task Names_AreIssuesWithoutAFile_AndCountOnce() => Assert.Equal(
         [new("(blank)"), new("App.Order"), new("App.Price")],
-        await FindAsync(new("t", _ => ["App.Price", "App.Order", null!, "App.Price"])));
+        await FindAsync(new("t", _ => ["App.Price", "App.Order", null!, "", "App.Price"])));
 
     [Fact]
     public async Task Function_CanBeAsynchronous()

@@ -57,6 +57,7 @@ in a script without a project. For that, most of the API and the format of the r
   committed fails there. It used to pass, and the next branch could add the issues again.
 - **Test projects:** a failure lists the new issues, or both numbers. Two tests with the same name are an error instead of
   overwriting each other's results.
+- **Build:** the test needs at least SDK 7.0.400, so a `global.json` must not pin an older one.
 - **Coverage:** paths start in the directory of the `betterer.json` or of the test project, wherever a report from the
   same machine says. With coverlet they used to move as soon as a second project was covered, so every recorded line
   counted as new. Generated code in `obj` does not count any more.
@@ -76,7 +77,7 @@ in a script without a project. For that, most of the API and the format of the r
   every machine.
 - `--update` records everything as it is now, also the current lines of known issues.
 - `watch` reacts to all files instead of only `*.cs`, reads `betterer.json` again, and goes on after an error.
-- `precommit` fails if git does.
+- `precommit` and `init --automerge` fail if git does.
 - `merge` fails if a file does not exist, instead of taking it for an empty one.
 - `init` does not create a `betterer.json` next to a `betterer.jsonc`. `init --automerge` creates none at all, and only
   tells git how to merge.

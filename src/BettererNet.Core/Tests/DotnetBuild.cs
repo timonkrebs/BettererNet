@@ -18,30 +18,30 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
           <!-- To compile XAML, WPF also builds a temporary project with a random name. The real one contains the same code. -->
           <Target Name="BettererRequestReport" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)' != '.fsproj' and !$(MSBuildProjectName.EndsWith('_wpftmp'))">
             <PropertyGroup>
-              <!-- Other settings can mean other warnings, so each combination of them has a report of its own: a solution can build a project several times, and somebody may have saved the project since MSBuild has read it. -->
-              <BettererSettings>$(DefineConstants)|$(NoWarn)|$(WarningLevel)|$(TreatWarningsAsErrors)|$(WarningsAsErrors)|$(WarningsNotAsErrors)|$(Nullable)|$(Features)|$(AnalysisLevel)|$(AnalysisMode)|$(RunAnalyzers)|$(RunAnalyzersDuringBuild)|$(GenerateDocumentationFile)</BettererSettings>
-              <BettererReport>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).$([MSBuild]::StableStringHash($(BettererSettings))).betterer.sarif'))</BettererReport>
-              <!-- A compilation can fail or be stopped, and another one can run at the same time. So each writes a new file. -->
-              <BettererNewReport>$(BettererReports)/$([System.Guid]::NewGuid()).sarif</BettererNewReport>
-              <ErrorLog>$(BettererNewReport),version=2.1</ErrorLog>
+              <BettererLastReport>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', '$(TargetName).betterer.sarif'))</BettererLastReport>
+              <!-- A compilation can fail or be stopped, and a project can be built several times with different settings. So each build has a report of its own. -->
+              <BettererReport>$(BettererReports)/$([System.Guid]::NewGuid()).sarif</BettererReport>
+              <ErrorLog>$(BettererReport),version=2.1</ErrorLog>
             </PropertyGroup>
             <ItemGroup>
               <BettererInput Include="@(Compile);@(EditorConfigFiles);@(AdditionalFiles);@(Analyzer);@(ReferencePathWithRefAssemblies);$(ResolvedCodeAnalysisRuleSet);$(MSBuildAllProjects);$(DirectoryBuildPropsPath);$(DirectoryBuildTargetsPath);$(RoslynTargetsPath)" />
               <!-- Compile when the report is missing or older than the inputs, even if the assembly is up to date. -->
-              <CustomAdditionalCompileInputs Include="$(BettererReport).inputs" />
-              <CustomAdditionalCompileOutputs Include="$(BettererReport)" />
+              <CustomAdditionalCompileInputs Include="$(BettererLastReport).inputs" />
+              <CustomAdditionalCompileOutputs Include="$(BettererLastReport)" />
             </ItemGroup>
             <PropertyGroup>
-              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)')</BettererInputs>
+              <!-- The settings are in the list, too, because each build can have others. And MSBuildAllProjects only names the newest project file, which somebody may have saved since MSBuild has read it. -->
+              <BettererInputs>@(BettererInput->'%(FullPath) %(ModifiedTime)');$(NoWarn)|$(WarningLevel)|$(TreatWarningsAsErrors)|$(WarningsAsErrors)|$(WarningsNotAsErrors)|$(Nullable)|$(Features)|$(AnalysisLevel)|$(AnalysisMode)|$(RunAnalyzers)|$(RunAnalyzersDuringBuild)|$(GenerateDocumentationFile)</BettererInputs>
             </PropertyGroup>
             <!-- MSBuild only notices what is newer than the report, not what is gone, has its old time again, or was saved while the compiler was running. -->
-            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
+            <WriteLinesToFile File="$(BettererLastReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
           </Target>
-          <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererNewReport)') or Exists('$(BettererReport)')">
+          <Target Name="BettererListReport" AfterTargets="CoreCompile" Condition="Exists('$(BettererReport)') or Exists('$(BettererLastReport)')">
             <!-- Again, because another run may have seen newer files in the meantime. -->
-            <WriteLinesToFile File="$(BettererReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
-            <Move Condition="Exists('$(BettererNewReport)')" SourceFiles="$(BettererNewReport)" DestinationFiles="$(BettererReport)" />
-            <WriteLinesToFile File="$(BettererReports)/$([System.Guid]::NewGuid()).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
+            <WriteLinesToFile File="$(BettererLastReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
+            <Copy Condition="Exists('$(BettererReport)')" SourceFiles="$(BettererReport)" DestinationFiles="$(BettererLastReport)" />
+            <Copy Condition="!Exists('$(BettererReport)')" SourceFiles="$(BettererLastReport)" DestinationFiles="$(BettererReport)" />
+            <WriteLinesToFile File="$(BettererReport).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
           </Target>
         </Project>
         """;

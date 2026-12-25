@@ -151,7 +151,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(all, await FindRulesAsync());
 
         // Somebody stops the run before there is a report, and then builds the project without it.
-        Array.ForEach(Directory.GetFiles(PathOf($"{Lib}/obj/Debug/net10.0"), "*.betterer.sarif"), File.Delete);
+        File.Move(PathOf($"{Lib}/obj/Debug/net10.0/Lib.betterer.sarif"), PathOf("moved.sarif"));
         Assert.Equal(all, await FindRulesAsync());
 
         // Somebody replaces a file and restores it later, with its old time.
@@ -178,32 +178,34 @@ public sealed class BettererBuildTestTests : TestInDirectory
 
         // Another run sees newer files, and finishes while this one still compiles the older ones.
         Write($"{Lib}/Directory.Build.targets", """
-            <Project><Target Name="Other" AfterTargets="BettererRequestReport"><WriteLinesToFile File="$(BettererReport).inputs" Lines="newer" Overwrite="true" /></Target></Project>
+            <Project><Target Name="Other" AfterTargets="BettererRequestReport"><WriteLinesToFile File="$(BettererLastReport).inputs" Lines="newer" Overwrite="true" /></Target></Project>
             """);
         await FindRulesAsync();
-        var inputs = Directory.GetFiles(PathOf($"{Lib}/obj/Debug/net10.0"), "*.betterer.sarif.inputs").Select(File.ReadAllText).ToList();
-        Assert.All(inputs, list => Assert.Contains("Lib.cs ", list));
-        Assert.DoesNotContain(inputs, list => list.Contains("newer"));
-        Assert.NotEmpty(inputs);
+        Assert.DoesNotContain("newer", File.ReadAllText(PathOf($"{Lib}/obj/Debug/net10.0/Lib.betterer.sarif.inputs")));
 
         async Task<IEnumerable<string?>> FindRulesAsync() =>
             (await FindAsync(BettererBuildTest.Create("Warnings", Lib))).Select(issue => issue.Rule);
     }
 
+    // Each build replaces the assembly of the other one, which App uses. So the second run must not read an old one.
     [Fact]
-    public async Task ProjectThatIsBuiltAgainWithOtherSettings_HasTheWarningsOfBothBuilds()
+    public async Task ProjectThatIsBuiltTwiceWithDifferentSettings_HasTheWarningsOfBothBuilds()
     {
         Write("App/App.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
               <ItemGroup><ProjectReference Include="../{Lib}/Lib.csproj" AdditionalProperties="NoWarn=CS0219" /></ItemGroup>
-              <Target Name="Again" AfterTargets="Build"><MSBuild Projects="../{Lib}/Lib.csproj" Properties="NoWarn=CS8602" /></Target>
+              <Target Name="Again" AfterTargets="Build"><MSBuild Projects="../{Lib}/Lib.csproj" Properties="NoWarn=CS8632;Nullable=disable" /></Target>
             </Project>
             """);
+        Write("App/App.cs", "class App { void M(Api api) => api.Take(null); }");
+        Write($"{Lib}/Api.cs", "public class Api { public void Take(string text) { } }");
+        var test = BettererBuildTest.Create("Warnings", "App");
 
-        var issues = await FindAsync(BettererBuildTest.Create("Warnings", "App"));
+        var issues = await FindAsync(test);
 
-        Assert.Equal(["CS8602", "CS0219"], issues.Select(issue => issue.Rule));
+        Assert.Equal(["CS8625", "CS8602", "CS0219"], issues.Select(issue => issue.Rule));
+        Assert.Equal(issues, await FindAsync(test));
     }
 
     [Fact]
