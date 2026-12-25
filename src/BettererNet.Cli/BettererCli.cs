@@ -64,7 +64,7 @@ public static class BettererCli
             return 2;
         }
 
-        var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
+        var resultsFile = BettererResultsFile.Load(options.ResultsPath);
         var context = new BettererRunContext { Update = options.Update && !options.Strict };
 
         var summary = await BettererRunner
@@ -83,7 +83,7 @@ public static class BettererCli
             return 2;
         }
 
-        var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
+        var resultsFile = BettererResultsFile.Load(options.ResultsPath);
 
         var summary = await BettererRunner
             .RunAsync(selected, resultsFile, new BettererRunContext(), write: false, maxDegreeOfParallelism: options.Workers, cancellationToken: cancellationToken)
@@ -116,7 +116,7 @@ public static class BettererCli
         IEnumerable<IBettererTest> tests, BettererCliOptions options, TextWriter? output = null, CancellationToken cancellationToken = default)
     {
         output ??= Console.Out;
-        var resultsFile = await BettererResultsFile.LoadAsync(options.ResultsPath, cancellationToken).ConfigureAwait(false);
+        var resultsFile = BettererResultsFile.Load(options.ResultsPath);
         var results = Filter(resultsFile.Results, result => result.Key, options.Filters).ToList();
         if (results.Count == 0 && options.Filters.Count > 0)
         {
@@ -257,7 +257,6 @@ public static class BettererCli
         string? reporter = null;
         string? sarifPath = null;
         string? markdownPath = null;
-        string? historyPath = null;
         bool update = false, strict = false, silent = false;
 
         for (var i = 0; i < args.Count; i++)
@@ -330,15 +329,6 @@ public static class BettererCli
                     markdownPath = args[i];
                     break;
 
-                case "--history":
-                    if (++i >= args.Count)
-                    {
-                        return (command, new BettererCliOptions(), "Missing value for --history.");
-                    }
-
-                    historyPath = args[i];
-                    break;
-
                 case "-R" or "--reporter":
                     if (++i >= args.Count)
                     {
@@ -382,7 +372,6 @@ public static class BettererCli
             ReporterName = reporter,
             SarifPath = sarifPath,
             MarkdownPath = markdownPath,
-            HistoryPath = historyPath,
         };
         return (command, options, null);
     }
@@ -473,11 +462,6 @@ public static class BettererCli
         if (!string.IsNullOrEmpty(options.MarkdownPath))
         {
             extras.Add(new BettererMarkdownReporter(options.MarkdownPath));
-        }
-
-        if (!string.IsNullOrEmpty(options.HistoryPath))
-        {
-            extras.Add(new BettererHistoryReporter(options.HistoryPath));
         }
 
         return extras.Count == 0 ? primary : new BettererCompositeReporter(extras.Prepend(primary).ToArray());

@@ -65,9 +65,9 @@ public static class BettererResultsMerge
     /// </summary>
     public static async Task MergeFilesAsync(string oursPath, string theirsPath, string outputPath, string? basePath, CancellationToken cancellationToken = default)
     {
-        var ours = await BettererResultsFile.LoadAsync(oursPath, cancellationToken).ConfigureAwait(false);
-        var theirs = await BettererResultsFile.LoadAsync(theirsPath, cancellationToken).ConfigureAwait(false);
-        var @base = basePath is null ? null : await BettererResultsFile.LoadAsync(basePath, cancellationToken).ConfigureAwait(false);
+        var ours = BettererResultsFile.Load(oursPath);
+        var theirs = BettererResultsFile.Load(theirsPath);
+        var @base = basePath is null ? null : BettererResultsFile.Load(basePath);
 
         var merged = Merge(ours, theirs, @base);
         var output = BettererResultsFile.Create(outputPath);
@@ -76,7 +76,7 @@ public static class BettererResultsMerge
             output.Set(name, value);
         }
 
-        await output.SaveAsync(cancellationToken).ConfigureAwait(false);
+        output.Save();
     }
 
     // `origin` is the value in the common base, or null if that is unknown.

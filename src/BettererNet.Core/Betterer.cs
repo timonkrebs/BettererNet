@@ -24,8 +24,6 @@ public sealed class Betterer
     // Which line of code uses which name in which results file.
     private static readonly ConcurrentDictionary<(string ResultsPath, string Name), string> Names = new();
 
-    private static readonly SemaphoreSlim Recording = new(1, 1);
-
     private readonly string _testName;
     private readonly string _resultsPath;
 
@@ -91,8 +89,8 @@ public sealed class Betterer
         var update = Variable("BETTERER_UPDATE") is "1" or "true" or "TRUE";
         var isReadOnly = !update && CiVariables.Any(name => !string.IsNullOrEmpty(Variable(name)));
 
-        // Other tests can run in the meantime, so this only reads.
-        var results = await BettererResultsFile.LoadAsync(_resultsPath).ConfigureAwait(false);
+        // Tests can take long, so none waits for another: only reading and recording happen one after the other.
+        var results = BettererFileLock.Run(_resultsPath, () => BettererResultsFile.Load(_resultsPath));
         var suite = await BettererRunner
             .RunAsync([test], results, new BettererRunContext { Update = update }, write: false)
             .ConfigureAwait(false);
@@ -107,7 +105,7 @@ public sealed class Betterer
         var isAccepted = run.Baseline is not null || allowFirstFailure || update || IsClean(run.Result);
         if (suite.IsOutOfDate && isAccepted && !isReadOnly)
         {
-            await RecordAsync(run).ConfigureAwait(false);
+            Record(run);
         }
 
         var problem = run switch
@@ -126,21 +124,14 @@ public sealed class Betterer
         }
     }
 
-    private async Task RecordAsync(BettererRunSummary run)
+    private void Record(BettererRunSummary run) => BettererFileLock.Run(_resultsPath, () =>
     {
-        await Recording.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            // Read again, because other tests may have recorded their results since.
-            var results = await BettererResultsFile.LoadAsync(_resultsPath).ConfigureAwait(false);
-            results.Set(run.Name, run.Result);
-            await results.SaveAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            Recording.Release();
-        }
-    }
+        // Read again, because other tests may have recorded their results since.
+        var results = BettererResultsFile.Load(_resultsPath);
+        results.Set(run.Name, run.Result);
+        results.Save();
+        return true;
+    });
 
     private static string ListNewIssues(BettererRunSummary run)
     {

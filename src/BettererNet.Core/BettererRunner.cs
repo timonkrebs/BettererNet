@@ -102,7 +102,7 @@ public static class BettererRunner
 
         if (write && resultsChanged)
         {
-            await resultsFile.SaveAsync(cancellationToken).ConfigureAwait(false);
+            resultsFile.Save();
         }
 
         return new BettererSuiteSummary { Runs = summaries.ToList(), OutOfDateTests = outOfDate };

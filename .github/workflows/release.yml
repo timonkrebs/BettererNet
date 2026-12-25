@@ -65,10 +65,10 @@ jobs:
           echo "Resolved version $VERSION"
 
       - name: Restore
-        run: dotnet restore BettererNet.sln
+        run: dotnet restore BettererNet.slnx
 
       - name: Build
-        run: dotnet build BettererNet.sln --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet build BettererNet.slnx --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
 
       # VSTest projects (xUnit/NUnit/MSTest) run via `dotnet test`; TUnit is
       # Microsoft.Testing.Platform-only and can't run under `dotnet test` on the
@@ -85,7 +85,7 @@ jobs:
         run: dotnet run --project tests/BettererNet.TUnit.Tests --configuration Release --no-build
 
       - name: Pack
-        run: dotnet pack BettererNet.sln --configuration Release --no-build -p:Version=${{ steps.version.outputs.version }} -o artifacts
+        run: dotnet pack BettererNet.slnx --configuration Release --no-build -p:Version=${{ steps.version.outputs.version }} -o artifacts
 
       # Trusted Publishing: exchange the GitHub OIDC token for a short-lived
       # nuget.org API key. Skipped on dry runs, which never touch nuget.org.
@@ -113,7 +113,6 @@ jobs:
             BettererNet.Sarif
             BettererNet.Format
             BettererNet.Roslyn
-            BettererNet.Roslyn.MSBuild
             BettererNet.NetArchTest
             BettererNet.Xunit
             BettererNet.NUnit

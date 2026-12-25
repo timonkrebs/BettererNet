@@ -27,10 +27,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore BettererNet.sln
+        run: dotnet restore BettererNet.slnx
 
       - name: Build
-        run: dotnet build BettererNet.sln --configuration Release --no-restore
+        run: dotnet build BettererNet.slnx --configuration Release --no-restore
 
       # xUnit/NUnit/MSTest run on VSTest; TUnit runs only on Microsoft.Testing.Platform,
       # which `dotnet test` can't host alongside them on the .NET 10 SDK. Run the

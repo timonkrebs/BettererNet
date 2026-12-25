@@ -6,7 +6,7 @@ off step by step and removed at the end: what is done goes into the changelog, w
 ## Rules while working on it
 
 - Work on `claude/charming-bell-iq2emr`. One commit or more per step, each of them green. Push after every step.
-- Done means: `dotnet build BettererNet.sln -c Release` without a warning in `src`, all test projects green, the
+- Done means: `dotnet build BettererNet.slnx -c Release` without a warning in `src`, all test projects green, the
   self-check (`dotnet run --project src/BettererNet.Cli -c Release --no-build -- ci`) green, docs and changelog
   up to date, and an independent review of the diff without an open finding. After each push, run the CI workflow
   on the branch, because only that covers Windows.
@@ -37,13 +37,13 @@ Structural causes
 
 Accidental complexity
 
-- [ ] **8. Three ways to count compiler warnings.** *Step 5*
+- [x] **8. Three ways to count compiler warnings.** *Step 5*
 - [ ] **9. 13 packages where 5 would do.** *Step 11*
 - [ ] **10. The command line** parses twice, has no `--help`, accepts options that a command ignores, crashes on a
   report path it cannot write, and reports only after the last test. *Step 9*
 - [ ] **11. Compiled configs** need a loader, an interface and build settings, and nothing tests them. *Step 10*
 - [ ] **12. `--history`** stores what git already knows and conflicts between branches. *Step 5*
-- [ ] **13. Dead weight:** `tools/InspectCodeSnapshot`, the reader for format 1, the roadmap, the README layout. *Step 5*
+- [x] **13. Dead weight:** `tools/InspectCodeSnapshot`, the reader for format 1, the roadmap, the README layout. *Step 5*
 
 Found on the way, fixed with the step they belong to
 

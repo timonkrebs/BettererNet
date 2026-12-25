@@ -35,6 +35,8 @@ public sealed class BettererResultsFileTests : IDisposable
     [InlineData("{ \"results\": ", "not a valid results file")]
     [InlineData("[]", "not a valid results file")]
     [InlineData("{ \"version\": \"two\" }", "not a valid results file")]
+    [InlineData("{ \"results\": {} }", "no supported version")]
+    [InlineData("{ \"version\": 9, \"results\": {} }", "needs a newer version of BettererNet")]
     public async Task Load_WhenFileDamaged_NamesTheFileAndTheProblem(string content, string expected)
     {
         await File.WriteAllTextAsync(ResultsPath, content);
@@ -163,24 +165,5 @@ public sealed class BettererResultsFileTests : IDisposable
         file.Set("TestA", Arr("a"));
         Assert.True(file.Remove("TestA"));
         Assert.False(file.Remove("TestA"));
-    }
-
-    [Fact]
-    public async Task LoadsLegacyV1Format()
-    {
-        const string v1 = """
-            {
-              "version": 1,
-              "results": {
-                "OldTest": { "timestamp": "2026-01-01T00:00:00+00:00", "issues": ["x", "y"] }
-              }
-            }
-            """;
-        await File.WriteAllTextAsync(ResultsPath, v1);
-
-        var file = await BettererResultsFile.LoadAsync(ResultsPath);
-
-        Assert.True(file.TryGet("OldTest", out var value));
-        Assert.Equal(new[] { "x", "y" }, value!.Deserialize<List<string>>());
     }
 }

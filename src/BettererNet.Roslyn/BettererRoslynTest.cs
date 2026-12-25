@@ -7,9 +7,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace BettererNet;
 
 /// <summary>
-/// Factories for Roslyn-based file tests over C# source: compiler diagnostics (the analog of
-/// betterer's <c>typescript</c> test, e.g. adopting nullable reference types incrementally),
-/// analyzer diagnostics (the <c>eslint</c> analog), and syntax queries (the <c>tsquery</c> analog).
+/// Factories for file tests over C# source files: syntax queries, and analyzers that no project uses yet. The
+/// files are compiled without the settings and references of their project, so use a build test
+/// (<c>BettererBuildTest</c>) for what the compiler and the analyzers of a project report.
 /// </summary>
 /// <remarks>
 /// Absolute source paths are stored relative to the <c>baseDirectory</c> of a test (by default the current
@@ -25,27 +25,6 @@ public static class BettererRoslynTest
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
             .ToArray());
-
-    /// <summary>Track C# compiler diagnostics. Defaults to warnings and errors.</summary>
-    public static BettererTest<BettererFileIssues> Diagnostics(
-        string name,
-        IReadOnlyList<string> sourcePaths,
-        Func<Diagnostic, bool>? filter = null,
-        CSharpCompilationOptions? compilationOptions = null,
-        CSharpParseOptions? parseOptions = null,
-        IEnumerable<MetadataReference>? references = null,
-        Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null,
-        string? baseDirectory = null)
-    {
-        var matches = filter ?? (diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning);
-        return BettererFileTest.Create(name, async cancellationToken =>
-        {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
-                .ConfigureAwait(false);
-            return ToIssues(compilation.GetDiagnostics(cancellationToken).Where(matches), baseDirectory);
-        }, goal, deadline);
-    }
 
     /// <summary>Track diagnostics reported by the given Roslyn analyzers.</summary>
     public static BettererTest<BettererFileIssues> Analyzers(

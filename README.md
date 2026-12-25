@@ -38,8 +38,6 @@ src/
 samples/
   SampleProject       # a project with intentional issues
   SampleTest          # example Betterer tests (NetArchTest-based)
-tools/
-  InspectCodeSnapshot # legacy ReSharper-snapshot prototype (folded into Roslyn integration later)
 tests/
   BettererNet.Tests   # unit tests for the core + xUnit adapter
 ```
@@ -51,12 +49,12 @@ tests/
 ## Build & test
 
 ```bash
-dotnet build BettererNet.sln
+dotnet build BettererNet.slnx
 ```
 
 The shipped packages under `src/` build with warnings as errors and must document their public
-API with XML comments (see [`src/Directory.Build.props`](https://github.com/timonkrebs/BettererNet/blob/main/src/Directory.Build.props)); tests,
-samples and tools are exempt.
+API with XML comments (see [`src/Directory.Build.props`](https://github.com/timonkrebs/BettererNet/blob/main/src/Directory.Build.props)); tests
+and samples are exempt.
 
 xUnit, NUnit and MSTest run on VSTest; TUnit runs on
 [Microsoft.Testing.Platform](https://learn.microsoft.com/dotnet/core/testing/microsoft-testing-platform-intro),
@@ -68,7 +66,6 @@ VSTest suites and the TUnit suite separately (as CI does):
 dotnet test tests/BettererNet.Tests
 dotnet test tests/BettererNet.MSTest.Tests
 dotnet test tests/BettererNet.NUnit.Tests
-dotnet test tests/BettererNet.Roslyn.MSBuild.Tests
 dotnet test samples/SampleTest
 
 # TUnit (Microsoft.Testing.Platform)
@@ -173,17 +170,6 @@ await new Betterer().AssertAsync(
 // Best run with the CLI, where it is `"type": "build"`.
 BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"]);
 
-// Roslyn compiler diagnostics: adopt nullable reference types incrementally.
-await new Betterer().AssertAsync(BettererRoslynTest.Diagnostics(
-    "Nullable", sourceFiles,
-    filter: d => d.Id.StartsWith("CS8"),
-    compilationOptions: new CSharpCompilationOptions(
-        OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)));
-
-// Nullable-adoption preset (BettererNet.Roslyn.MSBuild): the turnkey "enable #nullable and
-// burn the warnings down" recipe over a real project — goal defaults to zero.
-await new Betterer().AssertAsync(BettererNullableTest.Create("Nullable", "src/App/App.csproj"));
-
 // Roslyn syntax query (the tsquery analog): count nodes you want to eliminate.
 await new Betterer().AssertAsync(BettererRoslynTest.SyntaxQuery(
     "NoGoto", sourceFiles, node => node is GotoStatementSyntax));
@@ -255,8 +241,7 @@ Common options: `--results <path>`, `--filter <regex>` (repeatable; a leading `!
 `--update` (accept regressions), `--workers <n>` (parallelism),
 `--reporter <console|github|azure|silent>` (`github` and `azure` report new issues with file and line to
 GitHub Actions and Azure Pipelines, and add a summary to the run), `--sarif <path>` (also write a SARIF
-report of current issues), `--markdown <path>` (run summary to post as a PR comment), `--history <path>`
-(append a snapshot + render a trend), `--silent`.
+report of current issues), `--markdown <path>` (run summary to post as a PR comment), `--silent`.
 
 > Prefer NUnit, MSTest, or TUnit? `BettererNet.NUnit`, `BettererNet.MSTest`, and `BettererNet.TUnit` expose the same `new Betterer().AssertAsync(...)` API.
 

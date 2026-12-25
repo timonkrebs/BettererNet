@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the issues again. **Upgrade:** if a test fails on CI for that reason, run the tests on your machine and commit
   `.betterer.results`.
 - A failing assertion lists the new issues, or both numbers. Two tests with the same name are an error instead of
-  overwriting each other's baseline, and tests that run in parallel are measured at the same time.
+  overwriting each other's baseline, and tests that run in parallel are measured at the same time. Several processes
+  can share a results file, such as the target frameworks of a project, which `dotnet test` runs in parallel.
 - A first result of 0 needs no `allowFirstFailure`.
 - The paths of a coverage test start at the directory of `betterer.json`, or at the new parameter `baseDirectory`.
   They used to start wherever the report said. With coverlet that place moved as soon as a second project was
@@ -30,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `BettererAssertions`. The class `Betterer` is in `BettererNet.Core` and works with every test framework, because it
   throws a `BettererAssertionException`. `FindProjectDirectory` is `BettererProjectDirectory.Find` now.
+- The package `BettererNet.Roslyn.MSBuild` and `BettererRoslynTest.Diagnostics`. There were three ways to track
+  compiler warnings, and only the build test sees the real build. **Upgrade:** use `BettererBuildTest`, or
+  `"type": "build"` in `betterer.json`, with `"diagnostics": ["nullable"]` for nullable reference types.
+- `--history`. It kept a second copy of what git already knows, added a row per run, and conflicted when two
+  branches ran it.
+- Results files of format 1, which no released version wrote. A file of a newer format is an error now, instead of
+  being read as if it were the current one and overwritten.
 - `--cache` and `--cache-path`. A cached run could hide a regression: for a project test it did not notice changes
   in the project file or in referenced projects. It saved about half a second on 4,000 files.
 

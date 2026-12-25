@@ -51,8 +51,7 @@ it enforced automatically — without a long-lived branch.
 | `BettererNet.TUnit` | The same, for TUnit tests (Microsoft.Testing.Platform). |
 | `BettererNet.Cli` | The `betterernet` tool (`init`/`start`/`ci`/`watch`/`precommit`/`results`/`merge`). |
 | `BettererNet.Regex` | `BettererRegexTest` — count regex matches across files. |
-| `BettererNet.Roslyn` | `BettererRoslynTest` — compiler diagnostics, analyzers, syntax queries. |
-| `BettererNet.Roslyn.MSBuild` | `BettererProjectTest` — analyse a real `.csproj`/`.sln` via MSBuildWorkspace; `BettererNullableTest` — nullable-adoption preset. |
+| `BettererNet.Roslyn` | `BettererRoslynTest` — syntax queries and analyzers. |
 | `BettererNet.Coverage` | `BettererCoverageTest` — uncovered lines from a Cobertura report. |
 | `BettererNet.NetArchTest` | `BettererArchTest` — wrap a NetArchTest ([eNhancedEdition](https://github.com/NeVeSpl/NetArchTest.eNhancedEdition)) rule. |
 | `BettererNet.Sarif` | `BettererBuildTest` — track the warnings of a whole solution; `BettererSarifTest` — import any SARIF report. |
@@ -197,59 +196,24 @@ BettererBuildTest.Create("Nullable", "App.sln", diagnostics: ["nullable"], goal:
 - Files that come from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
 - F# projects and the warnings of NuGet, MSBuild and the SDK (`NU…`, `MSB…`, `NETSDK…`) are not covered. If
   `dotnet build` cannot build a project, let its own build write a report and import that with [SARIF](#sarif).
-- Do not use it inside `dotnet test` for the solution that is being tested, whose files are in use then.
-  Run it with [the CLI](#the-cli).
+- Inside `dotnet test`, it cannot build the configuration that is being tested, whose files are in use then. It
+  builds `Debug` by default, so run the tests with `--configuration Release`, or use [the CLI](#the-cli).
 
-### Roslyn (compiler diagnostics, analyzers, syntax queries)
+### Roslyn (analyzers, syntax queries)
 
 ```csharp
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-// Compiler diagnostics — adopt nullable reference types incrementally.
-BettererRoslynTest.Diagnostics("Nullable", sourceFiles,
-    filter: d => d.Id.StartsWith("CS8"),
-    compilationOptions: new CSharpCompilationOptions(
-        OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+// Syntax query: count nodes you want to get rid of.
+BettererRoslynTest.SyntaxQuery("No goto", sourceFiles, node => node is GotoStatementSyntax);
 
-// Analyzers — track any DiagnosticAnalyzer's findings.
-BettererRoslynTest.Analyzers("Style", sourceFiles, analyzers);
-
-// Syntax query — count nodes you want to eliminate (the tsquery analog).
-BettererRoslynTest.SyntaxQuery("NoGoto", sourceFiles, node => node is GotoStatementSyntax);
+// Analyzers: track what any DiagnosticAnalyzer finds, without adding it to a project.
+BettererRoslynTest.Analyzers("Style", sourceFiles, [new MyAnalyzer()]);
 ```
 
-`sourceFiles` is a list of `.cs` paths — a fast approximation that uses the host's references, fine
-for syntax queries. For **accurate** diagnostics (correct references, your project's nullable/build
-settings, the full source set, source generators), analyse the real project with
-`BettererNet.Roslyn.MSBuild` instead:
-
-```csharp
-// Whole-project / whole-solution analysis via MSBuildWorkspace (needs the .NET SDK at runtime).
-await new Betterer().AssertAsync(BettererProjectTest.FromProject(
-    "Nullable", "src/App/App.csproj", filter: d => d.Id.StartsWith("CS8")));
-
-await new Betterer().AssertAsync(BettererProjectTest.FromSolution("Warnings", "App.sln"));
-```
-
-Run `dotnet restore` first: the run fails when packages are missing, because the warnings that depend on
-them would silently disappear. What a multi-targeted project reports for several frameworks counts once.
-
-#### Nullable-adoption preset
-
-Enabling nullable reference types on a mature codebase floods the build with `CS8600`–`CS86xx`
-warnings. `BettererNullableTest` is a turnkey wrapper over `FromProject` that filters to exactly those
-warnings (also when the project treats them as errors) with a goal of zero — set `<Nullable>enable</Nullable>` in the project, baseline the existing
-warnings, then burn them down without ever letting new ones in:
-
-```csharp
-// Tracks every nullable warning in the project; goal defaults to zero (fully adopted).
-await new Betterer().AssertAsync(BettererNullableTest.Create("Nullable", "src/App/App.csproj"));
-```
-
-Pass `goal:` / `deadline:` to set an intermediate target or a date by which adoption must complete. For a
-whole solution, or without code, use a [build test](#build-warnings) with `"diagnostics": ["nullable"]`.
+`sourceFiles` is a list of `.cs` paths. They are compiled together, but without the settings and references of their
+project. For the warnings of the compiler, such as nullable reference types, and of the analyzers that a project
+uses, take a [build test](#build-warnings).
 
 ### Coverage
 
@@ -357,7 +321,7 @@ renaming or moving a file its issues are therefore new; accept them with `better
 ```
 
 It is deterministic (sorted keys and values) and only rewritten when a result actually changes, so
-diffs stay small. v1 files are read transparently.
+diffs stay small. A file of a newer version of BettererNet is an error.
 
 ## Seeding a baseline
 
@@ -520,7 +484,6 @@ Options:
 | `--reporter <name>` / `-R` | `console` (default), `github`, `azure`, or `silent` (case-insensitive). |
 | `--sarif <path>` | Also write a SARIF 2.1.0 report of the current issues (composes with the reporter). |
 | `--markdown <path>` | Also write a markdown run summary (verdict, per-test table, new issues) — post it as a PR comment from CI. |
-| `--history <path>` | Append a per-test count snapshot to a history file and render a markdown trend (burn-down) beside it. |
 | `--silent` / `-s` | Suppress reporter output. |
 
 Exit codes: `0` success, `1` a test failed or (`ci` only) the results file is out of date, `2` nothing
@@ -560,7 +523,7 @@ say how to fix it.
 Additionally, `--sarif <path>` writes a SARIF 2.1.0 report of the current issues alongside the chosen
 reporter — upload it to GitHub Code Scanning, or re-import it with `BettererSarifTest`. The paths in it
 start at the root of the repository. If a test could not run, the report says so with
-`executionSuccessful: false`, and the `--history` trend shows a gap.
+`executionSuccessful: false`.
 
 A minimal GitHub Actions step:
 

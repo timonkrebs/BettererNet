@@ -40,12 +40,15 @@ public sealed class BettererResultsFile
     /// <summary>The stored results, keyed by test name (ordinal-sorted). Values are canonical.</summary>
     public IReadOnlyDictionary<string, JsonNode> Results => _results;
 
+    /// <inheritdoc cref="Load"/>
+    public static Task<BettererResultsFile> LoadAsync(string path) => Task.FromResult(Load(path));
+
     /// <summary>Load the results file, returning an empty instance if it does not yet exist or is empty.</summary>
     /// <exception cref="InvalidDataException">The file is not a valid results file, e.g. because it contains merge conflict markers.</exception>
-    public static async Task<BettererResultsFile> LoadAsync(string path, CancellationToken cancellationToken = default)
+    public static BettererResultsFile Load(string path)
     {
         var results = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
-        var text = File.Exists(path) ? await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false) : string.Empty;
+        var text = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
 
         if (!string.IsNullOrWhiteSpace(text))
         {
@@ -72,25 +75,19 @@ public sealed class BettererResultsFile
             throw new JsonException("expected a JSON object.");
         }
 
-        var version = root["version"]?.GetValue<int>() ?? 1;
-        if (root["results"] is JsonObject stored)
+        // Reading a newer format as if it were this one would lose what this version does not know.
+        if (root["version"]?.GetValue<int>() is not CurrentVersion and var version)
         {
-            foreach (var (name, node) in stored)
+            throw new JsonException(version > CurrentVersion
+                ? $"it has version {version}, which needs a newer version of BettererNet."
+                : $"it has no supported version. Expected: {CurrentVersion}.");
+        }
+
+        foreach (var (name, node) in root["results"] as JsonObject ?? [])
+        {
+            if (JsonCanonicalizer.Canonicalize(node) is { } canonical)
             {
-                if (node is null)
-                {
-                    continue;
-                }
-
-                // v1 stored an object { timestamp, issues }; the value is the issues array.
-                var value = version < 2 && node is JsonObject legacy && legacy["issues"] is JsonArray issues
-                    ? issues
-                    : node;
-
-                if (JsonCanonicalizer.Canonicalize(value) is { } canonical)
-                {
-                    results[name] = canonical;
-                }
+                results[name] = canonical;
             }
         }
     }
@@ -143,8 +140,15 @@ public sealed class BettererResultsFile
     /// <summary>Remove a test's result. Returns <c>true</c> if one was removed.</summary>
     public bool Remove(string name) => _results.Remove(name);
 
+    /// <inheritdoc cref="Save"/>
+    public Task SaveAsync()
+    {
+        Save();
+        return Task.CompletedTask;
+    }
+
     /// <summary>Persist the results to disk atomically. An empty set deletes the file.</summary>
-    public async Task SaveAsync(CancellationToken cancellationToken = default)
+    public void Save()
     {
         var directory = System.IO.Path.GetDirectoryName(Path);
         if (!string.IsNullOrEmpty(directory))
@@ -175,7 +179,7 @@ public sealed class BettererResultsFile
         };
 
         var tempPath = Path + ".tmp";
-        await File.WriteAllTextAsync(tempPath, root.ToJsonString(WriteOptions), cancellationToken).ConfigureAwait(false);
+        File.WriteAllText(tempPath, root.ToJsonString(WriteOptions));
         File.Move(tempPath, Path, overwrite: true);
     }
 }

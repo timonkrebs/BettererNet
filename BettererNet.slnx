@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleProject/SampleProject.csproj" />
+    <Project Path="samples/SampleTest/SampleTest.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/BettererNet.Cli/BettererNet.Cli.csproj" />
+    <Project Path="src/BettererNet.Core/BettererNet.Core.csproj" />
+    <Project Path="src/BettererNet.Coverage/BettererNet.Coverage.csproj" />
+    <Project Path="src/BettererNet.Format/BettererNet.Format.csproj" />
+    <Project Path="src/BettererNet.MSTest/BettererNet.MSTest.csproj" />
+    <Project Path="src/BettererNet.NetArchTest/BettererNet.NetArchTest.csproj" />
+    <Project Path="src/BettererNet.NUnit/BettererNet.NUnit.csproj" />
+    <Project Path="src/BettererNet.Regex/BettererNet.Regex.csproj" />
+    <Project Path="src/BettererNet.Roslyn/BettererNet.Roslyn.csproj" />
+    <Project Path="src/BettererNet.Sarif/BettererNet.Sarif.csproj" />
+    <Project Path="src/BettererNet.TUnit/BettererNet.TUnit.csproj" />
+    <Project Path="src/BettererNet.Xunit/BettererNet.Xunit.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BettererNet.MSTest.Tests/BettererNet.MSTest.Tests.csproj" />
+    <Project Path="tests/BettererNet.NUnit.Tests/BettererNet.NUnit.Tests.csproj" />
+    <Project Path="tests/BettererNet.Tests/BettererNet.Tests.csproj" />
+    <Project Path="tests/BettererNet.TUnit.Tests/BettererNet.TUnit.Tests.csproj" />
+  </Folder>
+</Solution>
