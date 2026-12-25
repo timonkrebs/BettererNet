@@ -212,11 +212,23 @@ public sealed class BettererRunnerTests : TestInDirectory
         }
     }
 
-    // The name can be null, such as the namespace of a type that has none.
+    // The name can be null, such as the namespace of a type that has none. No kind of lambda gets a warning for that.
     [Fact]
-    public async Task Names_AreIssuesWithoutAFile_AndCountOnce() => Assert.Equal(
-        [new("(blank)"), new("App.Order"), new("App.Price")],
-        await FindAsync(new("t", _ => ["App.Price", "App.Order", null, "", "App.Price"])));
+    public async Task Names_AreIssuesWithoutAFile_AndCountOnce()
+    {
+        string? none = null;
+        BettererTest[] tests =
+        [
+            new("a", _ => ["App.Price", "App.Order", none, "", "App.Price"]),
+            new("b", async _ => await Task.FromResult(new[] { "App.Price", "App.Order", none, "", "App.Price" })),
+            new("c", IEnumerable<string> (_) => ["App.Price", "App.Order", "", "App.Price"]),
+        ];
+
+        foreach (var test in tests)
+        {
+            Assert.Equal([new("(blank)"), new("App.Order"), new("App.Price")], await FindAsync(test));
+        }
+    }
 
     [Fact]
     public async Task Function_CanBeAsynchronous()
