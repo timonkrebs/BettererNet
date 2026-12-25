@@ -321,6 +321,9 @@ BettererArchTest.Create("Domain does not know the database", () => Types.InAssem
 This finds C# code by its syntax, where a regular expression is too coarse. Every node that matches is an issue, also a
 directive such as `#pragma`, or a part of a documentation comment. This needs the package `BettererNet.Roslyn`. It knows
 C# 15. For the syntax of a newer version, also add the newest `Microsoft.CodeAnalysis.CSharp`, or such code is misread.
+If NuGet reports `NU1107` or `NU1608`, another package needs an older version of the compiler. Add the newest version of
+that one, such as `Microsoft.CodeAnalysis.CSharp.Workspaces`. It is not enough to add `Microsoft.CodeAnalysis.Common`,
+as NuGet suggests.
 
 ```csharp
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -486,8 +489,9 @@ There are also reports in files, together with any reporter:
 **A test fails on a new clone, although nobody changed anything.** Usually the results depend on the machine, such as on
 the version of the SDK. Pin it with a `global.json`. The messages in a report can also be in the language of the
 machine. For English ones, set `<PreferredUILang>en-US</PreferredUILang>` in the projects with an `ErrorLog`, and run
-`dotnet format` with the environment variable `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`. Set it on every machine,
-because it also changes the order of some imports, such as `My_App` and `MyApp`.
+`dotnet format` with the environment variable `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`. Do that on every machine,
+because the variable also changes the order of some imports, such as `My_App` and `MyApp`. But set it only for this
+command. A build with it leaves out translated resources, and the compiler does not know `en-US` then.
 
 **`betterernet ci` fails although nothing got worse.** The results file is out of date: something is better or new, and
 nobody has committed that. Run `betterernet start` and commit the file.
