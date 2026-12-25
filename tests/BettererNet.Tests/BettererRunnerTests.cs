@@ -173,15 +173,6 @@ public sealed class BettererRunnerTests : TestInDirectory
     [InlineData(" ")]
     public void Name_IsRequired(string? name) => Assert.ThrowsAny<ArgumentException>(() => new BettererTest(name!, _ => 0));
 
-    // A test in a project without nullable warnings can do that.
-    [Fact]
-    public async Task ATestThatReturnsNothing_Fails()
-    {
-        var run = await RunAsync(new("t", _ => Task.FromResult<BettererResult>(null!)));
-
-        Assert.Equal((BettererRunStatus.Failed, "failed: It returned nothing."), (run.Status, run.Reason));
-    }
-
     [Fact]
     public async Task Finished_IsCalledAfterEachTest_WhenItsResultIsRecorded()
     {

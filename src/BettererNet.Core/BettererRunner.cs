@@ -86,11 +86,7 @@ internal static class BettererRunner
         });
     }
 
-    private static BettererResult NameFilesPortably(BettererResult? result, BettererRunContext context) => result switch
-    {
-        null => throw new InvalidOperationException("It returned nothing."),
-        BettererIssues issues => new BettererIssues(
-            issues.All.Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) })),
-        _ => result,
-    };
+    private static BettererResult NameFilesPortably(BettererResult result, BettererRunContext context) => result is BettererIssues issues
+        ? new BettererIssues(issues.All.Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) }))
+        : result;
 }

@@ -163,10 +163,13 @@ public sealed class BettererBuildTestTests : TestInDirectory
         File.SetLastWriteTimeUtc(settings, File.GetLastWriteTimeUtc(PathOf($"{Lib}/obj/Debug/net10.0/Lib.dll")).AddMilliseconds(-10));
         Assert.Equal(onlyNullable, await FindRulesAsync());
 
-        // MSBuild reads a project file long before it compiles, so the time of the last run can already be that of the new file.
-        saved = File.GetLastWriteTimeUtc(settings);
-        Write($"{Lib}/Lib.csproj", File.ReadAllText(settings).Replace("<NoWarn>CS0219</NoWarn>", ""));
-        File.SetLastWriteTimeUtc(settings, saved);
+        // Somebody saves the project during a build: MSBuild has read the old file, but the list of inputs has the time of the new one.
+        Write($"{Lib}/saved.xml", File.ReadAllText(settings).Replace("<NoWarn>CS0219</NoWarn>", ""));
+        settings = Write($"{Lib}/Directory.Build.targets", """
+            <Project><Target Name="Save" BeforeTargets="CoreCompile" Condition="Exists('saved.xml')"><Move SourceFiles="saved.xml" DestinationFiles="Lib.csproj" /></Target></Project>
+            """);
+        File.SetLastWriteTimeUtc(settings, saved); // the list only names the newest of the project files
+        Assert.Equal(onlyNullable, await FindRulesAsync());
         Assert.Equal(all, await FindRulesAsync());
 
         // Another run sees newer files, and finishes while this one still compiles the older ones.
