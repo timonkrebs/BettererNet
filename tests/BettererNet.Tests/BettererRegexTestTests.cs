@@ -18,6 +18,20 @@ public sealed class BettererRegexTestTests : TestInDirectory
         Assert.Equal(["a.cs:1:4 TODO", "a.cs:2:15 TODO", "c.cs:2:3 TODO"], issues.Select(issue => issue.ToString()));
     }
 
+    [Theory]
+    [InlineData(RegexOptions.None)]
+    [InlineData(RegexOptions.RightToLeft)]
+    public async Task Place_IsRight_WhereverTheMatchIs(RegexOptions options)
+    {
+        Write("a.cs", "ab b\n\n\nb\n ab");
+
+        var issues = await FindAsync(BettererRegexTest.Create("places", @"b|\n", ["a.cs"], options: options));
+
+        Assert.Equal(
+            ["1:2 b", "1:4 b", "1:5 (blank)", "2:1 (blank)", "3:1 (blank)", "4:1 b", "4:2 (blank)", "5:3 b"],
+            issues.Select(issue => $"{issue.Line}:{issue.Column} {issue.Text}"));
+    }
+
     [Fact]
     public async Task NoMatches_IsClean()
     {

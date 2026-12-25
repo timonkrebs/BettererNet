@@ -52,15 +52,19 @@ public static partial class BettererRegexTest
             text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
         }
 
-        foreach (Match match in regex.Matches(text))
+        var line = 1;
+        var start = 0;
+        var end = text.IndexOf('\n');
+        foreach (var match in regex.Matches(text).OrderBy(match => match.Index)) // with `RightToLeft`, the last one comes first
         {
-            var before = text.AsSpan(0, match.Index);
-            yield return new BettererIssue(Shorten(match.Value))
+            while (end >= 0 && end < match.Index)
             {
-                File = file,
-                Line = before.Count('\n') + 1,
-                Column = match.Index - before.LastIndexOf('\n'),
-            };
+                line++;
+                start = end + 1;
+                end = text.IndexOf('\n', start);
+            }
+
+            yield return new BettererIssue(Shorten(match.Value)) { File = file, Line = line, Column = match.Index - start + 1 };
         }
     }
 
