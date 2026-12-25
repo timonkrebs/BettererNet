@@ -1,246 +1,240 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererResultsMergeTests : IDisposable
+public sealed class BettererResultsMergeTests : TestInDirectory
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private static JsonArray Arr(params string[] values) => new(values.Select(v => (JsonNode?)v).ToArray());
-
-    [Fact]
-    public void Numbers_TakeMinimum()
+    [Theory]
+    [InlineData(70.0, 80.0, 90.0, 90.0)] // both went up: 90 is better if bigger is better, and accepted as worse otherwise
+    [InlineData(10.0, 9.5, 2.5, 2.5)] // both went down
+    [InlineData(80.0, 80.0, 90.0, 90.0)] // only one side changed
+    [InlineData(5.0, 3.0, 8.0, 5.0)] // opposite directions: the file does not say which one is better
+    [InlineData(null, 5.0, 3.0, 3.0)] // both added the test
+    [InlineData(null, 5.0, null, 5.0)]
+    [InlineData(5.0, 5.0, null, null)] // one side removed the test
+    [InlineData(5.0, 3.0, null, 3.0)] // one side removed it, but the other one still improves it
+    public void Numbers_TakeTheOneFurtherFromTheBase(double? origin, double? ours, double? theirs, double? expected)
     {
-        var ours = BettererResultsFile.Create("ours");
-        ours.Set("count", JsonValue.Create(3L));
-        var theirs = BettererResultsFile.Create("theirs");
-        theirs.Set("count", JsonValue.Create(5L));
-
-        var merged = BettererResultsMerge.Merge(ours, theirs);
-
-        Assert.Equal(3, merged["count"].GetValue<long>());
+        Assert.Equal(expected, NumberIn(BettererResultsMerge.Merge(Number(ours), Number(theirs), Number(origin))));
+        Assert.Equal(expected, NumberIn(BettererResultsMerge.Merge(Number(theirs), Number(ours), Number(origin))));
     }
 
     [Theory]
-    [InlineData(70, 80, 90, 90)] // both went up: 90 is better if bigger is better, and accepted as worse otherwise
-    [InlineData(10, 9.5, 2.5, 2.5)] // both went down
-    [InlineData(80, 80, 90, 90)] // only one side changed
-    [InlineData(80, 90, 80, 90)]
-    [InlineData(5, 3, 8, 5)] // opposite directions: the file does not say which one is better
-    public void Numbers_WithBase_TakeTheOneFurtherFromIt(double origin, double ours, double theirs, double expected)
-    {
-        Assert.Equal(expected, Merge(JsonValue.Create(origin), JsonValue.Create(ours), JsonValue.Create(theirs))!.GetValue<double>());
-    }
+    [InlineData(3.0, 5.0, 3.0)]
+    [InlineData(9.5, 2.5, 2.5)]
+    [InlineData(2.0, null, 2.0)] // only one side has the test
+    [InlineData(null, 2.0, 2.0)]
+    public void Numbers_WithoutABase_TakeTheSmallerOne(double? ours, double? theirs, double expected) =>
+        Assert.Equal(expected, NumberIn(BettererResultsMerge.Merge(Number(ours), Number(theirs))));
 
-    [Fact]
-    public void Decimals_WithoutBase_TakeMinimum()
-    {
-        Assert.Equal(2.5, Merge(null, JsonValue.Create(9.5), JsonValue.Create(2.5))!.GetValue<double>());
-    }
+    private static Dictionary<string, BettererResult> Number(double? number) => number is null ? [] : new() { ["t"] = new BettererNumber(number.Value) };
 
-    [Fact]
-    public void Issues_FixedOnEitherSide_AreDropped_AndMovedOnesAreKept()
-    {
-        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 9, "TODO"), ("a.txt", 12, "FIXME"), ("b.txt", 1, "TODO"));
-        var ours = Issues(("a.txt", 4, "TODO"), ("a.txt", 8, "TODO"), ("a.txt", 11, "FIXME"), ("b.txt", 1, "TODO")); // fixed the first
-        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 11, "FIXME")); // fixed the last, and b.txt
+    private static double? NumberIn(IReadOnlyDictionary<string, BettererResult> results) => (results.GetValueOrDefault("t") as BettererNumber)?.Value;
 
-        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
-
-        Assert.Equal(new[] { "a.txt" }, merged.Files.Keys);
-        Assert.Equal(new[] { "FIXME", "TODO" }, merged.Files["a.txt"].Select(issue => issue.Message).Order());
-    }
-
-    [Fact]
-    public void Issues_FixedOnBothSides_CountOnce()
-    {
-        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 9, "FIXME"), ("a.txt", 12, "HACK"));
-        var ours = Issues(("a.txt", 4, "TODO"), ("a.txt", 10, "HACK")); // both removed the first line
-        var theirs = Issues(("a.txt", 4, "TODO"), ("a.txt", 8, "FIXME"));
-
-        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
-
-        Assert.Equal("TODO", Assert.Single(merged.Files["a.txt"]).Message);
-    }
-
+    // The base, ours, theirs, and what a merge makes of them. Issues look as BettererIssue.ToString writes them.
     [Theory]
-    [InlineData(5, 5)] // the same change on both sides, which git merges without a conflict
-    [InlineData(5, 9)]
-    [InlineData(5, 1)]
-    public void Issues_Reindented_AreKeptOnce_AndTheirFixesApply(int oursColumn, int theirsColumn)
+    [InlineData( // what either side fixed is gone, and what moved is where it is now
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:9 TODO, a.cs:12 FIXME, b.cs:1 TODO, c.cs:3 TODO",
+        "a.cs:4 TODO, a.cs:8 TODO, a.cs:11 FIXME, b.cs:1 TODO, c.cs:3 TODO", // fixed the first
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:11 FIXME, c.cs:7 TODO", // fixed the last, and b.cs
+        "a.cs:4 TODO, a.cs:11 FIXME, c.cs:7 TODO")]
+    [InlineData( // what both fixed counts once
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:9 FIXME, a.cs:12 HACK",
+        "a.cs:4 TODO, a.cs:10 HACK",
+        "a.cs:4 TODO, a.cs:8 FIXME",
+        "a.cs:4 TODO")]
+    [InlineData( // a file without issues is not listed
+        "a.cs:1 TODO, a.cs:5 FIXME",
+        "a.cs:5 FIXME",
+        "a.cs:1 TODO",
+        "")]
+    [InlineData( // both indented the code, one of them more than the other
+        "a.cs:1:1 TODO, a.cs:2:1 FIXME, a.cs:3:1 HACK",
+        "a.cs:1:5 TODO, a.cs:2:5 HACK",
+        "a.cs:1:9 TODO, a.cs:2:9 FIXME",
+        "a.cs:1:5 TODO")]
+    [InlineData( // what either side added is there
+        "a.cs:1 TODO",
+        "a.cs:1 TODO, a.cs:5 TODO, new.cs:1 TODO",
+        "a.cs:1 TODO, a.cs:90 TODO, new.cs:7 FIXME",
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:90 TODO, new.cs:1 TODO, new.cs:7 FIXME")]
+    [InlineData( // both added the same, which git merges without a conflict
+        "a.cs:1 TODO, a.cs:9 HACK",
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:10 HACK",
+        "a.cs:1 TODO, a.cs:5 TODO",
+        "a.cs:1 TODO, a.cs:5 TODO")]
+    [InlineData( // one added four lines on top, which moved the old issue to the line where the other one added a new issue
+        "a.cs:5 TODO",
+        "a.cs:9 TODO",
+        "a.cs:5 TODO, a.cs:9 TODO",
+        "a.cs:9 TODO, a.cs:9 TODO")]
+    [InlineData( // such a merge on one side does not hide the second issue in the next merge
+        "",
+        "a.cs:9 TODO",
+        "a.cs:9 TODO, a.cs:9 TODO",
+        "a.cs:9 TODO, a.cs:9 TODO")]
+    [InlineData( // one fixed the old issues, which on the other side are the one in the same column and the one below
+        "a.cs:1:1 TODO, b.cs:10 TODO",
+        "a.cs:1:9 TODO, a.cs:7:1 TODO, b.cs:9 TODO, b.cs:11 TODO",
+        "",
+        "a.cs:1:9 TODO, b.cs:9 TODO")]
+    [InlineData( // one side only renamed a file
+        "a.cs:1 TODO",
+        "a.cs:1 TODO",
+        "b.cs:1 TODO",
+        "b.cs:1 TODO")]
+    [InlineData( // names
+        "App.A, App.B, App.C",
+        "App.B, App.C, App.X",
+        "App.A, App.C, App.X, App.Y",
+        "App.C, App.X, App.Y")]
+    [InlineData( // a test without issues, which gets some on both sides
+        "",
+        "a.cs:1 TODO, App.A, App.B",
+        "b.cs:1 TODO, App.B, App.C",
+        "App.A, App.B, App.C, a.cs:1 TODO, b.cs:1 TODO")]
+    [InlineData( // without a base, what only one side has counts as fixed
+        null,
+        "a.cs:1 TODO, a.cs:2 FIXME, b.cs:3 TODO, App.X, App.Y",
+        "a.cs:7 FIXME, a.cs:8 HACK, App.Y, App.Z",
+        "App.Y, a.cs:2 FIXME")]
+    public void Issues_LoseWhatEitherSideFixed_AndKeepWhatEitherSideAdded(string? origin, string ours, string theirs, string expected)
     {
-        var origin = new BettererFileIssues().Add("a.txt", 1, 1, 4, "TODO").Add("a.txt", 2, 1, 5, "FIXME").Add("a.txt", 3, 1, 4, "HACK");
-        var ours = new BettererFileIssues().Add("a.txt", 1, oursColumn, 4, "TODO").Add("a.txt", 2, oursColumn, 4, "HACK");
-        var theirs = new BettererFileIssues().Add("a.txt", 1, theirsColumn, 4, "TODO").Add("a.txt", 2, theirsColumn, 5, "FIXME");
+        Assert.Equal(expected, string.Join(", ", Merge(ours, theirs)));
 
-        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(Json(origin), Json(ours), Json(theirs)));
+        // The other branch can be the current one. That changes at most where an issue is.
+        Assert.Equal(WithoutPositions(Merge(ours, theirs)), WithoutPositions(Merge(theirs, ours)));
 
-        Assert.Equal("TODO", Assert.Single(merged.Files["a.txt"]).Message);
+        IReadOnlyList<BettererIssue> Merge(string left, string right) =>
+            ((BettererIssues)BettererResultsMerge.Merge(Results(left), Results(right), origin is null ? null : Results(origin))["t"]).All;
 
-        static JsonNode Json(BettererFileIssues issues) => BettererFileIssuesSerializer.Instance.Serialize(issues)!;
+        static Dictionary<string, BettererResult> Results(string issues) => new() { ["t"] = Issues(issues) };
+
+        static IEnumerable<string> WithoutPositions(IEnumerable<BettererIssue> issues) => issues.Select(issue => $"{issue.File} {issue.Text}").Order();
     }
 
-    [Fact]
-    public void Issues_AddedByTheSameChangeOnBothSides_AreKeptOnce()
-    {
-        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 9, "HACK"));
-        var ours = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("a.txt", 10, "HACK"));
-        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"));
-
-        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
-
-        Assert.Equal(new[] { "TODO", "TODO" }, merged.Files["a.txt"].Select(issue => issue.Message));
-    }
-
-    [Fact]
-    public void Issues_AddedOnEitherSide_AreKept()
-    {
-        var origin = Issues(("a.txt", 1, "TODO"));
-        var ours = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "TODO"), ("new.txt", 1, "TODO"));
-        var theirs = Issues(("a.txt", 1, "TODO"), ("a.txt", 90, "TODO"), ("new.txt", 7, "FIXME"));
-
-        var merged = BettererFileIssuesSerializer.Instance.Deserialize(Merge(origin, ours, theirs));
-
-        Assert.Equal(3, merged.Files["a.txt"].Count);
-        Assert.Equal(2, merged.Files["new.txt"].Count);
-    }
-
-    [Fact]
-    public void TestAddedOnBothSides_KeepsTheResultsOfBoth()
-    {
-        var ours = BettererResultsFile.Create("ours");
-        ours.Set("files", Issues(("a.txt", 1, "TODO")));
-        ours.Set("names", Arr("a", "b"));
-        ours.Set("count", JsonValue.Create(5));
-        var theirs = BettererResultsFile.Create("theirs");
-        theirs.Set("files", Issues(("b.txt", 1, "TODO")));
-        theirs.Set("names", Arr("b", "c"));
-        theirs.Set("count", JsonValue.Create(3));
-
-        var merged = BettererResultsMerge.Merge(ours, theirs, BettererResultsFile.Create("base"));
-
-        Assert.Equal(new[] { "a.txt", "b.txt" }, merged["files"].AsObject().Select(file => file.Key));
-        Assert.Equal(new[] { "a", "b", "c" }, merged["names"].Deserialize<List<string>>());
-        Assert.Equal(3, merged["count"].GetValue<int>());
-    }
-
-    [Fact]
-    public void LastIssueFixed_DropsTheFile_SoTheMergeMatchesACleanRun()
-    {
-        var origin = Issues(("a.txt", 1, "TODO"), ("a.txt", 5, "FIXME"));
-
-        var merged = Merge(origin, Issues(("a.txt", 5, "FIXME")), Issues(("a.txt", 1, "TODO")));
-
-        Assert.Equal("{}", merged!.ToJsonString());
-    }
-
-    [Fact]
-    public void PlainItems_ChangedOnBothSides_AreMergedAsASet()
-    {
-        var merged = Merge(Arr("a", "b", "c"), Arr("b", "c", "x"), Arr("a", "c", "x", "y"));
-
-        Assert.Equal(new[] { "c", "x", "y" }, merged!.Deserialize<List<string>>());
-    }
-
-    [Fact]
-    public void CustomObjects_KeepEmptyListsAndNulls()
-    {
-        var origin = new JsonObject { ["names"] = Arr("a", "b"), ["note"] = null, ["gone"] = 1, ["count"] = 5 };
-        var ours = new JsonObject { ["names"] = Arr("a"), ["note"] = null, ["gone"] = 1, ["count"] = 4 };
-        var theirs = new JsonObject { ["names"] = Arr("b"), ["note"] = null, ["count"] = 3, ["added"] = 7 };
-
-        var merged = Merge(origin, ours, theirs)!.AsObject();
-
-        Assert.Equal("""{"added":7,"count":3,"names":[],"note":null}""", merged.ToJsonString());
-    }
-
-    private static JsonNode? Merge(JsonNode? origin, JsonNode ours, JsonNode theirs)
-    {
-        static BettererResultsFile File(JsonNode? value)
+    private static BettererIssues Issues(string issues) => new(
+        issues.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(issue => issue.Split(':', ' ') switch
         {
-            var file = BettererResultsFile.Create("results");
-            if (value is not null)
+            [var file, var line, var column, var message] => new BettererIssue(message) { File = file, Line = int.Parse(line), Column = int.Parse(column) },
+            [var file, var line, var message] => new BettererIssue(message) { File = file, Line = int.Parse(line) },
+            _ => new BettererIssue(issue),
+        }));
+
+    [Fact]
+    public void Test_ThatFindsSomethingElseNow_TakesTheResultOfTheSideThatChangedIt()
+    {
+        BettererResult number = new BettererNumber(5), other = new BettererNumber(4), issues = Issues("a.cs:1 TODO");
+
+        Assert.Same(issues, Merge(number, issues, number));
+        Assert.Same(issues, Merge(number, number, issues));
+        Assert.Same(issues, Merge(number, issues, other)); // the next run tells whether that was right
+
+        static BettererResult Merge(params BettererResult[] results)
+        {
+            var files = results.Select(result => new Dictionary<string, BettererResult> { ["t"] = result }).ToList();
+            return BettererResultsMerge.Merge(files[1], files[2], files[0])["t"];
+        }
+    }
+
+    [Fact]
+    public void RemovedTest_StaysRemoved_IfTheOtherBranchOnlyUpdatedTheFile()
+    {
+        // Version 2 has the rule in the message.
+        var origin = new Dictionary<string, BettererResult> { ["t"] = new BettererIssues([new("WHITESPACE: Bad.") { File = "a.cs", Line = 3 }]) };
+        var updated = new Dictionary<string, BettererResult> { ["t"] = new BettererIssues([new("Bad.") { File = "a.cs", Line = 3, Rule = "WHITESPACE" }]) };
+        var removed = new Dictionary<string, BettererResult>();
+
+        Assert.Empty(BettererResultsMerge.Merge(removed, updated, origin));
+        Assert.Empty(BettererResultsMerge.Merge(updated, removed, origin));
+    }
+
+    [Fact]
+    public async Task Command_MergesVersion2WithVersion3()
+    {
+        // Theirs has not updated BettererNet yet. It added b.cs, fixed CS8603 and measured the custom result again.
+        Write("base", """
+            { "version": 2, "results": {
+              "custom": { "total": 5 },
+              "No warnings": { "a.cs": [
+                { "column": 9, "hash": "0", "length": 4, "line": 20, "message": "CS8602: Dereference of a possibly null reference." },
+                { "column": 9, "hash": "1", "length": 4, "line": 30, "message": "CS8603: Possible null reference return." } ] } } }
+            """);
+        Write("ours", """
+            { "version": "3", "results": {
+              "Coverage": 71.5,
+              "custom": {"total":5},
+              "No warnings": { "a.cs": [
+                { "line": 22, "column": 9, "rule": "CS8602", "message": "Dereference of a possibly null reference." },
+                { "line": 32, "column": 9, "rule": "CS8603", "message": "Possible null reference return." } ] } } }
+            """);
+        Write("theirs", """
+            { "version": 2, "results": {
+              "custom": { "total": 4 },
+              "No warnings": {
+                "a.cs": [ { "column": 9, "hash": "0", "length": 4, "line": 20, "message": "CS8602: Dereference of a possibly null reference." } ],
+                "b.cs": [ { "column": 1, "hash": "2", "length": 4, "line": 7, "message": "CS8601: Possible null reference assignment." } ] } } }
+            """);
+
+        Assert.Equal(0, await MergeAsync("base", "ours", "theirs"));
+
+        Assert.Equal(
+            """
             {
-                file.Set("t", value);
+              "version": "3",
+              "results": {
+                "Coverage": 71.5,
+                "No warnings": {
+                  "a.cs": [
+                    { "line": 22, "column": 9, "rule": "CS8602", "message": "Dereference of a possibly null reference." }
+                  ],
+                  "b.cs": [
+                    { "line": 7, "column": 1, "message": "CS8601: Possible null reference assignment." }
+                  ]
+                },
+                "custom": {"total":4}
+              }
             }
 
-            return file;
-        }
-
-        return BettererResultsMerge.Merge(File(ours), File(theirs), File(origin)).GetValueOrDefault("t");
+            """.ReplaceLineEndings("\n"),
+            File.ReadAllText(PathOf("ours")));
     }
 
-    private static JsonNode Issues(params (string File, int Line, string Message)[] issues)
+    [Theory]
+    [InlineData("a.cs:1 TODO", "ours", "theirs")]
+    [InlineData("a.cs:1 TODO, b.cs:1 TODO, c.cs:1 TODO", "empty", "ours", "theirs")] // git does that for a file that is new on both sides
+    public async Task Command_WritesTheMergedResultsToOurs(string expected, params string[] files)
     {
-        var result = new BettererFileIssues();
-        foreach (var (file, line, message) in issues)
-        {
-            result.Add(file, line, 1, message.Length, message);
-        }
+        Write("empty");
+        BettererResultsFile.Write(PathOf("ours"), new Dictionary<string, BettererResult> { ["t"] = Issues("a.cs:1 TODO, b.cs:1 TODO") });
+        BettererResultsFile.Write(PathOf("theirs"), new Dictionary<string, BettererResult> { ["t"] = Issues("a.cs:1 TODO, c.cs:1 TODO") });
+        var theirs = File.ReadAllText(PathOf("theirs"));
 
-        return BettererFileIssuesSerializer.Instance.Serialize(result)!;
+        Assert.Equal(0, await MergeAsync(files));
+
+        Assert.Equal(expected, string.Join(", ", ((BettererIssues)BettererResultsFile.Read(PathOf("ours"))["t"]).All));
+        Assert.Equal(theirs, File.ReadAllText(PathOf("theirs")));
     }
 
-    [Fact]
-    public void Arrays_TakeIntersection()
+    [Theory]
+    [InlineData( // version 2 has the rule in the message
+        """{ "version": 2, "results": { "t": { "a.cs": [ { "line": 3, "column": 5, "message": "CS8602: Bad." } ] } } }""",
+        """{ "version": "3", "results": { "t": { "a.cs": [ { "line": 3, "column": 5, "rule": "CS8602", "message": "Bad." } ] } } }""")]
+    [InlineData(
+        """{ "version": 2, "results": { "t": { "a.cs": [ { "line": 3, "column": 5, "message": "WHITESPACE: Bad." } ] } } }""",
+        """{ "version": "3", "results": { "t": { "a.cs": [ { "line": 3, "column": 5, "rule": "WHITESPACE", "message": "Bad." } ] } } }""")]
+    [InlineData( // and so has version 3 if no issue has a file
+        """{ "version": "3", "results": { "t": [ "CS5001: Bad." ] } }""",
+        """{ "version": "3", "results": { "t": { "": [ { "rule": "CS5001", "message": "Bad." } ] } } }""")]
+    public async Task SameIssue_NewOnBothSides_CountsOnce_HoweverItIsWritten(string ours, string theirs)
     {
-        var ours = BettererResultsFile.Create("ours");
-        ours.Set("a", Arr("x", "y"));
-        var theirs = BettererResultsFile.Create("theirs");
-        theirs.Set("a", Arr("y", "z"));
+        Write("base");
+        Write("ours", ours);
+        Write("theirs", theirs);
 
-        var merged = BettererResultsMerge.Merge(ours, theirs);
-
-        Assert.Equal(new[] { "y" }, merged["a"].Deserialize<List<string>>());
+        Assert.Equal(0, await MergeAsync("base", "ours", "theirs"));
+        Assert.Single(((BettererIssues)BettererResultsFile.Read(PathOf("ours"))["t"]).All);
     }
 
-    [Fact]
-    public void Objects_IntersectFilesAndIssues()
-    {
-        var ours = BettererResultsFile.Create("ours");
-        ours.Set("t", new JsonObject { ["A.cs"] = Arr("i1", "i2"), ["B.cs"] = Arr("i3") });
-        var theirs = BettererResultsFile.Create("theirs");
-        theirs.Set("t", new JsonObject { ["A.cs"] = Arr("i2", "i4") });
-
-        var merged = BettererResultsMerge.Merge(ours, theirs).ToDictionary(p => p.Key, p => p.Value);
-        var value = merged["t"].AsObject();
-
-        Assert.False(value.ContainsKey("B.cs")); // fixed on theirs -> dropped
-        Assert.Equal(new[] { "i2" }, value["A.cs"]!.Deserialize<List<string>>());
-    }
-
-    [Fact]
-    public void TestPresentInOnlyOneSide_IsKept()
-    {
-        var ours = BettererResultsFile.Create("ours");
-        ours.Set("only", JsonValue.Create(2L));
-        var theirs = BettererResultsFile.Create("theirs");
-
-        var merged = BettererResultsMerge.Merge(ours, theirs);
-
-        Assert.True(merged.ContainsKey("only"));
-    }
-
-    [Fact]
-    public async Task MergeFilesAsync_WritesTightestBaseline()
-    {
-        var oursPath = Path.Combine(_dir, "ours.results");
-        var theirsPath = Path.Combine(_dir, "theirs.results");
-
-        var ours = BettererResultsFile.Create(oursPath);
-        ours.Set("count", JsonValue.Create(3L));
-        await ours.SaveAsync();
-        var theirs = BettererResultsFile.Create(theirsPath);
-        theirs.Set("count", JsonValue.Create(5L));
-        await theirs.SaveAsync();
-
-        await BettererResultsMerge.MergeFilesAsync(oursPath, theirsPath, oursPath);
-
-        var merged = await BettererResultsFile.LoadAsync(oursPath);
-        Assert.Equal(3, merged.Results["count"].GetValue<long>());
-    }
+    private Task<int> MergeAsync(params string[] files) => new BettererCommands([], TextWriter.Null, TextWriter.Null, Root).RunAsync(["merge", .. files]);
 }

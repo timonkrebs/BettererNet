@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes all packable projects to NuGet. Triggered by pushing a version tag
+# Publishes the packages on the list below to NuGet. Triggered by pushing a version tag
 # (e.g. `v0.1.0-alpha`), or manually via the Actions tab with an explicit version.
 #
 # Auth uses nuget.org Trusted Publishing (OIDC) via the NuGet/login action -- no
@@ -28,6 +28,7 @@ jobs:
   release:
     name: Pack & publish
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # as in ci.yml
     # Real publishes run in the `nuget-release` environment, so they are subject to
     # its protection rules (restrict to `v*` tags, optional required reviewer) and the
     # nuget.org policy can require the matching environment claim -- narrowing when a
@@ -65,27 +66,16 @@ jobs:
           echo "Resolved version $VERSION"
 
       - name: Restore
-        run: dotnet restore BettererNet.sln
+        run: dotnet restore BettererNet.slnx
 
       - name: Build
-        run: dotnet build BettererNet.sln --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
+        run: dotnet build BettererNet.slnx --configuration Release --no-restore -p:Version=${{ steps.version.outputs.version }}
 
-      # VSTest projects (xUnit/NUnit/MSTest) run via `dotnet test`; TUnit is
-      # Microsoft.Testing.Platform-only and can't run under `dotnet test` on the
-      # .NET 10 SDK, so it runs on its own below.
-      - name: Test (xUnit, NUnit, MSTest)
-        shell: bash
-        run: |
-          set -euo pipefail
-          for proj in $(grep -rl 'Microsoft.NET.Test.Sdk' tests samples --include='*.csproj'); do
-            dotnet test "$proj" --configuration Release --no-build
-          done
-
-      - name: Test (TUnit via Microsoft.Testing.Platform)
-        run: dotnet run --project tests/BettererNet.TUnit.Tests --configuration Release --no-build
+      - name: Test
+        run: dotnet test BettererNet.slnx --configuration Release --no-build
 
       - name: Pack
-        run: dotnet pack BettererNet.sln --configuration Release --no-build -p:Version=${{ steps.version.outputs.version }} -o artifacts
+        run: dotnet pack BettererNet.slnx --configuration Release --no-build -p:Version=${{ steps.version.outputs.version }} -o artifacts
 
       # Trusted Publishing: exchange the GitHub OIDC token for a short-lived
       # nuget.org API key. Skipped on dry runs, which never touch nuget.org.
@@ -108,17 +98,8 @@ jobs:
           packages=(
             BettererNet.Core
             BettererNet.Cli
-            BettererNet.Regex
-            BettererNet.Coverage
-            BettererNet.Sarif
-            BettererNet.Format
             BettererNet.Roslyn
-            BettererNet.Roslyn.MSBuild
             BettererNet.NetArchTest
-            BettererNet.Xunit
-            BettererNet.NUnit
-            BettererNet.MSTest
-            BettererNet.TUnit
           )
 
           # Verify every expected package was produced before pushing any.

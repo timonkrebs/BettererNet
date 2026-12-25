@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleProject/SampleProject.csproj" />
+    <Project Path="samples/SampleTest/SampleTest.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/BettererNet.Cli/BettererNet.Cli.csproj" />
+    <Project Path="src/BettererNet.Core/BettererNet.Core.csproj" />
+    <Project Path="src/BettererNet.NetArchTest/BettererNet.NetArchTest.csproj" />
+    <Project Path="src/BettererNet.Roslyn/BettererNet.Roslyn.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BettererNet.Tests/BettererNet.Tests.csproj" />
+  </Folder>
+</Solution>

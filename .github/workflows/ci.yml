@@ -27,60 +27,20 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore
-        run: dotnet restore BettererNet.sln
+        run: dotnet restore BettererNet.slnx
 
       - name: Build
-        run: dotnet build BettererNet.sln --configuration Release --no-restore
+        run: dotnet build BettererNet.slnx --configuration Release --no-restore
 
-      # xUnit/NUnit/MSTest run on VSTest; TUnit runs only on Microsoft.Testing.Platform,
-      # which `dotnet test` can't host alongside them on the .NET 10 SDK. Run the
-      # VSTest projects (those referencing Microsoft.NET.Test.Sdk) via `dotnet test`...
-      - name: Test (xUnit, NUnit, MSTest)
-        shell: bash
-        run: |
-          set -euo pipefail
-          for proj in $(grep -rl 'Microsoft.NET.Test.Sdk' tests samples --include='*.csproj'); do
-            dotnet test "$proj" --configuration Release --no-build --verbosity normal
-          done
-
-      # ...and the TUnit project on its own.
-      - name: Test (TUnit via Microsoft.Testing.Platform)
-        run: dotnet run --project tests/BettererNet.TUnit.Tests --configuration Release --no-build
+      - name: Test
+        run: dotnet test BettererNet.slnx --configuration Release --no-build
 
       # Dogfood: BettererNet guards its own codebase via betterer.json (auto-detected). Its build test
       # builds Debug, because the files of the running tool are in use, and that is the Release build.
       - name: BettererNet self-check
         run: dotnet run --project src/BettererNet.Cli --configuration Release --no-build -- ci --reporter github
 
-      # Everything above runs from source. Install the package as a user does, and merge two branches:
-      # there git starts the tool itself and commits the line endings it writes.
-      - name: Test (packed tool)
+      # Everything above runs from source. This installs the packages and uses them as people do.
+      - name: Test (packages)
         shell: bash
-        run: |
-          set -euxo pipefail # -x shows which check failed
-          dotnet pack src/BettererNet.Cli --configuration Release --no-build --output "$RUNNER_TEMP/packages"
-          dotnet tool install --global BettererNet.Cli --prerelease --source "$RUNNER_TEMP/packages"
-          export PATH="$HOME/.dotnet/tools:$PATH"
-
-          mkdir "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
-          git init --initial-branch main
-          git config user.name ci
-          git config user.email ci@example.invalid
-          for file in A.cs B.cs C.cs; do echo "// TODO" > $file; done
-          betterernet init --automerge
-          betterernet start
-          betterernet ci
-          git add . && git commit -m "Record the baseline"
-
-          # Neighbouring entries of the results file, which git cannot merge on its own.
-          fix() { echo "// done" > $1; betterernet start; git commit -am "Fix $1"; }
-          git switch -c other && fix A.cs
-          git switch main && fix B.cs
-          git merge --no-edit other
-          betterernet ci
-          git ls-files --eol .betterer.results | grep '^i/lf '
-
-          # A new issue must fail.
-          echo "// TODO" > D.cs
-          code=0; betterernet ci || code=$?
-          [ $code = 1 ]
+        run: .github/test-packages.sh

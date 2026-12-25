@@ -1,20 +1,21 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/timonkrebs/BettererNet/main/src/BettererNet.Cli/betterer.schema.json",
   "title": "betterer.json",
-  "description": "Declarative tests for the betterernet CLI. Relative paths resolve against the directory of this file.",
+  "description": "The tests of BettererNet. Relative paths start in the directory of this file.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
     "results": {
-      "description": "Path of the committed results file.",
+      "description": "Path of the results file, which belongs in the repository.",
       "type": "string",
+      "minLength": 1,
       "default": ".betterer.results"
     },
     "tests": {
-      "description": "The tests, by the name their result is stored under.",
+      "description": "The tests by their names, under which their results are recorded.",
       "type": "object",
+      "propertyNames": { "pattern": "\\S" },
       "additionalProperties": {
         "oneOf": [
           { "$ref": "#/definitions/regex" },
@@ -27,132 +28,173 @@
     }
   },
   "definitions": {
-    "goalZero": {
-      "description": "Mark the test as complete once no issue is left.",
-      "type": "boolean",
-      "default": false
-    },
-    "owner": {
-      "description": "The person or team responsible, shown in the reports.",
-      "type": "string"
-    },
-    "budget": {
-      "description": "Fail when there are more issues than this, whatever the baseline says.",
+    "goal": {
+      "description": "The number of issues at which the test is complete, normally 0.",
       "type": "integer",
       "minimum": 0
     },
-    "strings": {
-      "type": "array",
-      "items": { "type": "string" }
+    "deadline": {
+      "description": "The last day on which the test may miss its goal, e.g. 2027-06-30. After that day it fails.",
+      "type": "string",
+      "format": "date"
+    },
+    "budget": {
+      "description": "Fail if there are more issues than this, whatever is recorded.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "owner": {
+      "description": "The person or team who takes care of the issues. The console names them.",
+      "type": "string",
+      "minLength": 1
+    },
+    "skip": {
+      "description": "Leave the test out for now. What is recorded stays.",
+      "type": "boolean",
+      "default": false
     },
     "regex": {
-      "description": "Track the matches of a regular expression.",
+      "description": "Every match of a regular expression is an issue.",
       "type": "object",
       "additionalProperties": false,
+      "dependencies": { "deadline": ["goal"] },
       "required": ["type", "pattern"],
       "properties": {
         "type": { "const": "regex" },
         "pattern": {
-          "description": "A .NET regular expression, matched against the text of each file. CRLF counts as LF, unless the pattern asks for a carriage return, e.g. with \\r.",
-          "type": "string"
+          "description": "A .NET regular expression, matched against the text of each file. ^ and $ stand for the start and the end of the file, or of each line after (?m). CRLF counts as LF, unless the pattern asks for a carriage return, e.g. with \\r.",
+          "type": "string",
+          "minLength": 1
         },
         "includes": {
-          "description": "Globs of the files to scan. Defaults to **/*.cs.",
-          "$ref": "#/definitions/strings"
+          "description": "Globs of the files to search. Defaults to **/*.cs. One that does not start with * has to match a file.",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
         },
         "excludes": {
-          "description": "Globs of the files to leave out. Defaults to **/bin/** and **/obj/**.",
-          "$ref": "#/definitions/strings"
+          "description": "Globs of the files to leave out, besides everything in bin and obj.",
+          "type": "array",
+          "items": { "type": "string" }
         },
-        "baseDirectory": {
-          "description": "The directory to scan. Defaults to the directory of this file.",
-          "type": "string"
+        "directory": {
+          "description": "The directory to search, in which the globs start. Defaults to the directory of this file.",
+          "type": "string",
+          "minLength": 1
         },
-        "ignoreCase": { "type": "boolean", "default": false },
-        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "ignoreCase": {
+          "description": "Whether upper and lower case are the same.",
+          "type": "boolean",
+          "default": false
+        },
+        "goal": { "$ref": "#/definitions/goal" },
+        "deadline": { "$ref": "#/definitions/deadline" },
+        "budget": { "$ref": "#/definitions/budget" },
         "owner": { "$ref": "#/definitions/owner" },
-        "budget": { "$ref": "#/definitions/budget" }
+        "skip": { "$ref": "#/definitions/skip" }
       }
     },
     "build": {
-      "description": "Build a project or solution and track the warnings of the compiler and the analyzers.",
+      "description": "Build a project or solution. Every warning of the compiler and the analyzers is an issue.",
       "type": "object",
       "additionalProperties": false,
+      "dependencies": { "deadline": ["goal"] },
       "required": ["type"],
       "properties": {
         "type": { "const": "build" },
         "project": {
           "description": "Path of the project or solution, or of the directory that holds it. Defaults to the directory of this file.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "diagnostics": {
-          "description": "The diagnostic IDs to track, e.g. CA1822 or CA18*, or nullable for all warnings about nullable reference types. They count even if they are only suggestions. Defaults to all warnings.",
-          "$ref": "#/definitions/strings"
+          "description": "The IDs to look for, e.g. CA1822 or CA18*, or nullable for all warnings about nullable reference types. They count even if they are only suggestions. Defaults to all warnings.",
+          "type": "array",
+          "items": { "pattern": "^(nullable|(?!\\d|[a-z]+$)[\\w*]+)$", "type": "string" },
+          "minItems": 1
         },
         "configuration": {
           "description": "The configuration to build, e.g. Release. Defaults to the one of `dotnet build`, normally Debug.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
-        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "goal": { "$ref": "#/definitions/goal" },
+        "deadline": { "$ref": "#/definitions/deadline" },
+        "budget": { "$ref": "#/definitions/budget" },
         "owner": { "$ref": "#/definitions/owner" },
-        "budget": { "$ref": "#/definitions/budget" }
+        "skip": { "$ref": "#/definitions/skip" }
       }
     },
     "coverage": {
-      "description": "Track the uncovered lines of a coverage report.",
+      "description": "Every line that a coverage report calls uncovered is an issue.",
       "type": "object",
       "additionalProperties": false,
+      "dependencies": { "deadline": ["goal"] },
       "required": ["type", "report"],
       "properties": {
         "type": { "const": "coverage" },
         "report": {
           "description": "Path of the report in Cobertura format.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
-        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "goal": { "$ref": "#/definitions/goal" },
+        "deadline": { "$ref": "#/definitions/deadline" },
+        "budget": { "$ref": "#/definitions/budget" },
         "owner": { "$ref": "#/definitions/owner" },
-        "budget": { "$ref": "#/definitions/budget" }
+        "skip": { "$ref": "#/definitions/skip" }
       }
     },
     "sarif": {
-      "description": "Track the results of a SARIF report.",
+      "description": "Every result in a SARIF report is an issue.",
       "type": "object",
       "additionalProperties": false,
+      "dependencies": { "deadline": ["goal"] },
       "required": ["type", "report"],
       "properties": {
         "type": { "const": "sarif" },
         "report": {
           "description": "Path of the report in SARIF 2.1 format.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "levels": {
-          "description": "The levels to track. Defaults to warning and error.",
+          "description": "The levels to look for. Defaults to warning and error.",
           "type": "array",
-          "items": { "enum": ["none", "note", "warning", "error"] }
+          "items": { "enum": ["none", "note", "warning", "error"] },
+          "minItems": 1
         },
-        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "goal": { "$ref": "#/definitions/goal" },
+        "deadline": { "$ref": "#/definitions/deadline" },
+        "budget": { "$ref": "#/definitions/budget" },
         "owner": { "$ref": "#/definitions/owner" },
-        "budget": { "$ref": "#/definitions/budget" }
+        "skip": { "$ref": "#/definitions/skip" }
       }
     },
     "format": {
-      "description": "Track the changes that `dotnet format` would make.",
+      "description": "Every change that `dotnet format` would make is an issue.",
       "type": "object",
       "additionalProperties": false,
+      "dependencies": { "deadline": ["goal"] },
       "required": ["type", "report"],
       "properties": {
         "type": { "const": "format" },
         "report": {
-          "description": "Path of the JSON report written by `dotnet format --report`.",
-          "type": "string"
+          "description": "Path of the JSON report that `dotnet format --report` writes.",
+          "type": "string",
+          "minLength": 1
         },
         "diagnostics": {
-          "description": "The diagnostic IDs to track, e.g. WHITESPACE or IDE0055. Defaults to all.",
-          "$ref": "#/definitions/strings"
+          "description": "The IDs to look for, e.g. WHITESPACE or IMPORTS. Defaults to all.",
+          "type": "array",
+          "items": { "pattern": "^(nullable|(?!\\d|[a-z]+$)[\\w*]+)$", "type": "string" },
+          "minItems": 1
         },
-        "goalZero": { "$ref": "#/definitions/goalZero" },
+        "goal": { "$ref": "#/definitions/goal" },
+        "deadline": { "$ref": "#/definitions/deadline" },
+        "budget": { "$ref": "#/definitions/budget" },
         "owner": { "$ref": "#/definitions/owner" },
-        "budget": { "$ref": "#/definitions/budget" }
+        "skip": { "$ref": "#/definitions/skip" }
       }
     }
   }

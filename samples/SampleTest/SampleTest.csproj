@@ -6,20 +6,13 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.6.0" />
-    <PackageReference Include="NetArchTest.eNhancedEdition" Version="1.4.5" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
-    <PackageReference Include="coverlet.collector" Version="10.0.1">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\BettererNet.Xunit\BettererNet.Xunit.csproj" />
+    <!-- Your project references the package BettererNet.NetArchTest instead. NetArchTest and BettererNet.Core come with it. -->
+    <ProjectReference Include="..\..\src\BettererNet.NetArchTest\BettererNet.NetArchTest.csproj" />
     <ProjectReference Include="..\SampleProject\SampleProject.csproj" />
   </ItemGroup>
 

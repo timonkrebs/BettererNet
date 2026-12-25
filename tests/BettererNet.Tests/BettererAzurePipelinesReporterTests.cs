@@ -1,105 +1,101 @@
-using BettererNet.Cli;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererAzurePipelinesReporterTests : IDisposable
+public sealed class BettererAzurePipelinesReporterTests : ReporterTest
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
-    private readonly StringWriter _output = new();
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private BettererAzurePipelinesReporter Reporter(string? tempDirectory = null) => new(_output, tempDirectory ?? string.Empty);
-
-    private string[] Lines() => _output.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+    private BettererAzurePipelinesReporter Reporter => new(Output, Root, temporaryDirectory: null);
 
     [Fact]
-    public void NewIssues_AreErrorsWithTheirPlace()
+    public async Task EachFailure_IsAnError()
     {
-        var baseline = new BettererFileIssues().Add("A.cs", 1, 1, 1, "old");
-        var current = new BettererFileIssues().Add("A.cs", 1, 1, 1, "old").Add("src/B.cs", 9, 3, 2, "CS0103: The name 'x' does not exist");
+        await ReportEverythingAsync(Reporter);
 
-        Reporter().ReportRun(new BettererRunSummary
-        {
-            Name = "Warnings",
-            Status = BettererRunStatus.Worse,
-            Baseline = BettererFileIssuesSerializer.Instance.Serialize(baseline),
-            Result = BettererFileIssuesSerializer.Instance.Serialize(current),
-        });
+        AssertOutput("""
+            ##vso[task.logissue type=error;sourcepath=src/B.cs;linenumber=14;columnnumber=20;]Betterer (Nullable warnings): CS8603: Possible null reference return.
+            ##vso[task.logissue type=error;]Betterer: Installer in MB got worse: 4.25 instead of 3.5
+            ##vso[task.logissue type=error;]Betterer: TODOs is over budget: 3 issue(s) instead of at most 2
+            ##vso[task.logissue type=error;]Betterer (TODOs): c
+            ##vso[task.logissue type=error;]Betterer: Coverage is over budget: 71.5 instead of at least 80.5
+            ##vso[task.logissue type=error;]Betterer: Seconds to start did not meet its goal of 0.5 by 2020-01-31: 1.5
+            ##vso[task.logissue type=error;]Betterer: Layers did not meet its goal of 0 by 2020-01-31: 2 issue(s)
+            ##vso[task.logissue type=error;]Betterer (Layers): App.Price
+            ##vso[task.logissue type=error;]Betterer: Hits per line failed: NaN cannot be compared with other numbers.
+            """);
+    }
 
-        Assert.Equal(
-            ["##vso[task.logissue type=error;sourcepath=src/B.cs;linenumber=9;columnnumber=3;]Betterer (Warnings): CS0103: The name 'x' does not exist"],
-            Lines());
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task OutOfDateResultsFile_IsAnError_EvenWithoutASummary(string? temporaryDirectory)
+    {
+        await RunAsync(new BettererTest("Good", _ => 2));
+
+        await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, temporaryDirectory), [new("Good", _ => 1)], isReadOnly: true);
+
+        AssertOutput(
+            "##vso[task.logissue type=error;]Betterer: The results file is out of date for 1 test(s): Good. " +
+            "Run `betterernet start` and commit the updated results file.");
     }
 
     [Fact]
-    public void SpecialCharacters_AreEscaped()
+    public async Task OutsideOfAzurePipelines_APassingRunWritesNothing()
     {
-        var issues = new BettererFileIssues().Add("a;b]c%d.cs", 1, 2, 3, "100%; [x]\r\ny");
+        await RunAsync(new BettererTest("Warnings", _ => 3));
 
-        Reporter().ReportRun(new BettererRunSummary
-        {
-            Name = "T",
-            Status = BettererRunStatus.Worse,
-            Result = BettererFileIssuesSerializer.Instance.Serialize(issues),
-        });
+        await ReportAsync(Reporter, [new("Warnings", _ => 3)], isReadOnly: true);
 
-        // Only the properties end at a semicolon or a bracket, not the message.
-        Assert.Equal(
-            ["##vso[task.logissue type=error;sourcepath=a%3Bb%5Dc%AZP25d.cs;linenumber=1;columnnumber=2;]Betterer (T): 100%AZP25; [x]%0D%0Ay"],
-            Lines());
+        AssertOutput(string.Empty);
     }
 
     [Fact]
-    public void TestsWithoutNewIssues_SayWhatIsWrong()
+    public async Task Summary_IsAttachedToTheRun()
     {
-        var reporter = Reporter();
-
-        reporter.ReportRun(new BettererRunSummary { Name = "Count", Status = BettererRunStatus.Worse });
-        reporter.ReportRun(new BettererRunSummary { Name = "Limit", Status = BettererRunStatus.Worse, Result = 15L, Budget = 10, IsOverBudget = true });
-        reporter.ReportRun(new BettererRunSummary { Name = "Late", Status = BettererRunStatus.Expired, Deadline = new DateTimeOffset(2026, 1, 31, 0, 0, 0, TimeSpan.Zero) });
-        reporter.ReportRun(BettererRunSummary.Failed("Broken", new InvalidOperationException("no report")));
-        reporter.ReportRun(new BettererRunSummary { Name = "Good", Status = BettererRunStatus.Better });
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = [], OutOfDateTests = ["Good"] });
-
-        Assert.Equal(
-            [
-                "##vso[task.logissue type=error;]Betterer: Count got worse",
-                "##vso[task.logissue type=error;]Betterer: Limit is over budget: 15 exceeds the budget of 10",
-                "##vso[task.logissue type=error;]Betterer: Late did not meet its goal by its deadline of 2026-01-31",
-                "##vso[task.logissue type=error;]Betterer: Broken failed: no report",
-                "##vso[task.logissue type=error;]Betterer: The results file is out of date for 1 test(s): Good. Run `betterernet start` and commit the updated results file.",
-            ],
-            Lines());
-    }
-
-    [Fact]
-    public void Summary_IsAttachedToTheRun()
-    {
-        var same = new BettererRunSummary { Name = "Warnings", Status = BettererRunStatus.Same };
-
-        Reporter(tempDirectory: _dir).ReportSuite(new BettererSuiteSummary { Runs = [same] });
+        var suite = await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, Root), [new("Warnings", _ => 3)]);
 
         const string Command = "##vso[task.addattachment type=Distributedtask.Core.Summary;name=Betterer;]";
-        var line = Assert.Single(Lines());
+        var line = Output.ToString().TrimEnd();
         Assert.StartsWith(Command, line);
 
-        // The agent uploads the file later, so it has to stay.
-        var summary = File.ReadAllText(line[Command.Length..]);
-        Assert.Contains("**Result: OK**", summary);
-        Assert.Contains("| Warnings | same |", summary);
+        // The agent uploads the file later, so it has to stay, also when the job runs another command.
+        await ReportAsync(new BettererAzurePipelinesReporter(TextWriter.Null, Root, Root), [new("Errors", _ => 1)]);
+        Assert.Equal(BettererMarkdownReporter.Render(suite), File.ReadAllText(line[Command.Length..]));
     }
 
     [Fact]
-    public void OutsideOfAzurePipelines_APassingRunWritesNothing()
+    public async Task SummaryThatCannotBeWritten_IsAWarning()
     {
-        var same = new BettererRunSummary { Name = "Warnings", Status = BettererRunStatus.Same };
-        var reporter = Reporter();
+        await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, PathOf("missing")), [new("Coverage", _ => 3)]);
 
-        reporter.ReportRun(same);
-        reporter.ReportSuite(new BettererSuiteSummary { Runs = [same] });
+        Assert.StartsWith("##vso[task.logissue type=warning;]Betterer: Cannot write the summary. ", Output.ToString());
+    }
 
-        Assert.Empty(Lines());
+    [Fact]
+    public async Task SpecialCharacters_AreEscaped()
+    {
+        await RecordNothingAsync("100% [x];");
+
+        await ReportAsync(Reporter, [new("100% [x];", _ => [new("100%; [x]\r\ny") { File = "a;b]c%d.cs", Line = 1, Column = 2 }])]);
+
+        // Only the properties end at a semicolon or a bracket, not the message.
+        AssertOutput("##vso[task.logissue type=error;sourcepath=a%3Bb%5Dc%AZP25d.cs;linenumber=1;columnnumber=2;]Betterer (100%AZP25 [x];): 100%AZP25; [x]%0D%0Ay");
+    }
+
+    [Fact]
+    public async Task UnknownPositions_AreLeftOut_AndPathsStartAtTheRootOfTheRepository()
+    {
+        Directory.CreateDirectory(PathOf(".git"));
+        Write("tool/A.cs");
+        await RecordNothingAsync("T");
+
+        await ReportAsync(
+            new BettererAzurePipelinesReporter(Output, PathOf("tool"), temporaryDirectory: null),
+            [new("T", _ => [new("no line") { File = "A.cs" }, new("no column") { File = "A.cs", Line = 7 }, new("no file")])]);
+
+        AssertOutput("""
+            ##vso[task.logissue type=error;]Betterer (T): no file
+            ##vso[task.logissue type=error;sourcepath=tool/A.cs;]Betterer (T): no line
+            ##vso[task.logissue type=error;sourcepath=tool/A.cs;linenumber=7;]Betterer (T): no column
+            """);
     }
 }

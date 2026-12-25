@@ -1,156 +1,92 @@
-using System.Text.Json.Nodes;
-
 namespace BettererNet;
 
-/// <summary>
-/// Runs a suite of tests against a results file using Betterer's default semantics: new results
-/// are recorded, improvements ratchet the baseline, and regressions fail the suite without
-/// overwriting the baseline (unless <see cref="BettererRunContext.Update"/> is set). When a
-/// <see cref="BettererCache"/> is supplied, tests whose inputs and baseline are unchanged are not run again.
-/// </summary>
-public static class BettererRunner
+/// <summary>What a run may do.</summary>
+internal sealed record BettererRunOptions
 {
-    /// <summary>Run the tests against the results file and return one summary per test, in order.</summary>
-    /// <param name="tests">The tests to run.</param>
-    /// <param name="resultsFile">The baseline to compare against, and to update when <paramref name="write"/> is set.</param>
-    /// <param name="context">Run options such as update mode. Defaults to a plain run.</param>
-    /// <param name="write">
-    /// Whether to persist new and improved results. Pass <c>false</c> for a read-only (CI) run: the file
-    /// is left untouched and the tests it no longer matches are listed in
-    /// <see cref="BettererSuiteSummary.OutOfDateTests"/>.
-    /// </param>
-    /// <param name="maxDegreeOfParallelism">How many tests may run concurrently. 1 (the default) runs them one after another.</param>
-    /// <param name="cache">Optional fingerprint cache used to skip tests whose inputs and baseline are unchanged.</param>
-    /// <param name="cancellationToken">Cancels the run.</param>
-    /// <exception cref="ArgumentException">Two tests have the same name.</exception>
-    public static async Task<BettererSuiteSummary> RunAsync(
-        IEnumerable<IBettererTest> tests,
-        BettererResultsFile resultsFile,
-        BettererRunContext? context = null,
-        bool write = true,
-        int maxDegreeOfParallelism = 1,
-        BettererCache? cache = null,
-        CancellationToken cancellationToken = default)
-    {
-        context = context?.Copy() ?? new BettererRunContext();
+    /// <summary>The directory in which relative paths start.</summary>
+    public required string BaseDirectory { get; init; }
 
-        var testList = tests.ToList();
-        if (testList.CountBy(test => test.Name, StringComparer.Ordinal).FirstOrDefault(name => name.Value > 1).Key is { } duplicate)
+    /// <summary>Whether to accept results that got worse, and to record everything as it is now.</summary>
+    public bool Update { get; init; }
+
+    /// <summary>Whether to accept the first result of a test, whatever it is.</summary>
+    public bool AcceptsNew { get; init; }
+
+    /// <summary>Whether to leave the results file as it is.</summary>
+    public bool IsReadOnly { get; init; }
+
+    /// <summary>Called after each test.</summary>
+    public Action<BettererRunSummary>? Finished { get; init; }
+}
+
+/// <summary>Runs tests one after the other, compares them with the results file and records progress there.</summary>
+internal static class BettererRunner
+{
+    /// <exception cref="ArgumentException">Two tests have the same name, or one has a deadline but no goal.</exception>
+    /// <exception cref="InvalidDataException">The results file is damaged.</exception>
+    public static async Task<IReadOnlyList<BettererRunSummary>> RunAsync(
+        IReadOnlyCollection<BettererTest> tests, string resultsPath, BettererRunOptions options)
+    {
+        if (tests.CountBy(test => test.Name, StringComparer.Ordinal).FirstOrDefault(name => name.Value > 1).Key is { } duplicate)
         {
-            // Results are stored by name, so these tests would overwrite each other's baseline.
             throw new ArgumentException($"Test names must be unique, but '{duplicate}' is used more than once.");
         }
 
-        var summaries = new BettererRunSummary[testList.Count];
-        var fingerprints = new string?[testList.Count];
-        var toRun = new List<int>();
-
-        // Decide cache hits first (computes input fingerprints). A test whose fingerprint and baseline are
-        // both unchanged since it last passed is skipped: its result is, by definition, the baseline.
-        for (var i = 0; i < testList.Count; i++)
+        if (tests.FirstOrDefault(test => test.Deadline is not null && test.Goal is null) is { } aimless)
         {
-            var test = testList[i];
-            if (cache is not null && !test.IsSkipped)
-            {
-                fingerprints[i] = test.ComputeFingerprint();
-                if (fingerprints[i] is { } fingerprint
-                    && resultsFile.TryGet(test.Name, out var baseline)
-                    && cache.TryGet(test.Name, out var cached) && cached == CacheEntry(fingerprint, baseline))
-                {
-                    summaries[i] = new BettererRunSummary
-                    {
-                        Name = test.Name,
-                        Status = BettererRunStatus.Same,
-                        Result = baseline,
-                        Baseline = baseline,
-                        ShouldUpdateResults = false,
-                    };
-                    continue;
-                }
-            }
-
-            toRun.Add(i);
+            throw new ArgumentException($"'{aimless.Name}' has a deadline, but no goal to meet by then.");
         }
 
-        async Task RunAtAsync(int index)
+        // Tests can take long, so find out before that the file is damaged.
+        BettererFileLock.Run(resultsPath, () => BettererResultsFile.Read(resultsPath));
+
+        var context = new BettererRunContext(options.BaseDirectory);
+        var runs = new List<BettererRunSummary>();
+        foreach (var test in tests)
         {
-            var test = testList[index];
-            resultsFile.TryGet(test.Name, out var baseline);
-            summaries[index] = await test.RunAsync(baseline, context, cancellationToken).ConfigureAwait(false);
+            var run = await RunAsync(test, context, resultsPath, options).ConfigureAwait(false);
+            options.Finished?.Invoke(run);
+            runs.Add(run);
         }
 
-        if (maxDegreeOfParallelism <= 1 || toRun.Count <= 1)
-        {
-            foreach (var index in toRun)
-            {
-                await RunAtAsync(index).ConfigureAwait(false);
-            }
-        }
-        else
-        {
-            using var throttle = new SemaphoreSlim(maxDegreeOfParallelism);
-            await Task.WhenAll(toRun.Select(async index =>
-            {
-                await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    // Most tests are synchronous functions, which would run one after another on this thread.
-                    await Task.Run(() => RunAtAsync(index), cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    throttle.Release();
-                }
-            })).ConfigureAwait(false);
-        }
-
-        // Apply results and cache writes single-threaded so both files stay consistent.
-        var resultsChanged = false;
-        var cacheChanged = false;
-        var outOfDate = new List<string>();
-        for (var i = 0; i < testList.Count; i++)
-        {
-            var summary = summaries[i];
-            var isOutOfDate = false;
-            if (summary.ShouldUpdateResults && summary.Result is not null)
-            {
-                if (write)
-                {
-                    resultsChanged |= resultsFile.Set(summary.Name, summary.Result);
-                }
-                else if (resultsFile.WouldChange(summary.Name, summary.Result))
-                {
-                    // A read-only run leaves the file alone, so remember that it no longer matches.
-                    isOutOfDate = true;
-                    outOfDate.Add(summary.Name);
-                }
-            }
-
-            // Cache the fingerprint only when the baseline on disk reflects this result: not for a
-            // failure, and not for a result a read-only run left unrecorded. Otherwise the next run
-            // would skip the test and report the stale baseline as unchanged.
-            if (cache is not null && fingerprints[i] is { } fingerprint && !summary.IsFailure && !isOutOfDate
-                && resultsFile.TryGet(summary.Name, out var recorded)
-                && cache.Set(summary.Name, CacheEntry(fingerprint, recorded)))
-            {
-                cacheChanged = true;
-            }
-        }
-
-        if (write && resultsChanged)
-        {
-            await resultsFile.SaveAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (cache is not null && cacheChanged)
-        {
-            await cache.SaveAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        return new BettererSuiteSummary { Runs = summaries.ToList(), OutOfDateTests = outOfDate };
+        return runs;
     }
 
-    // The baseline is part of the entry: the same inputs judged against another one may be a regression.
-    private static string CacheEntry(string fingerprint, JsonNode baseline) =>
-        BettererHash.Compute($"{fingerprint}\n{baseline.ToJsonString()}");
+    private static async Task<BettererRunSummary> RunAsync(
+        BettererTest test, BettererRunContext context, string resultsPath, BettererRunOptions options)
+    {
+        if (test.IsSkipped)
+        {
+            return new BettererRunSummary(test, BettererRunStatus.Skipped);
+        }
+
+        BettererResult result;
+        try
+        {
+            result = NameFilesPortably(await test.MeasureAsync(context).ConfigureAwait(false), context);
+        }
+        catch (Exception error)
+        {
+            return BettererRunSummary.Failed(test, error);
+        }
+
+        // Other runs can use the same file. While this one compares and records, they wait. Otherwise, a slow test
+        // could replace what a faster one has improved in the meantime.
+        return BettererFileLock.Run(resultsPath, () =>
+        {
+            var results = BettererResultsFile.Read(resultsPath);
+            var run = BettererJudge.Judge(test, result, results.GetValueOrDefault(test.Name), options);
+            if (run.ShouldRecord && !options.IsReadOnly)
+            {
+                results[test.Name] = result;
+                BettererResultsFile.Write(resultsPath, results);
+            }
+
+            return run;
+        });
+    }
+
+    private static BettererResult NameFilesPortably(BettererResult result, BettererRunContext context) => result is BettererIssues issues
+        ? new BettererIssues(issues.All.Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) }))
+        : result;
 }

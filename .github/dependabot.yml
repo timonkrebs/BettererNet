@@ -1,5 +1,5 @@
-# Only the GitHub Actions. NuGet packages are updated by hand, because the adapters reference the
-# lowest version they work with: a project on an older test framework could not restore otherwise.
+# Only the GitHub Actions. NuGet packages are updated by hand, because the versions that a package
+# references are the lowest ones for every project that uses it.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -1,51 +1,71 @@
-using System.Text.Json.Nodes;
-
 namespace BettererNet;
 
-/// <summary>The result of running a single Betterer test.</summary>
-public sealed class BettererRunSummary
+/// <summary>How a test ended.</summary>
+internal enum BettererRunStatus
 {
-    /// <summary>The name of the test that ran.</summary>
-    public required string Name { get; init; }
+    /// <summary>There was no recorded result yet.</summary>
+    New,
 
-    /// <summary>How the run ended relative to the baseline.</summary>
-    public required BettererRunStatus Status { get; init; }
+    /// <summary>The result is better than the recorded one.</summary>
+    Better,
 
-    /// <summary>The serialized current result, or <c>null</c> for skipped/failed runs.</summary>
-    public JsonNode? Result { get; init; }
+    /// <summary>Nothing changed, except for the position of issues.</summary>
+    Same,
 
-    /// <summary>The directory that the file paths in <see cref="Result"/> are relative to, if the test names one.</summary>
-    public string? BaseDirectory { get; init; }
+    /// <summary>The result is worse than the recorded one, or over budget.</summary>
+    Worse,
 
-    /// <summary>The serialized baseline the result was compared against, if any.</summary>
-    public JsonNode? Baseline { get; init; }
+    /// <summary>The result is worse, but the run accepts that.</summary>
+    Updated,
 
-    /// <summary>Whether the runner should persist <see cref="Result"/> as the new baseline.</summary>
-    public bool ShouldUpdateResults { get; init; }
+    /// <summary>The goal is met.</summary>
+    Complete,
 
-    /// <summary>The exception thrown by the test function, if <see cref="Status"/> is <see cref="BettererRunStatus.Failed"/>.</summary>
-    public Exception? Error { get; init; }
+    /// <summary>The goal is not met, but the deadline is over.</summary>
+    Expired,
 
-    /// <summary>The date by which the test has to meet its goal, if it has one.</summary>
-    public DateTimeOffset? Deadline { get; init; }
+    /// <summary>The test was left out.</summary>
+    Skipped,
 
-    /// <summary>The owner (person or team) responsible for this test's debt, if it was tagged.</summary>
-    public string? Owner { get; init; }
+    /// <summary>The test could not be run, or its result not be compared.</summary>
+    Failed,
+}
 
-    /// <summary>The configured issue budget (a hard ceiling), if any.</summary>
-    public int? Budget { get; init; }
+/// <summary>How a test ended, and why.</summary>
+internal sealed record BettererRunSummary(BettererTest Test, BettererRunStatus Status)
+{
+    private const int MaxIssuesShown = 10;
 
-    /// <summary>Whether the result exceeded its <see cref="Budget"/> — which forces the run to fail.</summary>
+    /// <summary>What the test measured, unless it was skipped or failed.</summary>
+    public BettererResult? Result { get; init; }
+
+    /// <summary>What was recorded before, if anything.</summary>
+    public BettererResult? Baseline { get; init; }
+
+    /// <summary>The issues that were not recorded before.</summary>
+    public IReadOnlyList<BettererIssue> NewIssues { get; init; } = [];
+
+    /// <summary>Why this fails the run, or <c>null</c> if it does not. It continues a sentence that starts with the name of the test.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>Whether the result breaks the budget of the test.</summary>
     public bool IsOverBudget { get; init; }
 
-    /// <summary>Whether this run should fail the suite.</summary>
-    public bool IsFailure => Status is BettererRunStatus.Worse or BettererRunStatus.Failed or BettererRunStatus.Expired;
+    /// <summary>The exception that the test threw, if it did.</summary>
+    public Exception? Error { get; init; }
 
-    /// <summary>Create the summary for a test that was skipped.</summary>
-    public static BettererRunSummary Skipped(string name) =>
-        new() { Name = name, Status = BettererRunStatus.Skipped, ShouldUpdateResults = false };
+    /// <summary>Whether the result belongs in the results file.</summary>
+    public bool ShouldRecord { get; init; }
 
-    /// <summary>Create the summary for a test whose function threw <paramref name="error"/>.</summary>
-    public static BettererRunSummary Failed(string name, Exception error) =>
-        new() { Name = name, Status = BettererRunStatus.Failed, Error = error, ShouldUpdateResults = false };
+    /// <summary>Whether the result should be in the results file, but the run is not allowed to write it.</summary>
+    public bool IsOutOfDate { get; init; }
+
+    public bool IsFailure => Reason is not null;
+
+    /// <summary>The first new issues, a line each.</summary>
+    public IEnumerable<string> ListNewIssues() => NewIssues.Take(MaxIssuesShown).Select(issue => $"+ {issue}")
+        .Concat(NewIssues.Count > MaxIssuesShown ? [$"... and {NewIssues.Count - MaxIssuesShown} more"] : []);
+
+    public static BettererRunSummary Failed(BettererTest test, Exception error) =>
+        new(test, BettererRunStatus.Failed) { Error = error, Reason = $"failed: {error.Message}" };
 }

@@ -1,76 +1,13 @@
 {
-  "version": 2,
+  "version": "3",
   "results": {
-    "No NotImplementedException": {},
-    "No async void": {},
-    "No suppressed warnings": {},
-    "No sync-over-async": {},
+    "No NotImplementedException": [],
+    "No async void": [],
+    "No suppressed warnings": [],
+    "No sync-over-async": [],
     "No warnings": {
       "samples/SampleProject/BadStuff.cs": [
-        {
-          "column": 20,
-          "hash": "9307e93680ba9c52",
-          "length": 4,
-          "line": 14,
-          "message": "CS8603: Possible null reference return."
-        }
-      ],
-      "samples/SampleTest/SampleTests.cs": [
-        {
-          "column": 46,
-          "hash": "4a0179cf58cd8ce2",
-          "length": 51,
-          "line": 13,
-          "message": "CS8601: Possible null reference assignment."
-        }
-      ],
-      "tests/BettererNet.Tests/BettererRegexTestTests.cs": [
-        {
-          "column": 31,
-          "hash": "3df5f3c4200bd2c1",
-          "length": 9,
-          "line": 56,
-          "message": "CS8602: Dereference of a possibly null reference."
-        },
-        {
-          "column": 48,
-          "hash": "fd5fb3b90bd1282e",
-          "length": 11,
-          "line": 57,
-          "message": "CS8602: Dereference of a possibly null reference."
-        }
-      ],
-      "tests/BettererNet.Tests/BettererResultsFileTests.cs": [
-        {
-          "column": 63,
-          "hash": "20d694506b896dd8",
-          "length": 6,
-          "line": 159,
-          "message": "xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead."
-        },
-        {
-          "column": 63,
-          "hash": "20d694506b896dd8",
-          "length": 6,
-          "line": 76,
-          "message": "xUnit1031: Test methods should not use blocking task operations, as they can cause deadlocks. Use an async test method and await instead."
-        }
-      ],
-      "tests/BettererNet.Tests/BettererRoslynTestTests.cs": [
-        {
-          "column": 2,
-          "hash": "c7a7ccda9685ea10",
-          "length": 40,
-          "line": 129,
-          "message": "RS1041: This compiler extension should not be implemented in an assembly with target framework '.NET 10.0'. References to other target frameworks will cause the compiler to behave unpredictably."
-        },
-        {
-          "column": 21,
-          "hash": "04aa6839ec812772",
-          "length": 24,
-          "line": 130,
-          "message": "RS1036: 'BettererNet.Tests.ClassDeclarationAnalyzer': A project containing analyzers or source generators should specify the property '<EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>'"
-        }
+        { "line": 14, "column": 20, "rule": "CS8603", "message": "Possible null reference return." }
       ]
     }
   }

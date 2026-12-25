@@ -1,195 +1,95 @@
-using System.Text.Json.Nodes;
-
 namespace BettererNet;
 
 /// <summary>
-/// Merge of two results files for resolving git conflicts in <c>.betterer.results</c>. Produces the
-/// tightest baseline that preserves both sides' improvements. A test present on only one side is
-/// carried over, and what only one side changed since the common base is taken from that side.
-/// Otherwise the fixed and the added items of both sides are applied to lists (issues are recognized
-/// as in <see cref="BettererFileIssues.Diff"/>, so moving one is no change), and of two numbers the one
-/// further from the base is kept, or the base itself if they moved in opposite directions.
+/// Merges the results of two branches, so that neither loses what it fixed: what one of them fixed is gone, and what
+/// one of them added stays.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Without a base, lists take their intersection and numbers the minimum. The minimum is the weaker
-/// value for a test where bigger is better, so pass the base whenever there is one.
-/// </para>
-/// <para>
-/// The file does not tell which of several equal issues a side fixed. The closest line decides, which can
-/// be wrong after large edits; the next run then finds one issue too many or too few in the baseline.
-/// </para>
+/// The results do not tell which of several equal issues in a file a branch fixed. The closest line decides, which can be
+/// wrong. The next run then finds an issue too many or too few in the baseline.
 /// </remarks>
-public static class BettererResultsMerge
+internal static class BettererResultsMerge
 {
-    /// <summary>Merge the per-test results of two files, returning the merged (canonical) values.</summary>
-    /// <param name="ours">One version of the results.</param>
-    /// <param name="theirs">The other version of the results.</param>
-    /// <param name="base">The common ancestor of both, if there is one.</param>
-    public static IReadOnlyDictionary<string, JsonNode> Merge(BettererResultsFile ours, BettererResultsFile theirs, BettererResultsFile? @base = null)
+    /// <summary>Merge the results of two branches.</summary>
+    /// <param name="ours">The results of one branch.</param>
+    /// <param name="theirs">The results of the other branch.</param>
+    /// <param name="base">
+    /// The results both branches started from. Without them, nobody knows whether an issue that only one branch has was
+    /// added there or fixed on the other one. It counts as fixed then, and the smaller number wins.
+    /// </param>
+    public static SortedDictionary<string, BettererResult> Merge(
+        IReadOnlyDictionary<string, BettererResult> ours,
+        IReadOnlyDictionary<string, BettererResult> theirs,
+        IReadOnlyDictionary<string, BettererResult>? @base = null)
     {
-        var merged = new SortedDictionary<string, JsonNode>(StringComparer.Ordinal);
-
-        foreach (var name in ours.Results.Keys.Union(theirs.Results.Keys, StringComparer.Ordinal))
+        var merged = new SortedDictionary<string, BettererResult>(StringComparer.Ordinal);
+        foreach (var name in ours.Keys.Union(theirs.Keys, StringComparer.Ordinal))
         {
-            var hasOurs = ours.Results.TryGetValue(name, out var a);
-            var hasTheirs = theirs.Results.TryGetValue(name, out var b);
-
-            JsonNode? origin = null;
-            if (@base is not null && !@base.Results.TryGetValue(name, out origin))
+            var (a, b, origin) = (ours.GetValueOrDefault(name), theirs.GetValueOrDefault(name), @base?.GetValueOrDefault(name));
+            var result = @base is not null && AreEqual(b, origin) ? a // only the first branch changed or removed it
+                : @base is not null && AreEqual(a, origin) ? b
+                : a is null || b is null ? a ?? b
+                : Merge(a, b, origin ?? (@base is null ? null : new BettererIssues([])));
+            if (result is not null)
             {
-                // Added on both sides, each starting from nothing.
-                origin = a is JsonArray ? new JsonArray() : new JsonObject();
-            }
-
-            var value = hasOurs && hasTheirs ? MergeValue(a, b, origin)
-                : hasOurs ? a
-                : b;
-
-            if (JsonCanonicalizer.Canonicalize(value) is { } canonical)
-            {
-                merged[name] = canonical;
+                merged[name] = result;
             }
         }
 
         return merged;
     }
 
-    /// <summary>Merge two results files on disk and write the result to <paramref name="outputPath"/>.</summary>
-    public static Task MergeFilesAsync(string oursPath, string theirsPath, string outputPath, CancellationToken cancellationToken = default) =>
-        MergeFilesAsync(oursPath, theirsPath, outputPath, basePath: null, cancellationToken);
-
-    /// <summary>
-    /// Merge two results files on disk, given their common ancestor, and write the result to
-    /// <paramref name="outputPath"/>.
-    /// </summary>
-    public static async Task MergeFilesAsync(string oursPath, string theirsPath, string outputPath, string? basePath, CancellationToken cancellationToken = default)
+    private static BettererResult Merge(BettererResult ours, BettererResult theirs, BettererResult? origin) => (ours, theirs) switch
     {
-        var ours = await BettererResultsFile.LoadAsync(oursPath, cancellationToken).ConfigureAwait(false);
-        var theirs = await BettererResultsFile.LoadAsync(theirsPath, cancellationToken).ConfigureAwait(false);
-        var @base = basePath is null ? null : await BettererResultsFile.LoadAsync(basePath, cancellationToken).ConfigureAwait(false);
+        (BettererNumber a, BettererNumber b) => MergeNumbers(a, b, origin as BettererNumber),
+        (BettererIssues a, BettererIssues b) => new BettererIssues(MergeIssues(a, b, origin as BettererIssues)),
+        _ => ours, // The test is another one now. Its next run says so.
+    };
 
-        var merged = Merge(ours, theirs, @base);
-        var output = BettererResultsFile.Create(outputPath);
-        foreach (var (name, value) in merged)
-        {
-            output.Set(name, value);
-        }
-
-        await output.SaveAsync(cancellationToken).ConfigureAwait(false);
+    // The results do not tell whether a smaller or a bigger number is better. If both branches moved it the same way, the
+    // one that went further is right in either case.
+    private static BettererNumber MergeNumbers(BettererNumber ours, BettererNumber theirs, BettererNumber? origin)
+    {
+        var (smaller, bigger) = ours.Value < theirs.Value ? (ours, theirs) : (theirs, ours);
+        return origin is null || bigger.Value < origin.Value ? smaller
+            : smaller.Value > origin.Value ? bigger
+            : origin;
     }
 
-    // `origin` is the value in the common base, or null if that is unknown.
-    private static JsonNode? MergeValue(JsonNode? a, JsonNode? b, JsonNode? origin)
+    private static IEnumerable<BettererIssue> MergeIssues(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
     {
-        if (JsonCanonicalizer.AreEqual(a, b) || (origin is not null && JsonCanonicalizer.AreEqual(b, origin)))
-        {
-            return a?.DeepClone();
-        }
+        var (a, b, o) = (ByFile(ours), ByFile(theirs), ByFile(origin));
+        return ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct()
+            .SelectMany(file => MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]]));
 
-        if (origin is not null && JsonCanonicalizer.AreEqual(a, origin))
-        {
-            return b?.DeepClone();
-        }
-
-        if (TryGetNumber(a, out var numberA) && TryGetNumber(b, out var numberB))
-        {
-            // The file does not say whether smaller or bigger is better. If both sides moved the same way from
-            // the base, the one that went further is right in either case.
-            var (smaller, bigger) = numberA < numberB ? (a, b) : (b, a);
-            var merged = !TryGetNumber(origin, out var numberBase) || Math.Max(numberA, numberB) < numberBase ? smaller
-                : Math.Min(numberA, numberB) > numberBase ? bigger
-                : origin;
-            return merged!.DeepClone();
-        }
-
-        if (a is JsonArray arrayA && b is JsonArray arrayB)
-        {
-            return MergeArrays(arrayA, arrayB, origin as JsonArray);
-        }
-
-        if (a is JsonObject objectA && b is JsonObject objectB)
-        {
-            return MergeObjects(objectA, objectB, origin as JsonObject);
-        }
-
-        // Incompatible shapes: keep the tighter (fewer items).
-        return CountItems(a) <= CountItems(b) ? a?.DeepClone() : b?.DeepClone();
+        static ILookup<string?, BettererIssue> ByFile(BettererIssues? issues) => (issues?.All ?? []).ToLookup(issue => issue.File);
     }
 
-    private static JsonArray MergeArrays(JsonArray a, JsonArray b, JsonArray? origin)
+    private static IEnumerable<BettererIssue> MergeFile(List<BettererIssue> ours, List<BettererIssue> theirs, List<BettererIssue>? origin)
     {
-        IEnumerable<JsonNode?> merged;
         if (origin is null)
         {
-            // An item that one side lacks counts as fixed there.
-            var (toB, _) = Pair(a, b);
-            merged = a.Where((_, i) => toB[i] >= 0);
-        }
-        else
-        {
-            var (toA, fromA) = Pair(origin, a);
-            var (toB, fromB) = Pair(origin, b);
-
-            // Keep what neither side fixed, in the version that changed, and add what either side added. What
-            // both added on the same line comes from the same change and counts once.
-            var kept = origin.Zip(toA, toB)
-                .Where(item => item is { Second: >= 0, Third: >= 0 })
-                .Select(item => Text(a[item.Second]) == Text(item.First) ? b[item.Third] : a[item.Second]);
-            var addedByA = a.Where((_, i) => fromA[i] < 0).ToList();
-            var addedByB = b.Where((_, i) => fromB[i] < 0).ToList();
-            var (_, same) = BettererPairing.Pair(addedByA, addedByB, _ => 0, Text);
-            merged = kept.Concat(addedByA).Concat(addedByB.Where((_, i) => same[i] < 0));
+            var (counterparts, _) = BettererPairing.Pair(ours, theirs);
+            return ours.Where((_, index) => counterparts[index] >= 0);
         }
 
-        return new JsonArray(merged.Select(item => item?.DeepClone()).ToArray());
+        var (toOurs, fromOurs) = BettererPairing.Pair(origin, ours);
+        var (toTheirs, fromTheirs) = BettererPairing.Pair(origin, theirs);
+
+        // What neither branch fixed, where the branch that moved it has it now.
+        var kept = Enumerable.Range(0, origin.Count)
+            .Where(index => toOurs[index] >= 0 && toTheirs[index] >= 0)
+            .Select(index => Place(ours[toOurs[index]]) == Place(origin[index]) ? theirs[toTheirs[index]] : ours[toOurs[index]]);
+
+        // What both added at the same place comes from the same change and counts once.
+        var added = ours.Where((_, index) => fromOurs[index] < 0).ToList();
+        var known = added.ConvertAll(Place);
+        return kept.Concat(added).Concat(theirs.Where((issue, index) => fromTheirs[index] < 0 && !known.Remove(Place(issue))));
     }
 
-    private static JsonObject MergeObjects(JsonObject a, JsonObject b, JsonObject? origin)
-    {
-        // A file without issues is not listed, so a missing key stands for an empty list.
-        static JsonNode? ValueOf(JsonObject node, string key) => node.TryGetPropertyValue(key, out var value) ? value : new JsonArray();
+    private static bool AreEqual(BettererResult? left, BettererResult? right) =>
+        (left, right) is (BettererIssues a, BettererIssues b) ? a.All.Select(Place).SequenceEqual(b.All.Select(Place)) : left?.ToString() == right?.ToString();
 
-        var result = new JsonObject();
-        foreach (var key in a.Concat(b).Select(pair => pair.Key).Distinct())
-        {
-            var (valueA, valueB) = (ValueOf(a, key), ValueOf(b, key));
-            var merged = MergeValue(valueA, valueB, origin is null ? null : ValueOf(origin, key));
-
-            // Drop a file when its last issue is gone, but keep an empty list that belongs to a custom result.
-            var isFile = !a.ContainsKey(key) || !b.ContainsKey(key) || (valueA is JsonArray { Count: > 0 } items && IsIssue(items[0]));
-            if (!isFile || merged is not JsonArray { Count: 0 })
-            {
-                result[key] = merged;
-            }
-        }
-
-        return result;
-    }
-
-    // Issues are recognized as in BettererFileIssues.Diff, any other item by its whole value.
-    private static (int[] ToRight, int[] ToLeft) Pair(JsonArray left, JsonArray right) => BettererPairing.Pair(
-        left,
-        right,
-        item => IsIssue(item) && TryGetNumber(item!["line"], out var line) ? (int)line : 0,
-        item => Text(IsIssue(item) ? item!["hash"] : item),
-        item => Text(IsIssue(item) ? item!["message"] : item));
-
-    private static bool IsIssue(JsonNode? item) => item is JsonObject issue && issue["hash"] is not null && issue["message"] is not null;
-
-    private static string Text(JsonNode? node) => node?.ToJsonString() ?? "null";
-
-    private static bool TryGetNumber(JsonNode? node, out double value)
-    {
-        value = 0;
-        return node is JsonValue jsonValue && jsonValue.TryGetValue(out value);
-    }
-
-    private static int CountItems(JsonNode? node) => node switch
-    {
-        JsonArray array => array.Count,
-        JsonObject obj => obj.Sum(pair => CountItems(pair.Value)),
-        null => 0,
-        _ => 1,
-    };
+    // The text and not the issue itself, because an older version of the file can have the rule in the message.
+    private static (string?, int, int, string) Place(BettererIssue issue) => (issue.File, issue.Line, issue.Column, issue.Text);
 }

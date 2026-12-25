@@ -1,29 +1,22 @@
+using System.Text.Json;
 using Xunit;
 
 namespace BettererNet.Tests;
 
-public sealed class BettererFormatTestTests : IDisposable
+public sealed class BettererFormatTestTests : TestInDirectory
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("betterernet").FullName;
+    // In a folder of its own, to show that relative paths in it start in the base directory.
+    private const string Report = "out/format-report.json";
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    private static readonly BettererTest Test = BettererFormatTest.Create("format", Report);
 
-    private string WriteReport(string json)
-    {
-        var path = Path.Combine(_dir, "format-report.json");
-        File.WriteAllText(path, json);
-        return path;
-    }
-
-    private static async Task<BettererFileIssues> Run(BettererTest<BettererFileIssues> test) =>
-        BettererFileIssuesSerializer.Instance.Deserialize((await test.RunAsync(null, new BettererRunContext())).Result);
-
-    private const string Sample = """
+    // The report has absolute paths. The results must not, because they are committed.
+    public BettererFormatTestTests() => Write(Report, $$"""
         [
           {
             "DocumentId": { "ProjectId": { "Id": "p" }, "Id": "d" },
             "FileName": "Program.cs",
-            "FilePath": "/work/src/Program.cs",
+            "FilePath": {{JsonSerializer.Serialize(PathOf("src/Program.cs"))}},
             "FileChanges": [
               { "LineNumber": 12, "CharNumber": 1, "DiagnosticId": "WHITESPACE", "FormatDescription": "Fix whitespace formatting." },
               { "LineNumber": 20, "CharNumber": 5, "DiagnosticId": "IDE0040", "FormatDescription": "Add accessibility modifiers." }
@@ -31,93 +24,119 @@ public sealed class BettererFormatTestTests : IDisposable
           },
           {
             "FileName": "Other.cs",
-            "FilePath": "/work/src/Other.cs",
+            "FilePath": {{JsonSerializer.Serialize(PathOf("src/Other.cs"))}},
             "FileChanges": [
               { "LineNumber": 3, "CharNumber": 2, "DiagnosticId": "IMPORTS", "FormatDescription": "Sort imports." }
             ]
           }
         ]
-        """;
+        """);
 
-    [Fact]
-    public async Task ImportsEveryChangeAcrossFiles()
+    [Theory]
+    [InlineData(null, new[] { "src/Other.cs:3:2 IMPORTS", "src/Program.cs:12:1 WHITESPACE", "src/Program.cs:20:5 IDE0040" })]
+    [InlineData(new[] { "WHITESPACE" }, new[] { "src/Program.cs:12:1 WHITESPACE" })]
+    [InlineData(new[] { "Imports", "ide*" }, new[] { "src/Other.cs:3:2 IMPORTS", "src/Program.cs:20:5 IDE0040" })]
+    public async Task EveryChange_IsAnIssue_UnlessTheDiagnosticsLeaveItOut(string[]? diagnostics, string[] expected)
     {
-        // The report has absolute paths; the results file must not, since it is committed.
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample), baseDirectory: "/work"));
+        var issues = await FindAsync(BettererFormatTest.Create("format", Report, diagnostics));
 
-        Assert.Equal(3, issues.TotalCount);
-        Assert.True(issues.Files.ContainsKey("src/Program.cs"));
-        Assert.True(issues.Files.ContainsKey("src/Other.cs"));
+        Assert.Equal(expected, issues.Select(issue => $"{issue.File}:{issue.Line}:{issue.Column} {issue.Rule}"));
     }
 
     [Fact]
-    public async Task ParsesLineColumnAndMessage()
+    public void DiagnosticsThatMatchNothing_AreRejected()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample), baseDirectory: "/work"));
-
-        var issue = Assert.Single(issues.Files["src/Other.cs"]);
-        Assert.Equal(3, issue.Line);
-        Assert.Equal(2, issue.Column);
-        Assert.Contains("IMPORTS", issue.Message);
-        Assert.Contains("Sort imports", issue.Message);
+        Assert.Throws<ArgumentException>(() => BettererFormatTest.Create("format", Report, ["WHITESPACE, IMPORTS"]));
+        Assert.Throws<ArgumentException>(() => BettererFormatTest.Create("format", Report, []));
     }
 
     [Fact]
-    public async Task RespectsDiagnosticFilter()
+    public async Task Rule_IsNoPartOfTheMessage()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(Sample),
-            diagnostics: new HashSet<string> { "WHITESPACE" }, baseDirectory: "/work"));
+        var issues = await FindAsync(BettererFormatTest.Create("format", Report, ["IMPORTS"]));
 
-        var issue = Assert.Single(issues.Files["src/Program.cs"]);
-        Assert.Equal(12, issue.Line);
-        Assert.Equal(1, issues.TotalCount);
+        Assert.Equal(new BettererIssue("Sort imports.") { File = "src/Other.cs", Line = 3, Column = 2, Rule = "IMPORTS" }, Assert.Single(issues));
+    }
+
+    [Theory]
+    [InlineData("hidden", "none")]
+    [InlineData("info", "note")]
+    [InlineData("error", "error")]
+    public async Task FindingOfAnAnalyzer_HasItsLevel_AndNeitherLevelNorRuleInTheMessage(string severity, string level)
+    {
+        // In front of what an analyzer says, dotnet format writes the severity and the rule.
+        Write(Report, $$"""
+            [ { "FileName": "A.cs", "FilePath": "A.cs", "FileChanges": [
+              { "LineNumber": 8, "CharNumber": 9, "DiagnosticId": "IDE0040", "FormatDescription": "{{severity}} IDE0040: Accessibility modifiers required. Add them" } ] } ]
+            """);
+
+        var issue = Assert.Single(await FindAsync(Test));
+
+        Assert.Equal(new BettererIssue("Accessibility modifiers required. Add them") { File = "A.cs", Line = 8, Column = 9, Rule = "IDE0040", Level = level }, issue);
+    }
+
+    [Theory]
+    [InlineData("Fix whitespace formatting. Replace 3 characters with '\\n'.")]
+    [InlineData("Fix whitespace formatting. Replace 4 characters with '\\r\\n'.")]
+    public async Task LineEndingsOfTheMachine_AreNotInTheMessage(string description)
+    {
+        Write(Report, $$"""
+            [ { "FilePath": "A.cs", "FileChanges": [ { "DiagnosticId": "WHITESPACE", "FormatDescription": {{JsonSerializer.Serialize(description)}} } ] } ]
+            """);
+
+        Assert.Equal("Fix whitespace formatting", Assert.Single(await FindAsync(Test)).Message);
     }
 
     [Fact]
-    public async Task FallsBackToFileNameWhenNoFilePath()
+    public async Task ProjectWithSeveralTargetFrameworks_HasEachFindingOnce()
     {
-        var json = """
-            [ { "FileName": "A.cs", "FileChanges": [
-              { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "WHITESPACE", "FormatDescription": "x" } ] } ]
-            """;
+        // Only the run for the first one sees the changes of whitespace, so its lines in A.cs and B.cs are one too high.
+        // With EnforceCodeStyleInBuild, a finding is in the report twice. And the level can be different for a framework.
+        (string Framework, string File, string Rule, int[] Lines)[] changes =
+        [
+            ("net10.0", "A.cs", "WHITESPACE", [1]), ("net10.0", "B.cs", "IMPORTS", [1]),
+            ("net10.0", "A.cs", "IDE0040", [3, 4]), ("net10.0", "B.cs", "IDE0040", [3, 6]), ("net10.0", "C.cs", "IDE0040", [2, 5]),
+            ("net9.0", "A.cs", "IDE0040", [2, 3, 8]), ("net9.0", "B.cs", "IDE0040", [2]), ("net9.0", "C.cs", "IDE0040", [2, 8, 8]),
+            ("net8.0", "A.cs", "IDE0040", [2, 3, 9]), ("net8.0", "B.cs", "IDE0040", [2]), ("net8.0", "C.cs", "IDE0040", [2]),
+            ("net10.0", "A.cs", "IDE0011", [6]), ("net8.0", "A.cs", "IDE0011", [5]), ("net8.0", "B.cs", "IDE0011", [7]),
+        ];
+        Write(Report, JsonSerializer.Serialize(changes.Select(change => new
+        {
+            DocumentId = new { Id = $"{change.File} for {change.Framework}" },
+            FilePath = change.File,
+            FileChanges = change.Lines.Select(line => new
+            {
+                LineNumber = line,
+                DiagnosticId = change.Rule,
+                FormatDescription = $"{(change.Framework == "net8.0" ? "error" : "warning")} {change.Rule}: x",
+            }),
+        })));
 
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(json)));
+        var issues = await FindAsync(BettererFormatTest.Create("format", Report, ["IDE*"]));
 
-        Assert.True(issues.Files.ContainsKey("A.cs"));
+        Assert.Equal(
+            ["A.cs:2", "A.cs:3", "A.cs:5", "A.cs:8", "A.cs:9", "B.cs:3", "B.cs:6", "B.cs:7", "C.cs:2", "C.cs:5", "C.cs:8"],
+            issues.Select(issue => $"{issue.File}:{issue.Line}"));
     }
 
     [Fact]
-    public async Task ClampsMissingPositionToLineOne()
+    public async Task ChangeWithoutAPositionOrARule_IsKept()
     {
-        var json = """
-            [ { "FilePath": "A.cs", "FileChanges": [
-              { "DiagnosticId": "WHITESPACE", "FormatDescription": "x" } ] } ]
-            """;
+        Write(Report, """
+            [ { "FilePath": "A.cs", "FileChanges": [ { "DiagnosticId": "WHITESPACE", "FormatDescription": "x" }, { "FormatDescription": "y" } ] } ]
+            """);
 
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(json)));
+        var issues = await FindAsync(Test);
 
-        var issue = Assert.Single(issues.Files["A.cs"]);
-        Assert.Equal(1, issue.Line);
-        Assert.Equal(1, issue.Column);
-    }
-
-    [Fact]
-    public async Task Paths_AreRelativeToTheReport_ByDefault()
-    {
-        var file = Path.Combine(_dir, "src", "A.cs").Replace('\\', '/');
-        var json = $$"""[ { "FilePath": "{{file}}", "FileChanges": [ { "LineNumber": 1, "CharNumber": 1, "DiagnosticId": "WHITESPACE" } ] } ]""";
-
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport(json)));
-
-        Assert.Equal(new[] { "src/A.cs" }, issues.Files.Keys);
+        Assert.Equal(["A.cs WHITESPACE: x", "A.cs y"], issues.Select(issue => issue.ToString()));
     }
 
     [Fact]
     public async Task EmptyReport_IsClean()
     {
-        var issues = await Run(BettererFormatTest.Create("format", WriteReport("[]")));
+        Write(Report, "[]");
 
-        Assert.Equal(0, issues.TotalCount);
+        Assert.Empty(await FindAsync(Test));
     }
 
     [Theory]
@@ -125,11 +144,15 @@ public sealed class BettererFormatTestTests : IDisposable
     [InlineData("null")]
     [InlineData("""[ { "version": "2.1.0", "runs": [] } ]""")]
     [InlineData("""[ { "FilePath": "A.cs" } ]""")]
+    [InlineData("""[ { "FileName": "A.cs", "FileChanges": [] } ]""")] // the name alone does not say which file it is
+    [InlineData("""[ { "FilePath": "A.cs", "FileChanges": [ {} ] } ]""")]
     public async Task AnythingElse_Fails_InsteadOfLookingClean(string json)
     {
-        var summary = await BettererFormatTest.Create("format", WriteReport(json)).RunAsync(null, new BettererRunContext());
+        Write(Report, json);
 
-        Assert.Equal(BettererRunStatus.Failed, summary.Status);
-        Assert.Contains("format-report.json", summary.Error!.Message);
+        var run = await RunAsync(Test);
+
+        Assert.Equal(BettererRunStatus.Failed, run.Status);
+        Assert.Contains("format-report.json", run.Reason);
     }
 }

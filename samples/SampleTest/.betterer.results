@@ -1,15 +1,21 @@
 {
-  "version": 2,
+  "version": "3",
   "results": {
-    "SampleTests.AsyncMethodsMustEndWithSuffix_MatchesFound": [
+    "Async methods end with Async": [
       "SampleProject.BadMethods.BadMethod",
       "SampleProject.BadMethods.BadMethod2",
       "SampleProject.BadMethods.BadMethod3",
       "SampleProject.BadMethods.BadMethod4"
     ],
-    "SampleTests.DoNotHaveInterfacePrefix_MatchesFound": [
+    "Interfaces start with I": [
       "SampleProject.BadInterface",
       "SampleProject.BadInterfaceC"
-    ]
+    ],
+    "No Console.WriteLine": {
+      "../SampleProject/Program.cs": [
+        { "line": 9, "column": 13, "message": "Console.WriteLine" }
+      ]
+    },
+    "Public types": 5
   }
 }

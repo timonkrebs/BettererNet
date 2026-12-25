@@ -1,9 +1,9 @@
 {
-  "results": ".betterer.results",
+  "$schema": "src/BettererNet.Cli/betterer.schema.json",
   "tests": {
     "No warnings": {
       "type": "build",
-      "project": "BettererNet.sln"
+      "project": "BettererNet.slnx"
     },
     "No sync-over-async": {
       "type": "regex",
