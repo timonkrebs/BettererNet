@@ -55,6 +55,46 @@ public sealed class BettererCoverageTestTests : IDisposable
         Assert.Equal(0, issues.TotalCount);
     }
 
+    private string WriteReport(string source, string fileName) => WriteReport($"""
+        <coverage><sources><source>{source}</source></sources><packages><package name="P"><classes>
+          <class name="A" filename="{fileName}"><lines><line number="4" hits="0"/></lines></class>
+        </classes></package></packages></coverage>
+        """);
+
+    [Fact]
+    public async Task Path_IsRelativeToTheBaseDirectory_HoweverTheReportNamesIt()
+    {
+        var file = Path.Combine(_dir, "App", "Order.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, string.Empty);
+        var root = Path.GetPathRoot(_dir)!;
+        (string Source, string FileName)[] reports =
+        [
+            (Path.Combine(_dir, "App"), "Order.cs"), // coverlet, while only one project is covered
+            (_dir, Path.Combine("App", "Order.cs")), // coverlet, as soon as there are two
+            (root, file[root.Length..]), // coverlet, while only one file is covered
+            (string.Empty, file), // the collector of Microsoft
+        ];
+
+        foreach (var (source, fileName) in reports)
+        {
+            var issues = await Run(BettererCoverageTest.Create("cov", WriteReport(source, fileName), baseDirectory: _dir));
+
+            Assert.Equal(["App/Order.cs"], issues.Files.Keys);
+        }
+    }
+
+    [Theory]
+    [InlineData("/container/src/", "App/Order.cs")]
+    [InlineData("", "/container/src/App/Order.cs")]
+    [InlineData("", "/_/App/Order.cs")] // coverlet with DeterministicReport
+    public async Task PathFromAnotherMachine_StaysAsItIs(string source, string fileName)
+    {
+        var issues = await Run(BettererCoverageTest.Create("cov", WriteReport(source, fileName), baseDirectory: _dir));
+
+        Assert.Equal([fileName], issues.Files.Keys);
+    }
+
     [Theory]
     [InlineData("<coverage><packages/></coverage>")] // nothing was measured
     [InlineData("<CoverageSession><Modules><Module><Classes><Class><FullName>A</FullName></Class></Classes></Module></Modules></CoverageSession>")] // OpenCover

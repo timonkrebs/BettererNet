@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The paths of a coverage test start at the directory of `betterer.json`, or at the new parameter `baseDirectory`.
+  They used to start wherever the report said. With coverlet that place moved as soon as a second project was
+  covered, so every recorded line counted as new. A report with a single covered file, and every report of
+  Microsoft's collector, recorded the full path on the machine. **Upgrade:** run `betterernet start --update` once
+  if the paths in your baseline change.
+- A typo in the `levels` of a SARIF test is an error. It used to match nothing, so `start` reported an improvement
+  and emptied the baseline.
+- An exception in a goal or constraint fails only its own test. It used to abort the run before the other results
+  were recorded.
+
 ### Removed
 
 - `--cache` and `--cache-path`. A cached run could hide a regression: for a project test it did not notice changes

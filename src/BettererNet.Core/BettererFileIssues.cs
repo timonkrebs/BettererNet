@@ -17,11 +17,14 @@ public sealed class BettererFileIssues
     /// <summary>The total number of issues across all files.</summary>
     public int TotalCount => _files.Values.Sum(issues => issues.Count);
 
-    /// <summary>Record an issue. The issue's hash is derived from its message, column, and length.</summary>
+    /// <summary>
+    /// Record an issue. An absolute path becomes relative to <see cref="BaseDirectory"/>, or to the current
+    /// directory. The issue's hash is derived from its message, column, and length.
+    /// </summary>
     public BettererFileIssues Add(string file, int line, int column, int length, string message)
     {
         var hash = BettererHash.Compute($"{message}|{column}|{length}");
-        GetIssues(file).Add(new BettererFileIssue
+        GetIssues(Portable(file)).Add(new BettererFileIssue
         {
             Line = line,
             Column = column,
@@ -30,6 +33,18 @@ public sealed class BettererFileIssues
             Hash = hash,
         });
         return this;
+    }
+
+    // The results file is shared between machines, and so are the paths in it.
+    private string Portable(string file)
+    {
+        var root = BaseDirectory ?? Directory.GetCurrentDirectory();
+
+        // A path that has only the root of the file system in common comes from another machine, such as a
+        // container. The way there would differ between the machines that use the results, the path does not.
+        return (Path.IsPathRooted(file) && FirstFolder(file) == FirstFolder(root) ? Path.GetRelativePath(root, file) : file).Replace('\\', '/');
+
+        static string? FirstFolder(string path) => path.Split('/', '\\').ElementAtOrDefault(1)?.ToUpperInvariant();
     }
 
     internal void AddExisting(string file, BettererFileIssue issue) => GetIssues(file).Add(issue);

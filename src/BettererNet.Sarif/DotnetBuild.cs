@@ -162,7 +162,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         {
             var lines = File.ReadAllLines(entry.FullName);
             var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
-            results.AddRange(SarifReport.Read(lines[0], BaseDirectory).Select(result => result with
+            results.AddRange(SarifReport.Read(lines[0]).Select(result => result with
             {
                 File = MakeRelative(result.File ?? lines[1], packages),
                 Message = MakePortable(result.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer

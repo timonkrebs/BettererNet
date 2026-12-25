@@ -245,7 +245,8 @@ whole solution, or without code, use a [build test](#build-warnings) with `"diag
 
 ### Coverage
 
-Track uncovered lines from a Cobertura report (e.g. `dotnet test --collect:"XPlat Code Coverage"`):
+Track uncovered lines from a Cobertura report (e.g. `dotnet test --collect:"XPlat Code Coverage"`, or
+`--collect:"Code Coverage;Format=cobertura"` with the collector of Microsoft):
 
 ```csharp
 BettererCoverageTest.Create("Coverage", "coverage.cobertura.xml", goal: BettererFileTest.NoIssues);

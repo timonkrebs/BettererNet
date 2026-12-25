@@ -15,12 +15,9 @@ internal sealed record SarifResult(string? RuleId, string Level, string? File, i
 /// <summary>Reads SARIF 2.x reports.</summary>
 internal static class SarifReport
 {
-    /// <summary>
-    /// All results that are not suppressed in the source. Absolute paths become relative to
-    /// <paramref name="baseDirectory"/>.
-    /// </summary>
+    /// <summary>All results that are not suppressed in the source, with the paths of the report.</summary>
     /// <exception cref="InvalidDataException">The file is not a SARIF 2.x report.</exception>
-    public static IEnumerable<SarifResult> Read(string reportPath, string baseDirectory)
+    public static IEnumerable<SarifResult> Read(string reportPath)
     {
         var root = JsonNode.Parse(File.ReadAllText(reportPath)) as JsonObject;
         if (root?["runs"] is not JsonArray runs || root["version"]?.ToString().StartsWith("2.", StringComparison.Ordinal) != true)
@@ -62,7 +59,7 @@ internal static class SarifReport
                 yield return new SarifResult(
                     ruleId,
                     level,
-                    string.IsNullOrEmpty(uri) ? null : NormalizePath(uri, baseDirectory),
+                    string.IsNullOrEmpty(uri) ? null : ToPath(uri),
                     startLine,
                     startColumn,
                     length,
@@ -95,11 +92,8 @@ internal static class SarifReport
         result["suppressions"] is JsonArray { Count: > 0 } suppressions
         && suppressions.All(suppression => suppression?["status"]?.GetValue<string>() is null or "accepted");
 
-    private static string NormalizePath(string uri, string baseDirectory)
-    {
-        // SARIF artifactLocation.uri is a URI, often emitted as file:///abs/path. Convert file URIs
-        // to a local path; in relative ones, special characters can be escaped, too.
-        var path = Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : Uri.UnescapeDataString(uri);
-        return (Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory, path) : path).Replace('\\', '/');
-    }
+    // SARIF artifactLocation.uri is a URI, often emitted as file:///abs/path. Convert file URIs
+    // to a local path; in relative ones, special characters can be escaped, too.
+    private static string ToPath(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.IsFile ? parsed.LocalPath : Uri.UnescapeDataString(uri);
 }

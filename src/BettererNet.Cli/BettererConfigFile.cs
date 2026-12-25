@@ -96,7 +96,8 @@ public static class BettererConfigFile
             "coverage" => BettererCoverageTest.Create(
                 name,
                 ResolvePath(spec.Required("report"), baseDirectory),
-                goal: goal),
+                goal: goal,
+                baseDirectory: baseDirectory),
 
             "sarif" => BettererSarifTest.Create(
                 name,

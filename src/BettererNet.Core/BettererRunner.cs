@@ -44,7 +44,15 @@ public static class BettererRunner
         {
             var test = testList[index];
             resultsFile.TryGet(test.Name, out var baseline);
-            summaries[index] = await test.RunAsync(baseline, context, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                summaries[index] = await test.RunAsync(baseline, context, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+            {
+                // For example a goal that throws. The other tests can still be checked.
+                summaries[index] = BettererRunSummary.Failed(test.Name, error);
+            }
         }
 
         if (maxDegreeOfParallelism <= 1 || testList.Count <= 1)

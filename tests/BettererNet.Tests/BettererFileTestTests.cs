@@ -167,4 +167,14 @@ public sealed class BettererFileTestTests
         Assert.Equal(BettererRunStatus.Complete, summary.Status);
         Assert.False(summary.IsFailure);
     }
+
+    [Fact]
+    public void AbsolutePath_BecomesRelative_ByDefaultToTheCurrentDirectory()
+    {
+        var issues = new BettererFileIssues().Add(Path.GetFullPath("App/Order.cs"), 1, 1, 0, "x");
+        var elsewhere = new BettererFileIssues { BaseDirectory = Path.GetFullPath("App") }.Add(Path.GetFullPath("Lib/Price.cs"), 1, 1, 0, "x");
+
+        Assert.Equal(["App/Order.cs"], issues.Files.Keys);
+        Assert.Equal(["../Lib/Price.cs"], elsewhere.Files.Keys);
+    }
 }

@@ -69,6 +69,15 @@ public sealed class BettererSarifTestTests : IDisposable
     }
 
     [Fact]
+    public void UnknownLevel_IsRejected_InsteadOfMatchingNothing()
+    {
+        var error = Assert.Throws<ArgumentException>(
+            () => BettererSarifTest.Create("Analyzers", "report.sarif", levels: new HashSet<string> { "Error", "eror" }));
+
+        Assert.Equal("Test 'Analyzers': 'eror' is not a level. Expected: none, note, warning, error.", error.Message);
+    }
+
+    [Fact]
     public async Task SkipsResultsWithoutLocation()
     {
         var json = """

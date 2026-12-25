@@ -41,7 +41,7 @@ public static class BettererRoslynTest
         var matches = filter ?? (diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning);
         return BettererFileTest.Create(name, async cancellationToken =>
         {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, baseDirectory, cancellationToken)
+            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
                 .ConfigureAwait(false);
             return ToIssues(compilation.GetDiagnostics(cancellationToken).Where(matches), baseDirectory);
         }, goal, deadline);
@@ -63,7 +63,7 @@ public static class BettererRoslynTest
         var matches = filter ?? (_ => true);
         return BettererFileTest.Create(name, async cancellationToken =>
         {
-            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, baseDirectory, cancellationToken)
+            var compilation = await CompileAsync(name, sourcePaths, compilationOptions, parseOptions, references, cancellationToken)
                 .ConfigureAwait(false);
             var withAnalyzers = compilation.WithAnalyzers(analyzers, options: null);
             var diagnostics = await withAnalyzers.GetAnalyzerDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
@@ -96,15 +96,14 @@ public static class BettererRoslynTest
             foreach (var path in sourcePaths)
             {
                 var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-                var file = Normalize(path, baseDirectory);
-                var tree = CSharpSyntaxTree.ParseText(text, parseOptions, path: file, cancellationToken: cancellationToken);
+                var tree = CSharpSyntaxTree.ParseText(text, parseOptions, path, cancellationToken: cancellationToken);
                 var root = await tree.GetRootAsync(cancellationToken).ConfigureAwait(false);
 
                 foreach (var node in root.DescendantNodes().Where(predicate))
                 {
                     var span = node.GetLocation().GetLineSpan();
                     issues.Add(
-                        file,
+                        path,
                         span.StartLinePosition.Line + 1,
                         span.StartLinePosition.Character + 1,
                         node.Span.Length,
@@ -122,14 +121,13 @@ public static class BettererRoslynTest
         CSharpCompilationOptions? compilationOptions,
         CSharpParseOptions? parseOptions,
         IEnumerable<MetadataReference>? references,
-        string? baseDirectory,
         CancellationToken cancellationToken)
     {
         var trees = new List<SyntaxTree>(sourcePaths.Count);
         foreach (var path in sourcePaths)
         {
             var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
-            trees.Add(CSharpSyntaxTree.ParseText(text, parseOptions, path: Normalize(path, baseDirectory), cancellationToken: cancellationToken));
+            trees.Add(CSharpSyntaxTree.ParseText(text, parseOptions, path, cancellationToken: cancellationToken));
         }
 
         return CSharpCompilation.Create(
@@ -146,7 +144,7 @@ public static class BettererRoslynTest
         {
             var span = diagnostic.Location.GetLineSpan();
             issues.Add(
-                string.IsNullOrEmpty(span.Path) ? NoFile : Normalize(span.Path, baseDirectory),
+                string.IsNullOrEmpty(span.Path) ? NoFile : span.Path,
                 span.StartLinePosition.Line + 1,
                 span.StartLinePosition.Character + 1,
                 diagnostic.Location.SourceSpan.Length,
@@ -155,7 +153,4 @@ public static class BettererRoslynTest
 
         return issues;
     }
-
-    private static string Normalize(string path, string? baseDirectory) =>
-        (Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory ?? Directory.GetCurrentDirectory(), path) : path).Replace('\\', '/');
 }

@@ -11,18 +11,30 @@ namespace BettererNet;
 public static class BettererCoverageTest
 {
     /// <summary>Create a coverage test from a Cobertura report path. Goal of zero = full coverage.</summary>
+    /// <param name="name">The key the result is stored under in the results file.</param>
+    /// <param name="coberturaReportPath">Path of the report.</param>
+    /// <param name="goal">Optional predicate that marks the test complete once it holds (e.g. <see cref="BettererFileTest.NoIssues"/>).</param>
+    /// <param name="deadline">Optional date after which the test fails until the goal is met.</param>
+    /// <param name="baseDirectory">
+    /// File paths are stored relative to this directory, so that the results file fits every machine.
+    /// Defaults to the directory of the report.
+    /// </param>
     public static BettererTest<BettererFileIssues> Create(
         string name,
         string coberturaReportPath,
         Func<BettererFileIssues, bool>? goal = null,
-        DateTimeOffset? deadline = null) =>
-        BettererFileTest.Create(
+        DateTimeOffset? deadline = null,
+        string? baseDirectory = null)
+    {
+        var root = Path.GetFullPath(baseDirectory ?? Path.GetDirectoryName(Path.GetFullPath(coberturaReportPath))!);
+        return BettererFileTest.Create(
             name,
-            () => Parse(coberturaReportPath),
+            () => Parse(coberturaReportPath, root),
             goal,
             deadline);
+    }
 
-    private static BettererFileIssues Parse(string reportPath)
+    private static BettererFileIssues Parse(string reportPath, string baseDirectory)
     {
         // Parse the (potentially untrusted) report without resolving external entities or
         // expanding a DTD, guarding against XXE and entity-expansion (billion-laughs) attacks.
@@ -42,9 +54,10 @@ public static class BettererCoverageTest
             throw new InvalidDataException($"'{reportPath}' contains no coverage data in Cobertura format.");
         }
 
-        // The report names the directory its paths start at. Several can be meant, e.g. one per drive.
+        // The report can name directories that its paths start at. coverlet names the deepest one that holds every
+        // covered file, so it moves as soon as another project is covered and is no base for the results.
         var sources = document.Descendants("source").Select(element => element.Value).ToList();
-        var issues = new BettererFileIssues { BaseDirectory = sources.Count == 1 ? sources[0] : null };
+        var issues = new BettererFileIssues { BaseDirectory = baseDirectory };
 
         // A source file can be split across multiple <class> elements (partial classes), so
         // dedupe by (file, line) to avoid counting an uncovered line more than once.
@@ -52,7 +65,8 @@ public static class BettererCoverageTest
 
         foreach (var classElement in classes)
         {
-            var path = classElement.Attribute("filename")!.Value.Replace('\\', '/');
+            var name = classElement.Attribute("filename")!.Value;
+            var path = sources.Select(source => Path.Combine(baseDirectory, source, name)).FirstOrDefault(File.Exists) ?? name;
             var lines = classElement.Element("lines");
             if (lines is null)
             {

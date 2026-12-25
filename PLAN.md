@@ -24,7 +24,7 @@ Wrong results today
 - [ ] **2. Paths are normalized in seven places, and not at all for coverage.** Unchanged lines count as new when a
   second project is covered; a single covered file records the path of the machine. *Steps 3 and 7*
 - [x] **3. `--cache` can hide a regression.** *Step 1*
-- [ ] **4. A typo in a value of `betterer.json` empties the baseline** (`"levels": ["eror"]`). *Step 2*
+- [x] **4. A typo in a value of `betterer.json` empties the baseline** (`"levels": ["eror"]`). *Step 2*
 
 Structural causes
 
@@ -47,7 +47,7 @@ Accidental complexity
 
 Found on the way, fixed with the step they belong to
 
-- [ ] A bug in a goal or constraint of one test aborts the whole run. *Step 2*
+- [x] A bug in a goal or constraint of one test aborts the whole run. *Step 2*
 - [ ] A count of 0 without a goal fails its first run in a test framework. *Step 4*
 - [ ] The markdown summary gives no reason for failed, expired or over-budget tests. *Step 6*
 - [ ] After its deadline, a test rewrites the results file although nothing changed. *Step 6*
@@ -166,9 +166,9 @@ Core, all packed from one project. `BettererNet.Roslyn.MSBuild` gets no new vers
 
 - [x] **1. Remove the run cache** (3): `BettererCache`, `BettererFileFingerprint`, fingerprints in all factories,
   `--cache`, `--cache-path`, docs, tests.
-- [ ] **2. Reject wrong values** (4): unknown SARIF levels fail with the allowed ones; exceptions in goal,
+- [x] **2. Reject wrong values** (4): unknown SARIF levels fail with the allowed ones; exceptions in goal,
   constraint or serializer fail only their test.
-- [ ] **3. Portable coverage paths** (2): resolve through `<source>`, store relative to a base directory.
+- [x] **3. Portable coverage paths** (2): resolve through `<source>`, store relative to a base directory.
 - [ ] **4. One engine for test frameworks** (1): `Betterer` in Core on top of `BettererRunner`, read-only on CI,
   measured outside the lock, lists the new issues, detects equal names; the adapter packages forward to it.
 - [ ] **5. Delete** (8, 12, 13): `BettererNet.Roslyn.MSBuild`, `BettererRoslynTest.Diagnostics`, `--history` (a

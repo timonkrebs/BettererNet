@@ -104,6 +104,24 @@ public sealed class BettererRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task ErrorInAGoal_FailsThatTest_AndTheOthersStillRun()
+    {
+        var tests = new IBettererTest[]
+        {
+            new BettererTest<long>("broken", () => 1, BettererConstraints.Smaller, goal: _ => throw new ArgumentException("boom")),
+            BettererCountTest.Create("fine", () => 7),
+        };
+
+        var summary = await BettererRunner.RunAsync(tests, await BettererResultsFile.LoadAsync(ResultsPath));
+
+        Assert.Equal(BettererRunStatus.Failed, summary.Runs[0].Status);
+        Assert.Equal("boom", summary.Runs[0].Error!.Message);
+        Assert.Equal(BettererRunStatus.New, summary.Runs[1].Status);
+        var reloaded = await BettererResultsFile.LoadAsync(ResultsPath);
+        Assert.Equal(["fine"], reloaded.Results.Keys);
+    }
+
+    [Fact]
     public async Task DuplicateNames_AreRejected()
     {
         var tests = new[] { BettererCountTest.Create("dup", () => 1), BettererCountTest.Create("dup", () => 5) };

@@ -57,8 +57,6 @@ public static class BettererFormatTest
                 throw NotAReport();
             }
 
-            path = Path.IsPathRooted(path) ? Path.GetRelativePath(baseDirectory, path) : path;
-
             foreach (var change in changes.OfType<JsonObject>())
             {
                 var diagnosticId = change["DiagnosticId"]?.GetValue<string>() ?? string.Empty;
@@ -73,7 +71,7 @@ public static class BettererFormatTest
                 var description = change["FormatDescription"]?.GetValue<string>() ?? string.Empty;
                 var message = string.IsNullOrEmpty(diagnosticId) ? description : $"{diagnosticId}: {description}";
 
-                issues.Add(path.Replace('\\', '/'), line, column, length: 0, message);
+                issues.Add(path, line, column, length: 0, message);
             }
         }
 

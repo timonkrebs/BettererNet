@@ -125,11 +125,6 @@ public sealed class BettererRoslynTestTests : IDisposable
             Assert.Equal(["A.cs"], BettererFileIssuesSerializer.Instance.Deserialize(summary.Result).Files.Keys);
             Assert.Equal(_dir, summary.BaseDirectory);
         }
-
-        var byDefault = await Run(BettererRoslynTest.SyntaxQuery("classes", new[] { path }, node => node is ClassDeclarationSyntax));
-
-        // The default is the current directory. On Windows that can be another drive, where a path stays absolute.
-        Assert.Equal(Path.GetRelativePath(Directory.GetCurrentDirectory(), path).Replace('\\', '/'), Assert.Single(byDefault.Files.Keys));
     }
 }
 

@@ -95,8 +95,6 @@ public static class BettererRegexTest
 
         foreach (var file in matches.Files)
         {
-            // The matcher yields forward-slash relative paths; keep them for portable results.
-            var path = file.Path.Replace('\\', '/');
             var text = File.ReadAllText(Path.Combine(root, file.Path));
             if (!readsCarriageReturns)
             {
@@ -108,7 +106,7 @@ public static class BettererRegexTest
             foreach (Match match in regex.Matches(text))
             {
                 var (line, column) = LineColumn(lineStarts, match.Index);
-                issues.Add(path, line, column, match.Length, Summarize(match.Value));
+                issues.Add(file.Path, line, column, match.Length, Summarize(match.Value));
             }
         }
 
