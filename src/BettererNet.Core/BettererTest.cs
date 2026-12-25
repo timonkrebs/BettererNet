@@ -26,8 +26,8 @@ public sealed record BettererTest
     /// <summary>Create a test that finds names, for example of types that break a rule. It fails as soon as there is a new one.</summary>
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>
     /// <param name="find">Returns the current names. The same name counts once, and the full path of a file becomes a relative one.</param>
-    public BettererTest(string name, Func<BettererRunContext, IEnumerable<string>> find)
-        : this(name, context => Task.FromResult(find(context)))
+    public BettererTest(string name, Func<BettererRunContext, IEnumerable<string?>> find)
+        : this(name, context => Task.FromResult(find(context))!)
     {
     }
 
