@@ -152,6 +152,20 @@ public sealed class BettererTests : TestInDirectory
         Assert.Equal(5, RecordedCount);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("False")]
+    public async Task ACiVariableThatSaysNo_RecordsProgress(string value)
+    {
+        await Check(Count(5), allowFirstFailure: true);
+        _variables["CI"] = value;
+
+        await Check(Count(3));
+
+        Assert.Equal(3, RecordedCount);
+    }
+
     [Fact]
     public async Task OnCi_AFirstResultThatIsNotCommitted_Fails_EvenIfItIsAllowed()
     {

@@ -346,7 +346,14 @@ public sealed class BettererBuildTestTests : TestInDirectory
         {
             WorkingDirectory = Root,
             RedirectStandardOutput = true,
-            Environment = { ["DOTNET_CLI_UI_LANGUAGE"] = "de", ["PreferredUILang"] = "de", ["MSBUILDTERMINALLOGGER"] = "on" },
+            Environment =
+            {
+                ["DOTNET_CLI_UI_LANGUAGE"] = "de",
+                ["PreferredUILang"] = "de",
+                ["MSBUILDTERMINALLOGGER"] = "on",
+                ["DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION"] = "1",
+                ["TERM"] = "xterm",
+            },
         })!;
         var output = await tool.StandardOutput.ReadToEndAsync();
         await tool.WaitForExitAsync();

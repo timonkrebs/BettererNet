@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
 using Xunit;
 
@@ -110,6 +111,15 @@ public sealed class BettererCommandsTests : TestInDirectory
         Record(ResultsPath, ("alpha", 1), ("beta", 2), ("gamma", 3));
         Assert.Equal(0, await CallAsync($"results {filters}"));
         Assert.Equal(expected.Split(' '), _output.ToString().Split("\n  - ")[1..].Select(result => result.Split(':')[0]));
+    }
+
+    // In Turkish, I is not the capital letter of i.
+    [Fact]
+    public async Task Filters_MeanTheSameOnEveryMachine()
+    {
+        CultureInfo.CurrentCulture = new CultureInfo("tr-TR"); // only until this method ends, because it is async
+
+        Assert.Equal(0, await CallAsync("start --filter (?i)TITLE", Number("title", 1)));
     }
 
     [Theory]

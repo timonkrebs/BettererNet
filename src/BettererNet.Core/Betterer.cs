@@ -58,12 +58,13 @@ public sealed class Betterer
         }
 
         var update = Variable("BETTERER_UPDATE")?.ToLowerInvariant() is "1" or "true";
+        var isCi = CiVariables.Any(name => Variable(name)?.ToLowerInvariant() is not (null or "" or "0" or "false"));
         var options = new BettererRunOptions
         {
             BaseDirectory = baseDirectory,
             Update = update,
             AcceptsNew = allowFirstFailure,
-            IsReadOnly = !update && CiVariables.Any(name => !string.IsNullOrEmpty(Variable(name))),
+            IsReadOnly = isCi && !update,
         };
 
         var run = (await BettererRunner.RunAsync([test], resultsPath, options).ConfigureAwait(false))[0];

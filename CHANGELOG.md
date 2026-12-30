@@ -122,7 +122,7 @@ in a script without a project. For that, most of the API and the format of the r
 - A first result of 0 needed `allowFirstFailure`.
 - Several processes can share a results file, such as the target frameworks of a test project.
 - SARIF results without a location were ignored, and so were those that name their file by its index in the report.
-- `ignoreCase` depended on the language of the machine: in Turkish, `title` did not match `TITLE`.
+- `ignoreCase` and `--filter` depended on the language of the machine: in Turkish, `title` did not match `TITLE`.
 - A report that cannot be written is an error message instead of a crash.
 - `betterernet init --automerge` always registered `.betterer.results`, even if `betterer.json` names another file, and
   always the command `betterernet`, which git does not find if the tool is in a tool manifest.
