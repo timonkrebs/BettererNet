@@ -377,7 +377,7 @@ new BettererTest("No long files", context =>
 | `complete` | The goal is met. | if it is new or better, or a file has a new name |
 | `updated` | It is worse, but `--update` accepts that. | yes |
 | `worse` | **Fails.** There is a new issue, the number got worse, or it is over budget. | |
-| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better, or a file has a new name |
+| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better |
 | `failed` | **Fails.** The test could not do its work. | |
 | `skipped` | The test was left out. | |
 
@@ -462,11 +462,11 @@ there.
 
 For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
-- If one branch renamed a file, what the other one fixed or added in it counts for the new name.
 - Of two numbers, the one that is further from the base wins, or the base if they moved in opposite directions.
 - Without a base, `betterernet merge <ours> <theirs>` keeps the issues that both have, and the smaller number.
-- Of several equal issues in a file, the closest line decides which one a branch fixed. That can be wrong. Then
-  `betterernet ci` fails on the merged branch, and `betterernet start --update` corrects the file.
+- If one branch renamed a file, what the other one fixed or added in it counts for the new name. Of several equal issues
+  in a file, the closest line decides which one a branch fixed. Both can be wrong if several files or issues look the
+  same. Then `betterernet ci` fails on the merged branch, and `betterernet start --update` corrects the file.
 
 ## Reports
 

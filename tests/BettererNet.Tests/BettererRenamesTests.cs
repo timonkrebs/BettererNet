@@ -4,6 +4,17 @@ namespace BettererNet.Tests;
 
 public sealed class BettererRenamesTests : TestInDirectory
 {
+    private static readonly BettererTest Todos = BettererRegexTest.Create("t", "TODO", ["**/*.cs"]);
+
+    // What the renamed file contains, instead of two TODOs. The test that fails for that, its reason, and the new issues.
+    public static TheoryData<string, BettererTest, string, string> Failures => new()
+    {
+        { "TODO\nTODO\n\n\nTODO", Todos, "got worse: 1 new issue(s)", "Price.cs:5:1 TODO" },
+        { "TODO\nTODO", Todos with { Budget = 1 }, "is over budget: 2 issue(s) instead of at most 1", "" },
+        { "TODO\nTODO", Todos with { Goal = 1, Deadline = new(2001, 2, 3) }, "did not meet its goal of 1 by 2001-02-03: 2 issue(s)", "" },
+        { "TODO\nTODO\n\n\nTODO", Todos with { Tolerance = 1 }, "finds issues, but BiggerIsBetter and Tolerance are for numbers", "" },
+    };
+
     private IEnumerable<string> RecordedIssues => ((BettererIssues)Recorded("t")!).All.Select(issue => issue.ToString());
 
     // The files with issues before and now, each with the lines of its issues, and which file has which name now.
@@ -105,11 +116,10 @@ public sealed class BettererRenamesTests : TestInDirectory
     [Theory]
     [InlineData(null, "Same")]
     [InlineData(2.0, "Complete")]
-    [InlineData(1.0, "Expired")]
-    public async Task RenamedFile_IsTheSame_AndIsRecorded_BecauseAnotherOneCanGetTheOldName(double? goal, string status)
+    public async Task RenamedFile_Passes_AndIsRecorded_BecauseAnotherOneCanGetTheOldName(double? goal, string status)
     {
         Write("src/Order.cs", "TODO\nTODO");
-        var test = BettererRegexTest.Create("t", "TODO", ["src/**/*.cs"]) with { Goal = goal, Deadline = goal is null ? null : new(2001, 2, 3) };
+        var test = Todos with { Goal = goal };
         await RunAsync(test);
 
         // In C#, the namespace changes with the folder, which can also move the lines.
@@ -127,18 +137,16 @@ public sealed class BettererRenamesTests : TestInDirectory
     }
 
     [Theory]
-    [InlineData("TODO\nTODO\n\n\nTODO", null, "got worse: 1 new issue(s)", "Price.cs:5:1 TODO")]
-    [InlineData("TODO\nTODO", 1.0, "is over budget: 2 issue(s) instead of at most 1", "")]
-    public async Task RenamedFile_IsNotRecorded_IfSomethingIsWorse(string content, double? budget, string reason, string newIssues)
+    [MemberData(nameof(Failures))]
+    public async Task RenamedFile_IsNotRecorded_IfTheRunFails(string content, BettererTest test, string reason, string newIssues)
     {
         Write("Order.cs", "TODO\nTODO");
-        var test = BettererRegexTest.Create("t", "TODO", ["*.cs"]);
-        await RunAsync(test);
+        await RunAsync(Todos);
 
         File.Delete(PathOf("Order.cs"));
         Write("Price.cs", content);
 
-        var run = await RunAsync(test with { Budget = budget });
+        var run = await RunAsync(test);
         Assert.Equal((reason, newIssues), (run.Reason, string.Join(", ", run.NewIssues)));
         Assert.Equal(["Order.cs:1:1 TODO", "Order.cs:2:1 TODO"], RecordedIssues);
     }
@@ -148,14 +156,13 @@ public sealed class BettererRenamesTests : TestInDirectory
     {
         Write("Order.cs", "TODO");
         Write("Price.cs");
-        var test = BettererRegexTest.Create("t", "TODO", ["*.cs"]);
-        await RunAsync(test);
+        await RunAsync(Todos);
 
         // The issue in the first file is fixed, but the file is still there.
         File.Move(PathOf("Order.cs"), PathOf("Price.cs"), overwrite: true);
         Write("Order.cs");
 
-        Assert.Equal("Price.cs:1:1 TODO", Assert.Single((await RunAsync(test)).NewIssues).ToString());
+        Assert.Equal("Price.cs:1:1 TODO", Assert.Single((await RunAsync(Todos)).NewIssues).ToString());
     }
 
     private static string Describe(IReadOnlyDictionary<string, string> renames) =>
