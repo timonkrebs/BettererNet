@@ -3,7 +3,7 @@ namespace BettererNet;
 /// <summary>Finds files that were moved or renamed, because their issues would pass for new ones otherwise.</summary>
 internal static class BettererRenames
 {
-    // Beyond that it takes long, and gigabytes of memory. Git compares at most 1000 files with 1000 others, too.
+    // More of them at once take long, and gigabytes of memory. Git compares at most 1000 files with 1000 others, too.
     private const int MaxPairs = 1_000_000;
 
     /// <summary>
@@ -19,26 +19,31 @@ internal static class BettererRenames
         var (old, current) = (ByName(before), ByName(now));
         var gone = old.Where(file => !current.Contains(file.Key) && exists?.Invoke(file.Key) != true).Select(file => new IssuesOfFile(file)).ToHashSet();
         var added = current.Where(file => !old.Contains(file.Key) && exists?.Invoke(file.Key) != false).Select(file => new IssuesOfFile(file)).ToHashSet();
-
         var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var moved = gone.Join(added, file => file.ShortName, file => file.ShortName, (from, to) => (from, to), StringComparer.OrdinalIgnoreCase).ToList();
-        Match(moved, minSimilarity: 1); // After somebody moved a big folder, this leaves only a few files.
-        if ((long)gone.Count * added.Count <= MaxPairs)
+
+        // A big folder that was moved can have too many files to compare each with every other one, but their paths still end
+        // the same. The longest ends come first, because there can be an Index.cshtml in every folder.
+        for (var length = 10; length > 0; length--)
         {
-            Match(gone.SelectMany(_ => added, (from, to) => (from, to)), minSimilarity: 0.5);
+            Match(WithSameEnd(length), minSimilarity: 1);
         }
 
-        Match(moved, minSimilarity: 0);
+        Match(gone.SelectMany(_ => added, (from, to) => (from, to)), minSimilarity: 0.5);
+        Match(WithSameEnd(1), minSimilarity: 0);
         return renames;
 
-        // The most similar files first. Of those, the ones that only moved, and then the ones with the most issues at the same place.
+        IEnumerable<(IssuesOfFile From, IssuesOfFile To)> WithSameEnd(int length) =>
+            gone.Join(added, file => file.EndOfPath(length), file => file.EndOfPath(length), (from, to) => (from, to), StringComparer.OrdinalIgnoreCase);
+
+        // The most similar files first. Of those, the ones whose paths end the same, and then the ones with the most issues at
+        // the same place.
         void Match(IEnumerable<(IssuesOfFile From, IssuesOfFile To)> pairs, double minSimilarity)
         {
-            var candidates = pairs
+            var candidates = pairs.Take(MaxPairs)
                 .Select(pair => (pair.From, pair.To, Similarity: (double)CountCommon(pair.From.Texts, pair.To.Texts) / Math.Max(pair.From.Count, pair.To.Count)))
                 .Where(pair => pair.Similarity > 0 && pair.Similarity >= minSimilarity)
                 .OrderByDescending(pair => pair.Similarity)
-                .ThenByDescending(pair => string.Equals(pair.From.ShortName, pair.To.ShortName, StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(pair => pair.From.Path.Zip(pair.To.Path).TakeWhile(part => part.First.Equals(part.Second, StringComparison.OrdinalIgnoreCase)).Count())
                 .ThenByDescending(pair => CountCommon(pair.From.Places, pair.To.Places));
             foreach (var (from, to, _) in candidates)
             {
@@ -61,12 +66,15 @@ internal static class BettererRenames
     {
         public string Name { get; } = issues.Key;
 
-        public string ShortName { get; } = Path.GetFileName(issues.Key);
+        /// <summary>The name of the file, that of its folder, that of the folder around it and so on.</summary>
+        public string[] Path { get; } = [.. issues.Key.Split('/').Reverse()];
 
         public int Count { get; } = issues.Count();
 
         public Dictionary<string, int> Texts { get; } = issues.CountBy(issue => issue.Text).ToDictionary();
 
         public Dictionary<(int, int, string), int> Places { get; } = issues.CountBy(issue => (issue.Line, issue.Column, issue.Text)).ToDictionary();
+
+        public string EndOfPath(int length) => string.Join('/', Path.Take(length));
     }
 }

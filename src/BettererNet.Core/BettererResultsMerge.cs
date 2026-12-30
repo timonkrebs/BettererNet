@@ -42,7 +42,7 @@ internal static class BettererResultsMerge
     private static BettererResult Merge(BettererResult ours, BettererResult theirs, BettererResult? origin) => (ours, theirs) switch
     {
         (BettererNumber a, BettererNumber b) => MergeNumbers(a, b, origin as BettererNumber),
-        (BettererIssues a, BettererIssues b) => new BettererIssues(MergeIssues(a, b, origin as BettererIssues)),
+        (BettererIssues a, BettererIssues b) => MergeIssues(a, b, origin as BettererIssues),
         _ => ours, // The test is another one now. Its next run says so.
     };
 
@@ -56,18 +56,27 @@ internal static class BettererResultsMerge
             : origin;
     }
 
-    private static IEnumerable<BettererIssue> MergeIssues(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
+    private static BettererIssues MergeIssues(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
     {
-        // One branch can have fixed something in a file that the other one renamed.
-        if (origin is not null)
+        if (origin is null)
         {
-            var (byUs, byThem) = (BettererRenames.Find(origin, ours), BettererRenames.Find(origin, theirs));
-            (ours, theirs, origin) = (ours.Rename(byThem), theirs.Rename(byUs), origin.Rename(byUs).Rename(byThem));
+            return MergeFiles(ours, theirs, null);
         }
 
+        // One branch can have fixed something in a file that the other one renamed, so the files are compared by their old
+        // names. If both branches renamed a file, ours wins.
+        var (byUs, byThem) = (BettererRenames.Find(origin, ours), BettererRenames.Find(origin, theirs));
+        return MergeFiles(ours.Rename(Reverse(byUs)), theirs.Rename(Reverse(byThem)), origin).Rename(byUs).Rename(byThem);
+
+        static Dictionary<string, string> Reverse(IReadOnlyDictionary<string, string> renames) =>
+            renames.ToDictionary(rename => rename.Value, rename => rename.Key, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static BettererIssues MergeFiles(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
+    {
         var (a, b, o) = (ByFile(ours), ByFile(theirs), ByFile(origin));
-        return ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct(StringComparer.OrdinalIgnoreCase)
-            .SelectMany(file => MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]]));
+        return new BettererIssues(ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(file => MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]])));
 
         static ILookup<string?, BettererIssue> ByFile(BettererIssues? issues) =>
             (issues?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);

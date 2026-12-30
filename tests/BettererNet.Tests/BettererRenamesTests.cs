@@ -24,6 +24,8 @@ public sealed class BettererRenamesTests : TestInDirectory
     [InlineData("a.cs:1,2 b.cs:7,8", "c.cs:1,2", "a.cs > c.cs")] // a file only gets one new name, and every name one file
     [InlineData("a.cs:1,2", "b.cs:3,4 c.cs:1,2", "a.cs > c.cs")]
     [InlineData("x/a.cs:1,2 y/a.cs:7,8", "z/x/a.cs:1,2 z/y/a.cs:7,8", "x/a.cs > z/x/a.cs, y/a.cs > z/y/a.cs")]
+    [InlineData("x/a.cs:1,2 y/a.cs:7,8", "z/x/a.cs:7,8 z/y/a.cs:1,2", "x/a.cs > z/x/a.cs, y/a.cs > z/y/a.cs")] // by their folders
+    [InlineData("x/a.cs:1,2 y/a.cs:7,8", "z/x/a.cs:7 z/y/a.cs:1", "x/a.cs > z/x/a.cs, y/a.cs > z/y/a.cs")]
     [InlineData("x/a.cs:1,2,3", "y/a.cs:7,8 z/b.cs:1,2", "x/a.cs > y/a.cs")] // The name counts more than the lines,
     [InlineData("x/a.cs:1,2 x/b.cs:3", "y/a.cs:3 y/c.cs:1,2", "x/a.cs > y/c.cs, x/b.cs > y/a.cs")] // but less than the issues.
     public void File_IsRecognizedByItsIssues(string before, string now, string expected)
@@ -60,19 +62,21 @@ public sealed class BettererRenamesTests : TestInDirectory
     public void OldFile_HasToBeGone(string existing, string expected) =>
         Assert.Equal(expected, Describe(BettererRenames.Find(Issues("a.cs:1"), Issues("b.cs:1"), file => existing.Split(' ').Contains(file))));
 
-    // Comparing 5000 files with 5000 others takes a quarter of a minute and a gigabyte of memory. The names are faster.
-    [Fact]
-    public void ManyFiles_AreOnlyRecognizedByTheirNames()
+    // Comparing 5000 files with 5000 others takes a quarter of a minute and gigabytes of memory. A common path is faster.
+    [Theory]
+    [InlineData("src/File{0}.cs", "lib/File{0}.cs", 5000)]
+    [InlineData("src/{0}/Index.cs", "lib/{0}/Index.cs", 5000)]
+    [InlineData("src/Old{0}.cs", "src/New{0}.cs", 200)] // Each of these has been compared with 5000 others.
+    public void ManyFiles_CanMove_ButOnlySomeAreRecognizedByTheirIssues(string before, string now, int expected)
     {
-        BettererIssues Of(string folder, string name, int count) =>
-            new(Enumerable.Range(0, count).Select(index => new BettererIssue("x") { File = $"{folder}/{name}{index}.cs", Line = 1 }));
+        var renames = BettererRenames.Find(Of(before), Of(now));
 
-        Assert.Equal(1000, BettererRenames.Find(Of("src", "a", 1000), Of("src", "b", 1000)).Count);
-        Assert.Empty(BettererRenames.Find(Of("src", "a", 1001), Of("src", "b", 1000)));
-        Assert.All(BettererRenames.Find(Of("src", "a", 5000), Of("lib", "a", 5000)), rename => Assert.Equal(rename.Key, rename.Value.Replace("lib", "src")));
-        Assert.Equal(5001, BettererRenames.Find(With(Of("src", "a", 5000), "src/x.cs"), With(Of("lib", "a", 5000), "lib/y.cs")).Count);
+        Assert.Equal(expected, renames.Count);
+        Assert.All(renames, rename => Assert.Equal(string.Concat(rename.Key.Where(char.IsDigit)), string.Concat(rename.Value.Where(char.IsDigit))));
 
-        static BettererIssues With(BettererIssues issues, string file) => new(issues.All.Append(new("x") { File = file }));
+        // The number is also the line, so that the files differ. In a folder that was moved, only the path tells them apart.
+        static BettererIssues Of(string path) => new(Enumerable.Range(0, 5000).Select(index =>
+            new BettererIssue("x") { File = string.Format(path, index), Line = path.Contains("Index") ? 1 : index }));
     }
 
     [Fact]

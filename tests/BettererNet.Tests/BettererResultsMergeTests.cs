@@ -128,6 +128,18 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         static IEnumerable<string> WithoutPositions(IEnumerable<BettererIssue> issues) => issues.Select(issue => $"{issue.File} {issue.Text}").Order();
     }
 
+    // Git asks somebody to choose a name. Whichever it is, the next run recognizes the file.
+    [Fact]
+    public void FileThatBothBranchesRenamed_LosesWhatEitherSideFixed()
+    {
+        var origin = new Dictionary<string, BettererResult> { ["t"] = Issues("a.cs:1 TODO, a.cs:5 FIXME, a.cs:9 HACK") };
+        var ours = new Dictionary<string, BettererResult> { ["t"] = Issues("b.cs:1 TODO, b.cs:5 FIXME") };
+        var theirs = new Dictionary<string, BettererResult> { ["t"] = Issues("c.cs:4 FIXME, c.cs:8 HACK") };
+
+        Assert.Equal("b.cs:4 FIXME", Assert.Single(((BettererIssues)BettererResultsMerge.Merge(ours, theirs, origin)["t"]).All).ToString());
+        Assert.Equal("c.cs:4 FIXME", Assert.Single(((BettererIssues)BettererResultsMerge.Merge(theirs, ours, origin)["t"]).All).ToString());
+    }
+
     private static BettererIssues Issues(string issues) => new(
         issues.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(issue => issue.Split(':', ' ') switch
         {
