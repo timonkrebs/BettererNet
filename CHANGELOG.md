@@ -276,8 +276,8 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/b1760f7...HEAD
-[0.5.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...b1760f7
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/b79fdc3...HEAD
+[0.5.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...b79fdc3
 [0.4.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...62aa0a0
 [0.3.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/1df6bb7...e8b58fc
 [0.2.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/865a68e...1df6bb7
