@@ -123,8 +123,8 @@ Tests in C# do not need a project. A [C# script](https://learn.microsoft.com/dot
 same command line:
 
 ```csharp
-#:package BettererNet.Core@0.5.0-alpha
-#:package BettererNet.NetArchTest@0.5.0-alpha
+#:package BettererNet.Core@0.6.0-alpha
+#:package BettererNet.NetArchTest@0.6.0-alpha
 #:project ../src/App/App.csproj
 #:property PublishAot=false
 

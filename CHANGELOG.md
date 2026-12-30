@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0-alpha] - 2026-12-31
+
+You can move and rename files now, and their issues stay known. To upgrade from 0.5, just update the tool and the
+packages. The API and the results file are the same.
+
 ### Changed
 
 - **Renamed files:** if you move or rename a file, its issues are not new any more. `betterernet start` records the new
