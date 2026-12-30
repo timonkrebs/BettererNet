@@ -92,7 +92,8 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             RedirectStandardError = true,
             ArgumentList =
             {
-                "build", Project, "--nologo", "--verbosity", "quiet", "--consoleLoggerParameters:ErrorsOnly;NoSummary",
+                "build", Project, "--nologo", "--verbosity", "quiet",
+                "--consoleLoggerParameters:ErrorsOnly;NoSummary;DisableConsoleColor",
                 $"--property:CustomAfterDirectoryBuildTargets={Escape(targets)}",
                 $"--property:BettererReports={Escape(reports)}",
             },
@@ -111,9 +112,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         // script. So it has to go. With `en`, a project would not build in the invariant mode, which knows no languages.
         startInfo.Environment.Remove("PreferredUILang");
 
-        // Both color the errors.
-        startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off";
-        startInfo.Environment.Remove("DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION");
+        startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off"; // it always colors the errors
 
         // `dotnet test` sets this. It makes MSBuild hand its output on to the processes that it leaves running for
         // the next build, and then waiting for the end of that output takes many minutes.
