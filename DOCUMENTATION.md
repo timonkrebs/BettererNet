@@ -377,7 +377,7 @@ new BettererTest("No long files", context =>
 | `complete` | The goal is met. | if it is new or better, or a file has a new name |
 | `updated` | It is worse, but `--update` accepts that. | yes |
 | `worse` | **Fails.** There is a new issue, the number got worse, or it is over budget. | |
-| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better |
+| `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better, or a file has a new name |
 | `failed` | **Fails.** The test could not do its work. | |
 | `skipped` | The test was left out. | |
 

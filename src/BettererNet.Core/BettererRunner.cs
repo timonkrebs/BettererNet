@@ -79,9 +79,9 @@ internal static class BettererRunner
             var baseline = FollowRenames(recorded, result, context);
             var run = BettererJudge.Judge(test, result, baseline, options);
 
-            // Another file can get an old name later, so a run that passes also records the new ones. Without that, a
-            // read-only run still passes.
-            var hasNewNames = baseline != recorded && !run.IsFailure;
+            // Another file can get an old name later, so the new ones are recorded, too, unless something got worse. A
+            // read-only run does not ask for that.
+            var hasNewNames = baseline != recorded && run is { NewIssues.Count: 0, IsOverBudget: false };
             if ((run.ShouldRecord || hasNewNames) && !options.IsReadOnly)
             {
                 results[test.Name] = result;

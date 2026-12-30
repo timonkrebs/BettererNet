@@ -64,7 +64,7 @@ internal static class BettererResultsMerge
         }
 
         // One branch can have fixed something in a file that the other one renamed, so the files are compared by their old
-        // names. If both branches renamed a file, ours wins.
+        // names. If both branches renamed a file, it gets the name in ours.
         var (byUs, byThem) = (BettererRenames.Find(origin, ours), BettererRenames.Find(origin, theirs));
         return MergeFiles(ours.Rename(Reverse(byUs)), theirs.Rename(Reverse(byThem)), origin).Rename(byUs).Rename(byThem);
 
@@ -75,8 +75,10 @@ internal static class BettererResultsMerge
     private static BettererIssues MergeFiles(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
     {
         var (a, b, o) = (ByFile(ours), ByFile(theirs), ByFile(origin));
-        return new BettererIssues(ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct(StringComparer.OrdinalIgnoreCase)
-            .SelectMany(file => MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]])));
+        return new BettererIssues(
+            from file in ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct(StringComparer.OrdinalIgnoreCase)
+            from issue in MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]])
+            select issue with { File = file });
 
         static ILookup<string?, BettererIssue> ByFile(BettererIssues? issues) =>
             (issues?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);
@@ -105,8 +107,10 @@ internal static class BettererResultsMerge
     }
 
     private static bool AreEqual(BettererResult? left, BettererResult? right) =>
-        (left, right) is (BettererIssues a, BettererIssues b) ? a.All.Select(Place).SequenceEqual(b.All.Select(Place)) : left?.ToString() == right?.ToString();
+        (left, right) is (BettererIssues a, BettererIssues b)
+            ? a.All.Select(issue => (issue.File, Place(issue))).SequenceEqual(b.All.Select(issue => (issue.File, Place(issue))))
+            : left?.ToString() == right?.ToString();
 
     // The text and not the issue itself, because an older version of the file can have the rule in the message.
-    private static (string?, int, int, string) Place(BettererIssue issue) => (issue.File, issue.Line, issue.Column, issue.Text);
+    private static (int, int, string) Place(BettererIssue issue) => (issue.Line, issue.Column, issue.Text);
 }

@@ -64,19 +64,31 @@ public sealed class BettererRenamesTests : TestInDirectory
 
     // Comparing 5000 files with 5000 others takes a quarter of a minute and gigabytes of memory. A common path is faster.
     [Theory]
-    [InlineData("src/File{0}.cs", "lib/File{0}.cs", 5000)]
-    [InlineData("src/{0}/Index.cs", "lib/{0}/Index.cs", 5000)]
-    [InlineData("src/Old{0}.cs", "src/New{0}.cs", 200)] // Each of these has been compared with 5000 others.
-    public void ManyFiles_CanMove_ButOnlySomeAreRecognizedByTheirIssues(string before, string now, int expected)
+    [InlineData("src/File{0}.cs", "lib/File{0}.cs", 3, 5000)]
+    [InlineData("src/{0}/Index.cs", "lib/{0}/Index.cs", 3, 5000)]
+    [InlineData("src/{0}/Index.cs", "lib/{0}/Index.cs", 2, 5000)] // One of three issues is fixed in every file.
+    [InlineData("src/Old{0}.cs", "src/New{0}.cs", 3, 200)] // Each of these has been compared with 5000 others.
+    public void ManyFiles_CanMove_ButOnlySomeAreRecognizedByTheirIssues(string before, string now, int issuesNow, int expected)
     {
-        var renames = BettererRenames.Find(Of(before), Of(now));
+        var renames = BettererRenames.Find(Of(before, 3), Of(now, issuesNow));
 
         Assert.Equal(expected, renames.Count);
         Assert.All(renames, rename => Assert.Equal(string.Concat(rename.Key.Where(char.IsDigit)), string.Concat(rename.Value.Where(char.IsDigit))));
 
         // The number is also the line, so that the files differ. In a folder that was moved, only the path tells them apart.
-        static BettererIssues Of(string path) => new(Enumerable.Range(0, 5000).Select(index =>
-            new BettererIssue("x") { File = string.Format(path, index), Line = path.Contains("Index") ? 1 : index }));
+        static BettererIssues Of(string path, int issues) => new(
+            from index in Enumerable.Range(0, 5000)
+            from _ in Enumerable.Range(0, issues)
+            select new BettererIssue("x") { File = string.Format(path, index), Line = path.Contains("Index") ? 1 : index });
+    }
+
+    [Fact]
+    public void RenamedFile_IsRecognized_WhenABigFolderWasMovedAtTheSameTime()
+    {
+        static BettererIssues Of(string folder, string name) =>
+            Issues($"{string.Join(' ', Enumerable.Range(0, 5000).Select(index => $"{folder}/{index}.cs:1"))} {folder}/{name}:1");
+
+        Assert.Equal("lib/new.cs", BettererRenames.Find(Of("src", "old.cs"), Of("lib", "new.cs"))["src/old.cs"]);
     }
 
     [Fact]
@@ -93,17 +105,18 @@ public sealed class BettererRenamesTests : TestInDirectory
     [Theory]
     [InlineData(null, "Same")]
     [InlineData(2.0, "Complete")]
-    public async Task RenamedFile_Passes_AndIsRecorded_BecauseAnotherOneCanGetTheOldName(double? goal, string status)
+    [InlineData(1.0, "Expired")]
+    public async Task RenamedFile_IsTheSame_AndIsRecorded_BecauseAnotherOneCanGetTheOldName(double? goal, string status)
     {
         Write("src/Order.cs", "TODO\nTODO");
-        var test = BettererRegexTest.Create("t", "TODO", ["src/**/*.cs"]) with { Goal = goal };
+        var test = BettererRegexTest.Create("t", "TODO", ["src/**/*.cs"]) with { Goal = goal, Deadline = goal is null ? null : new(2001, 2, 3) };
         await RunAsync(test);
 
         // In C#, the namespace changes with the folder, which can also move the lines.
         File.Delete(PathOf("src/Order.cs"));
         Write("src/Orders/PurchaseOrder.cs", "\nTODO\nTODO");
         var onCi = await RunAsync(test, isReadOnly: true);
-        Assert.Equal((status, null, false), (onCi.Status.ToString(), onCi.Reason, onCi.IsOutOfDate));
+        Assert.Equal((status, false), (onCi.Status.ToString(), onCi.IsOutOfDate));
         Assert.Equal(["src/Order.cs:1:1 TODO", "src/Order.cs:2:1 TODO"], RecordedIssues);
 
         Assert.Equal(status, (await RunAsync(test)).Status.ToString());
@@ -113,19 +126,20 @@ public sealed class BettererRenamesTests : TestInDirectory
         Assert.Equal(status, (await RunAsync(test, isReadOnly: true)).Status.ToString());
     }
 
-    [Fact]
-    public async Task NewIssueInARenamedFile_IsTheOnlyNewOne_AndNothingIsRecorded()
+    [Theory]
+    [InlineData("TODO\nTODO\n\n\nTODO", null, "got worse: 1 new issue(s)", "Price.cs:5:1 TODO")]
+    [InlineData("TODO\nTODO", 1.0, "is over budget: 2 issue(s) instead of at most 1", "")]
+    public async Task RenamedFile_IsNotRecorded_IfSomethingIsWorse(string content, double? budget, string reason, string newIssues)
     {
         Write("Order.cs", "TODO\nTODO");
         var test = BettererRegexTest.Create("t", "TODO", ["*.cs"]);
         await RunAsync(test);
 
         File.Delete(PathOf("Order.cs"));
-        Write("Price.cs", "TODO\nTODO\n\n\nTODO");
+        Write("Price.cs", content);
 
-        var run = await RunAsync(test);
-        Assert.Equal("got worse: 1 new issue(s)", run.Reason);
-        Assert.Equal("Price.cs:5:1 TODO", Assert.Single(run.NewIssues).ToString());
+        var run = await RunAsync(test with { Budget = budget });
+        Assert.Equal((reason, newIssues), (run.Reason, string.Join(", ", run.NewIssues)));
         Assert.Equal(["Order.cs:1:1 TODO", "Order.cs:2:1 TODO"], RecordedIssues);
     }
 

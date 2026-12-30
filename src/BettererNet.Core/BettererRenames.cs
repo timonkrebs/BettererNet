@@ -21,19 +21,21 @@ internal static class BettererRenames
         var added = current.Where(file => !old.Contains(file.Key) && exists?.Invoke(file.Key) != false).Select(file => new IssuesOfFile(file)).ToHashSet();
         var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        // A big folder that was moved can have too many files to compare each with every other one, but their paths still end
-        // the same. The longest ends come first, because there can be an Index.cshtml in every folder.
-        for (var length = 10; length > 0; length--)
-        {
-            Match(WithSameEnd(length), minSimilarity: 1);
-        }
-
+        MatchPaths(minSimilarity: 1);
         Match(gone.SelectMany(_ => added, (from, to) => (from, to)), minSimilarity: 0.5);
-        Match(WithSameEnd(1), minSimilarity: 0);
+        MatchPaths(minSimilarity: 0);
         return renames;
 
-        IEnumerable<(IssuesOfFile From, IssuesOfFile To)> WithSameEnd(int length) =>
-            gone.Join(added, file => file.EndOfPath(length), file => file.EndOfPath(length), (from, to) => (from, to), StringComparer.OrdinalIgnoreCase);
+        // A big folder that was moved can have too many files to compare each with every other one, but their paths still end
+        // the same. The longest ends come first, because there can be an Index.cshtml in every folder.
+        void MatchPaths(double minSimilarity)
+        {
+            for (var length = 10; length > 0; length--)
+            {
+                var pairs = gone.Join(added, file => file.EndOfPath(length), file => file.EndOfPath(length), (from, to) => (from, to), StringComparer.OrdinalIgnoreCase);
+                Match(pairs, minSimilarity);
+            }
+        }
 
         // The most similar files first. Of those, the ones whose paths end the same, and then the ones with the most issues at
         // the same place.

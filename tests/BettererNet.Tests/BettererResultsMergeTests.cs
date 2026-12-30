@@ -88,11 +88,6 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         "x/a.cs:1 TODO, x/a.cs:5 TODO, x/a.cs:9 TODO, c.cs:1 TODO",
         "a.cs:1 TODO, a.cs:5 TODO, b.cs:1 TODO, b.cs:7 HACK",
         "c.cs:1 TODO, c.cs:7 HACK, x/a.cs:1 TODO, x/a.cs:5 TODO")]
-    [InlineData( // one side only changed upper and lower case
-        "src/a.cs:1 TODO, src/a.cs:5 TODO, src/a.cs:9 TODO",
-        "Src/a.cs:1 TODO, Src/a.cs:5 TODO, Src/a.cs:9 TODO",
-        "src/a.cs:1 TODO, src/a.cs:5 TODO",
-        "Src/a.cs:1 TODO, Src/a.cs:5 TODO")]
     [InlineData( // both recorded the new name
         "a.cs:1 TODO, a.cs:5 TODO, a.cs:9 TODO",
         "b.cs:1 TODO, b.cs:5 TODO, b.cs:9 TODO",
@@ -128,16 +123,23 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         static IEnumerable<string> WithoutPositions(IEnumerable<BettererIssue> issues) => issues.Select(issue => $"{issue.File} {issue.Text}").Order();
     }
 
-    // Git asks somebody to choose a name. Whichever it is, the next run recognizes the file.
-    [Fact]
-    public void FileThatBothBranchesRenamed_LosesWhatEitherSideFixed()
+    // Git asks somebody to choose a name if both branches renamed a file. Whichever it is, the next run recognizes the file.
+    [Theory]
+    [InlineData("b.cs", "c.cs")]
+    [InlineData("A.cs", "a.cs")]
+    [InlineData("A.cs", "a.CS")]
+    public void FileWithTwoNames_LosesWhatEitherSideFixed_AndKeepsWhatWasAdded_WithTheNameInOurs(string ours, string theirs)
     {
-        var origin = new Dictionary<string, BettererResult> { ["t"] = Issues("a.cs:1 TODO, a.cs:5 FIXME, a.cs:9 HACK") };
-        var ours = new Dictionary<string, BettererResult> { ["t"] = Issues("b.cs:1 TODO, b.cs:5 FIXME") };
-        var theirs = new Dictionary<string, BettererResult> { ["t"] = Issues("c.cs:4 FIXME, c.cs:8 HACK") };
+        const string origin = "a.cs:1 TODO, a.cs:5 FIXME, a.cs:9 HACK";
+        var (left, right) = ($"{ours}:1 TODO, {ours}:5 FIXME, {ours}:12 XXX", $"{theirs}:4 FIXME, {theirs}:8 HACK, {theirs}:12 XXX, {theirs}:20 NOTE");
 
-        Assert.Equal("b.cs:4 FIXME", Assert.Single(((BettererIssues)BettererResultsMerge.Merge(ours, theirs, origin)["t"]).All).ToString());
-        Assert.Equal("c.cs:4 FIXME", Assert.Single(((BettererIssues)BettererResultsMerge.Merge(theirs, ours, origin)["t"]).All).ToString());
+        Assert.Equal([$"{ours}:4 FIXME", $"{ours}:12 XXX", $"{ours}:20 NOTE"], Merge(left, right));
+        Assert.Equal([$"{theirs}:4 FIXME", $"{theirs}:12 XXX", $"{theirs}:20 NOTE"], Merge(right, left));
+
+        static IEnumerable<string> Merge(string ours, string theirs) =>
+            ((BettererIssues)BettererResultsMerge.Merge(Results(ours), Results(theirs), Results(origin))["t"]).All.Select(issue => issue.ToString());
+
+        static Dictionary<string, BettererResult> Results(string issues) => new() { ["t"] = Issues(issues) };
     }
 
     private static BettererIssues Issues(string issues) => new(
