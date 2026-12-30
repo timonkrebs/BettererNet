@@ -83,6 +83,21 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         "a.cs:1 TODO",
         "b.cs:1 TODO",
         "b.cs:1 TODO")]
+    [InlineData( // one side renamed a file, and the other one fixed an issue in it, or added one
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:9 TODO, b.cs:1 TODO",
+        "x/a.cs:1 TODO, x/a.cs:5 TODO, x/a.cs:9 TODO, c.cs:1 TODO",
+        "a.cs:1 TODO, a.cs:5 TODO, b.cs:1 TODO, b.cs:7 HACK",
+        "c.cs:1 TODO, c.cs:7 HACK, x/a.cs:1 TODO, x/a.cs:5 TODO")]
+    [InlineData( // one side only changed upper and lower case
+        "src/a.cs:1 TODO, src/a.cs:5 TODO, src/a.cs:9 TODO",
+        "Src/a.cs:1 TODO, Src/a.cs:5 TODO, Src/a.cs:9 TODO",
+        "src/a.cs:1 TODO, src/a.cs:5 TODO",
+        "Src/a.cs:1 TODO, Src/a.cs:5 TODO")]
+    [InlineData( // both recorded the new name
+        "a.cs:1 TODO, a.cs:5 TODO, a.cs:9 TODO",
+        "b.cs:1 TODO, b.cs:5 TODO, b.cs:9 TODO",
+        "b.cs:1 TODO, b.cs:5 TODO",
+        "b.cs:1 TODO, b.cs:5 TODO")]
     [InlineData( // names
         "App.A, App.B, App.C",
         "App.B, App.C, App.X",

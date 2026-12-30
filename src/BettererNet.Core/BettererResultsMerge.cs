@@ -58,11 +58,19 @@ internal static class BettererResultsMerge
 
     private static IEnumerable<BettererIssue> MergeIssues(BettererIssues ours, BettererIssues theirs, BettererIssues? origin)
     {
+        // One branch can have fixed something in a file that the other one renamed.
+        if (origin is not null)
+        {
+            var (byUs, byThem) = (BettererRenames.Find(origin, ours), BettererRenames.Find(origin, theirs));
+            (ours, theirs, origin) = (ours.Rename(byThem), theirs.Rename(byUs), origin.Rename(byUs).Rename(byThem));
+        }
+
         var (a, b, o) = (ByFile(ours), ByFile(theirs), ByFile(origin));
-        return ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct()
+        return ours.All.Concat(theirs.All).Select(issue => issue.File).Distinct(StringComparer.OrdinalIgnoreCase)
             .SelectMany(file => MergeFile([.. a[file]], [.. b[file]], origin is null ? null : [.. o[file]]));
 
-        static ILookup<string?, BettererIssue> ByFile(BettererIssues? issues) => (issues?.All ?? []).ToLookup(issue => issue.File);
+        static ILookup<string?, BettererIssue> ByFile(BettererIssues? issues) =>
+            (issues?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<BettererIssue> MergeFile(List<BettererIssue> ours, List<BettererIssue> theirs, List<BettererIssue>? origin)

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Renamed files:** if you move or rename a file, its issues are not new any more. `betterernet start` records the new
+  name, but `betterernet ci` also passes without that. `betterernet merge` applies what one branch fixed in a file that
+  the other one renamed. The [documentation](DOCUMENTATION.md#how-it-works) says how a file is recognized.
+- **Upper and lower case** do not matter any more when names of files are compared. After somebody changed only that, a
+  folder can keep its old name on some Windows machines, and all of its issues were new there.
+
 ## [0.5.0-alpha] - 2026-12-30
 
 The command line and the test projects use the same engine now, there is one way to write a test, and tests in C# run

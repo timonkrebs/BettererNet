@@ -26,7 +26,12 @@ A test measures something. Its result is a list of issues, or a number. What it 
 So a team can agree on a rule today and get there one change at a time, without a branch that lives for months.
 
 An issue is recognized by its file, its rule and its message, so it can move within the file. A new issue fails the run,
-however many others were fixed at the same time. If you rename a file, its issues are new. Accept them with `--update`.
+however many others were fixed at the same time.
+
+You can also move and rename files. If a file is gone and a new one has the same issues, BettererNet takes it for the
+same file. At least half of them have to match, or one if only the folder is another one. The next run records the new
+name, but `betterernet ci` passes without that, too. Issues are still new if you move only a part of the code to another
+file, or if their message names something that you renamed, such as a class. Accept them with `--update`.
 
 ## Packages
 
@@ -359,8 +364,8 @@ new BettererTest("No long files", context =>
 - Always write a lambda, such as `_ => CountTodos()`, or `async _ => await CountOpenBugsAsync()` for asynchronous work.
   The name of the method alone does not fit.
 - An issue has a message, and optionally `File`, `Line`, `Column`, `Rule` and `Level`. The file, the rule and the message
-  tell issues apart. So leave out of the message what changes from run to run, such as the current number of lines.
-  Otherwise, every change is a new issue.
+  tell issues apart. So leave out of the message what can change, such as the current number of lines or the name of the
+  file. Otherwise, every change is a new issue.
 
 ## When a run fails
 
@@ -368,8 +373,8 @@ new BettererTest("No long files", context =>
 |---|---|---|
 | `new` | Nothing was recorded for this test yet. | yes |
 | `better` | There are fewer issues, or the number improved. | yes |
-| `same` | Nothing changed, except for the position of issues. | |
-| `complete` | The goal is met. | if it is new or better |
+| `same` | Nothing changed, except for where the issues are. | if a file has a new name |
+| `complete` | The goal is met. | if it is new or better, or a file has a new name |
 | `updated` | It is worse, but `--update` accepts that. | yes |
 | `worse` | **Fails.** There is a new issue, the number got worse, or it is over budget. | |
 | `expired` | **Fails.** The goal is not met, but the deadline is over. | if it is new or better |
@@ -403,8 +408,8 @@ line, so changes are easy to review:
 }
 ```
 
-A run only changes the file if something is new or better, so the recorded lines can be older than your code. That does
-not matter for the comparison. `--update` brings them up to date.
+A run only changes the file if something is new or better, or if one of your files has a new name. So the recorded lines
+can be older than your code. That does not matter for the comparison. `--update` brings them up to date.
 
 If you rename a test, rename its entry in the file, too, or its issues are new. If you delete a test, delete its entry.
 
@@ -457,6 +462,7 @@ there.
 
 For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
+- If one branch renamed a file, what the other one fixed or added in it counts for the new name.
 - Of two numbers, the one that is further from the base wins, or the base if they moved in opposite directions.
 - Without a base, `betterernet merge <ours> <theirs>` keeps the issues that both have, and the smaller number.
 - Of several equal issues in a file, the closest line decides which one a branch fixed. That can be wrong. Then
