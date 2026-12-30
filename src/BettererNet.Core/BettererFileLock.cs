@@ -5,8 +5,8 @@ using System.Text;
 namespace BettererNet;
 
 /// <summary>
-/// Lets one thread at a time use a results file, in all processes of the user: `dotnet test` runs the target
-/// frameworks of a project in parallel, and test projects can share a file.
+/// Lets one thread at a time use a results file, in all processes of the user on a machine or in a container: `dotnet test`
+/// runs the target frameworks of a project in parallel, and test projects can share a file.
 /// </summary>
 internal static class BettererFileLock
 {
@@ -20,7 +20,11 @@ internal static class BettererFileLock
     {
         lock (InThisProcess.GetOrAdd(path, _ => new()))
         {
-            using var mutex = Enter($"BettererNet-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..32]}");
+            // .NET keeps such a mutex in the home directory and knows its owner by the process ID. Machines and containers that
+            // share this directory use the same IDs, and then .NET crashes or hangs. So each of them has a mutex of its own.
+            var container = new FileInfo("/proc/self/ns/pid").LinkTarget; // only exists on Linux
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName} {container} {path}"));
+            using var mutex = Enter($"BettererNet-{Convert.ToHexString(hash)[..32]}");
             try
             {
                 return action();
@@ -50,9 +54,9 @@ internal static class BettererFileLock
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or TypeInitializationException)
         {
-            // .NET keeps such a mutex in the home directory, which a container may not have. (.NET 11 throws a
-            // TypeInitializationException then, .NET 10 one of the others.) Go on without it: progress that two processes at
-            // the same time would lose shows as out of date in the next run.
+            // A container may not have a home directory. (.NET 11 throws a TypeInitializationException then, .NET 10 one of
+            // the others.) Go on without the mutex: progress that two processes at the same time would lose shows as out of
+            // date in the next run.
             return null;
         }
     }

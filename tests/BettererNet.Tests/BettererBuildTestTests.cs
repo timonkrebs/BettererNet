@@ -346,7 +346,16 @@ public sealed class BettererBuildTestTests : TestInDirectory
         {
             WorkingDirectory = Root,
             RedirectStandardOutput = true,
-            Environment = { ["DOTNET_CLI_UI_LANGUAGE"] = "de", ["PreferredUILang"] = "de", ["MSBUILDTERMINALLOGGER"] = "on" },
+            Environment =
+            {
+                ["DOTNET_CLI_UI_LANGUAGE"] = "de",
+                ["PreferredUILang"] = "de",
+                ["MSBUILDTERMINALLOGGER"] = "on",
+                ["DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION"] = "1",
+                ["FORCE_COLOR"] = "1", // for SDK 11, if no process of another build is reused
+                ["MSBUILDDISABLENODEREUSE"] = "1",
+                ["TERM"] = "xterm",
+            },
         })!;
         var output = await tool.StandardOutput.ReadToEndAsync();
         await tool.WaitForExitAsync();

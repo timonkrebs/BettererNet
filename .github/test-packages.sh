@@ -62,3 +62,7 @@ dotnet tests/betterer.cs -- ci
 
 echo 'public interface Customer;' > app/Customer.cs
 fails dotnet tests/betterer.cs -- ci
+
+# Without a file for .NET 9, NuGet refuses the package there. Otherwise, only the compiler would complain.
+sed 's/net10.0/net9.0/' app/App.csproj > app/Old.csproj
+(dotnet add app/Old.csproj package BettererNet.Core --version 0.0.0-ci || true) | grep NU1202

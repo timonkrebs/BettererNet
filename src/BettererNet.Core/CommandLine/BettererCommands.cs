@@ -287,8 +287,8 @@ internal sealed class BettererCommands(
     // A filter that starts with ! leaves out what it matches.
     private static List<T> Filter<T>(IEnumerable<T> items, Func<T, string> nameOf, IReadOnlyList<string> filters)
     {
-        var wanted = filters.Where(filter => !filter.StartsWith('!')).Select(filter => new Regex(filter)).ToList();
-        var unwanted = filters.Where(filter => filter.StartsWith('!')).Select(filter => new Regex(filter[1..])).ToList();
+        var wanted = filters.Where(filter => !filter.StartsWith('!')).Select(filter => new Regex(filter, RegexOptions.CultureInvariant)).ToList();
+        var unwanted = filters.Where(filter => filter.StartsWith('!')).Select(filter => new Regex(filter[1..], RegexOptions.CultureInvariant)).ToList();
         var matches = items
             .Where(item => wanted.Count == 0 || wanted.Exists(filter => filter.IsMatch(nameOf(item))))
             .Where(item => !unwanted.Exists(filter => filter.IsMatch(nameOf(item))))

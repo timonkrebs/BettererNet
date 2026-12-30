@@ -23,6 +23,7 @@ public sealed record BettererTest
     {
     }
 
+#nullable disable annotations // so that every kind of lambda can return names that may be null, such as `Type.FullName`
     /// <summary>Create a test that finds names, for example of types that break a rule. It fails as soon as there is a new one.</summary>
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>
     /// <param name="find">Returns the current names. The same name counts once, and the full path of a file becomes a relative one.</param>
@@ -40,6 +41,7 @@ public sealed record BettererTest
             .Distinct())
     {
     }
+#nullable restore annotations
 
     /// <summary>Create a test that measures a number. It fails when the number goes up, or down with <see cref="BiggerIsBetter"/>.</summary>
     /// <param name="name">The name of the test. Its result is recorded under this name.</param>

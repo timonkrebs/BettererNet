@@ -92,7 +92,8 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             RedirectStandardError = true,
             ArgumentList =
             {
-                "build", Project, "--nologo", "--verbosity", "quiet", "--consoleLoggerParameters:ErrorsOnly;NoSummary",
+                "build", Project, "--nologo", "--verbosity", "quiet",
+                "--consoleLoggerParameters:ErrorsOnly;NoSummary;DisableConsoleColor",
                 $"--property:CustomAfterDirectoryBuildTargets={Escape(targets)}",
                 $"--property:BettererReports={Escape(reports)}",
             },
@@ -106,8 +107,12 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
 
         // The messages are part of the baseline, so they must not depend on the language of the machine.
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
-        startInfo.Environment["PreferredUILang"] = "en"; // `dotnet` sets it for a local tool or a script, and would not replace it
-        startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off"; // colors the errors
+
+        // `dotnet` uses this one to hand the language on to the compilers, and keeps it if it exists, as in a local tool or a
+        // script. So it has to go. With `en`, a project would not build in the invariant mode, which knows no languages.
+        startInfo.Environment.Remove("PreferredUILang");
+
+        startInfo.Environment["MSBUILDTERMINALLOGGER"] = "off"; // it always colors the errors
 
         // `dotnet test` sets this. It makes MSBuild hand its output on to the processes that it leaves running for
         // the next build, and then waiting for the end of that output takes many minutes.

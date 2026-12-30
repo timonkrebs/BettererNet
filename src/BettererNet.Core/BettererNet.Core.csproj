@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="buildTransitive/BettererNet.Core.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="buildTransitive/BettererNet.Core.props" Pack="true" PackagePath="buildTransitive/$(TargetFramework)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -48,7 +48,7 @@ On a CI system, run `betterernet ci`. It records nothing, and also fails if some
 
 ## In a test project
 
-The same works with xUnit, NUnit, MSTest, TUnit and every other test framework:
+The same works with xUnit, NUnit, MSTest, TUnit and every other test framework, in a project for .NET 10 or newer:
 
 ```bash
 dotnet add package BettererNet.Core --prerelease
