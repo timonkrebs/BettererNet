@@ -204,6 +204,8 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
 - Use the same SDK on every machine, because a newer one can report more. A `global.json` pins it. The test needs at
   least SDK 7.0.400.
 - Files from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
+- Do not go through a symbolic link with `--config` or the path of a script. The compiler reports the real path, so
+  every issue would count as new.
 - F#, Razor views without the source generator (as before .NET 6), and the warnings of NuGet, MSBuild and the SDK, such as
   `NU1903`, are not covered.
 - Do not run it inside of `dotnet test`. The files that it wants to write can be in use there. Use the command line or
@@ -488,10 +490,9 @@ There are also reports in files, together with any reporter:
 
 **A test fails on a new clone, although nobody changed anything.** Usually the results depend on the machine, such as on
 the version of the SDK. Pin it with a `global.json`. The messages in a report can also be in the language of the
-machine. For English ones, set `<PreferredUILang>en-US</PreferredUILang>` in the projects with an `ErrorLog`, and run
-`dotnet format` with the environment variable `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`. Do that on every machine,
-because the variable also changes the order of some imports, such as `My_App` and `MyApp`. But set it only for this
-command. A build with it leaves out translated resources, and the compiler does not know `en-US` then.
+machine. For English ones, set `<PreferredUILang>en-US</PreferredUILang>` in the projects with an `ErrorLog`. On Linux,
+run `dotnet format` with the environment variable `LC_ALL=en_US.UTF-8`. Elsewhere, it uses the language of the system.
+A [build test](#build-warnings) always reports in English.
 
 **`betterernet ci` fails although nothing got worse.** The results file is out of date: something is better or new, and
 nobody has committed that. Run `betterernet start` and commit the file.
