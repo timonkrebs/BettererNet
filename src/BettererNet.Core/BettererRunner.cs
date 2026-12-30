@@ -75,8 +75,14 @@ internal static class BettererRunner
         return BettererFileLock.Run(resultsPath, () =>
         {
             var results = BettererResultsFile.Read(resultsPath);
-            var run = BettererJudge.Judge(test, result, results.GetValueOrDefault(test.Name), options);
-            if (run.ShouldRecord && !options.IsReadOnly)
+            var recorded = results.GetValueOrDefault(test.Name);
+            var baseline = FollowRenames(recorded, result, context);
+            var run = BettererJudge.Judge(test, result, baseline, options);
+
+            // Another file can get an old name later, so a run that passes also records the new ones. Without that, a
+            // read-only run still passes.
+            var hasNewNames = baseline != recorded && !run.IsFailure;
+            if ((run.ShouldRecord || hasNewNames) && !options.IsReadOnly)
             {
                 results[test.Name] = result;
                 BettererResultsFile.Write(resultsPath, results);
@@ -85,6 +91,13 @@ internal static class BettererRunner
             return run;
         });
     }
+
+    // The recorded result, with the names that its files have now.
+    private static BettererResult? FollowRenames(BettererResult? recorded, BettererResult result, BettererRunContext context) =>
+        (recorded, result) is (BettererIssues before, BettererIssues now)
+        && BettererRenames.Find(before, now, file => File.Exists(Path.Combine(context.BaseDirectory, file))) is { Count: > 0 } renames
+            ? before.Rename(renames)
+            : recorded;
 
     private static BettererResult NameFilesPortably(BettererResult result, BettererRunContext context) => result is BettererIssues issues
         ? new BettererIssues(issues.All.Select(issue => issue.File is null ? issue : issue with { File = context.MakePortable(issue.File) }))

@@ -9,7 +9,7 @@ internal enum BettererRunStatus
     /// <summary>The result is better than the recorded one.</summary>
     Better,
 
-    /// <summary>Nothing changed, except for the position of issues.</summary>
+    /// <summary>Nothing changed, except for where the issues are.</summary>
     Same,
 
     /// <summary>The result is worse than the recorded one, or over budget.</summary>

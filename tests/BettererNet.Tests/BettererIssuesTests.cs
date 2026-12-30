@@ -11,6 +11,7 @@ public sealed class BettererIssuesTests
         { Known with { Line = 50 }, false },
         { Known with { Column = 5 }, false }, // the code was indented
         { Known with { Level = "error" }, false },
+        { Known with { File = "a.CS" }, false }, // On Windows, only some machines may see that somebody changed this.
         { new("CS1: x") { File = "A.cs", Line = 14, Column = 20 }, false }, // as version 2 of the results file has it
         { Known with { Message = "y" }, true },
         { Known with { Rule = "CS2" }, true },

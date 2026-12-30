@@ -44,16 +44,22 @@ internal sealed class BettererIssues(IEnumerable<BettererIssue> issues) : Better
     /// <inheritdoc />
     public override string ToString() => $"{All.Count} issue(s)";
 
+    /// <summary>The same issues, in files that have other names now.</summary>
+    /// <param name="files">The new names by the old ones.</param>
+    internal BettererIssues Rename(IReadOnlyDictionary<string, string> files) =>
+        new(All.Select(issue => issue.File is not null && files.TryGetValue(issue.File, out var name) ? issue with { File = name } : issue));
+
     /// <summary>
     /// The issues that <paramref name="baseline"/> does not have. An issue can move within its file. Of several equal ones
     /// in a file, those on the closest lines are taken for the known ones.
     /// </summary>
     internal IReadOnlyList<BettererIssue> NewSince(BettererIssues? baseline)
     {
-        var known = (baseline?.All ?? []).ToLookup(issue => issue.File, StringComparer.Ordinal);
+        // After somebody changed only upper and lower case, a folder can keep its old name on some Windows machines.
+        var known = (baseline?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);
         return
         [
-            .. All.GroupBy(issue => issue.File, StringComparer.Ordinal).SelectMany(file =>
+            .. All.GroupBy(issue => issue.File, StringComparer.OrdinalIgnoreCase).SelectMany(file =>
             {
                 var current = file.ToList();
                 var (_, toKnown) = BettererPairing.Pair([.. known[file.Key]], current);
