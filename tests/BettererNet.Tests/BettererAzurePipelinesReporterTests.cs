@@ -21,7 +21,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
             ##vso[task.logissue type=error;]Betterer: Layers did not meet its goal of 0 by 2020-01-31: 2 issue(s)
             ##vso[task.logissue type=error;]Betterer (Layers): App.Price
             ##vso[task.logissue type=error;]Betterer: Hits per line failed: NaN cannot be compared with other numbers.
-            """);
+            """, start: "##");
     }
 
     [Theory]
@@ -33,19 +33,24 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
 
         await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, temporaryDirectory), [new("Good", _ => 1)], isReadOnly: true);
 
-        AssertOutput(
-            "##vso[task.logissue type=error;]Betterer: The results file is out of date for 1 test(s): Good. " +
-            "Run `betterernet start` and commit the updated results file.");
+        AssertOutput("""
+              [better] Good: 2 -> 1
+            FAILED: 1 test(s), 1 better.
+            ##vso[task.logissue type=error;]Betterer: The results file is out of date for 1 test(s): Good. Run `betterernet start` and commit the updated results file.
+            """);
     }
 
     [Fact]
-    public async Task OutsideOfAzurePipelines_APassingRunWritesNothing()
+    public async Task OutsideOfAzurePipelines_APassingRunOnlySaysOk()
     {
         await RunAsync(new BettererTest("Warnings", _ => 3));
 
         await ReportAsync(Reporter, [new("Warnings", _ => 3)], isReadOnly: true);
 
-        AssertOutput(string.Empty);
+        AssertOutput("""
+              [same] Warnings: 3
+            OK: 1 test(s), 1 same.
+            """);
     }
 
     [Fact]
@@ -54,7 +59,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
         var suite = await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, Root), [new("Warnings", _ => 3)]);
 
         const string Command = "##vso[task.addattachment type=Distributedtask.Core.Summary;name=Betterer;]";
-        var line = Output.ToString().TrimEnd();
+        var line = ListLines()[^1];
         Assert.StartsWith(Command, line);
 
         // The agent uploads the file later, so it has to stay, also when the job runs another command.
@@ -67,7 +72,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     {
         await ReportAsync(new BettererAzurePipelinesReporter(Output, Root, PathOf("missing")), [new("Coverage", _ => 3)]);
 
-        Assert.StartsWith("##vso[task.logissue type=warning;]Betterer: Cannot write the summary. ", Output.ToString());
+        Assert.StartsWith("##vso[task.logissue type=warning;]Betterer: Cannot write the summary. ", ListLines()[^1]);
     }
 
     [Fact]
@@ -78,7 +83,7 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
         await ReportAsync(Reporter, [new("100% [x];", _ => [new("100%; [x]\r\ny") { File = "a;b]c%d.cs", Line = 1, Column = 2 }])]);
 
         // Only the properties end at a semicolon or a bracket, not the message.
-        AssertOutput("##vso[task.logissue type=error;sourcepath=a%3Bb%5Dc%AZP25d.cs;linenumber=1;columnnumber=2;]Betterer (100%AZP25 [x];): 100%AZP25; [x]%0D%0Ay");
+        AssertOutput("##vso[task.logissue type=error;sourcepath=a%3Bb%5Dc%AZP25d.cs;linenumber=1;columnnumber=2;]Betterer (100%AZP25 [x];): 100%AZP25; [x]%0D%0Ay", start: "##");
     }
 
     [Fact]
@@ -96,6 +101,6 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
             ##vso[task.logissue type=error;]Betterer (T): no file
             ##vso[task.logissue type=error;sourcepath=tool/A.cs;]Betterer (T): no line
             ##vso[task.logissue type=error;sourcepath=tool/A.cs;linenumber=7;]Betterer (T): no column
-            """);
+            """, start: "##");
     }
 }

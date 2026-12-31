@@ -99,7 +99,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
                 "build", Project, "--nologo", "--verbosity", "quiet",
                 "--consoleLoggerParameters:ErrorsOnly;NoSummary;DisableConsoleColor",
                 $"--property:CustomAfterDirectoryBuildTargets={Escape(targets)}",
-                $"--property:BettererReports={Escape(reports)}",
+                $"--property:BettererReports={Escape(reports)}", // Projects may ask for it, as the documentation says.
             },
         };
 

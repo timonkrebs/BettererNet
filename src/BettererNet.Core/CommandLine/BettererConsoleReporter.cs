@@ -5,9 +5,7 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
 {
     public void ReportRun(BettererRunSummary run)
     {
-        var change = run.Result is null ? string.Empty : $": {DescribeChange(run)}";
-        var owner = run.Test.Owner is null ? string.Empty : $" (owner: {run.Test.Owner})";
-        output.WriteLine($"  [{NameOf(run.Status)}] {run.Test.Name}{change}{owner}");
+        output.WriteLine(Describe(run));
 
         // Where the function of a script failed. The errors of BettererNet itself say enough.
         var places = run.Error?.StackTrace?.Split(Environment.NewLine).Where(frame => frame.Contains(":line ") && !frame.Contains(" at BettererNet.")) ?? [];
@@ -19,12 +17,26 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
 
     public void ReportSuite(BettererSuiteSummary suite)
     {
-        var counts = suite.Runs.CountBy(run => run.Status).OrderBy(count => count.Key).Select(count => $"{count.Value} {NameOf(count.Key)}");
-        output.WriteLine($"{(suite.IsFailure ? "FAILED" : "OK")}: {suite.Runs.Count} test(s), {string.Join(", ", counts)}.");
+        output.WriteLine(Describe(suite));
         if (suite.GetOutOfDateMessage() is { } message)
         {
             output.WriteLine(message);
         }
+    }
+
+    /// <summary>The line for a test, which the reporters for CI systems write too.</summary>
+    internal static string Describe(BettererRunSummary run)
+    {
+        var change = run.Result is null ? string.Empty : $": {DescribeChange(run)}";
+        var owner = run.Test.Owner is null ? string.Empty : $" (owner: {run.Test.Owner})";
+        return $"  [{NameOf(run.Status)}] {run.Test.Name}{change}{owner}";
+    }
+
+    /// <summary>The summary, which the reporters for CI systems write too.</summary>
+    internal static string Describe(BettererSuiteSummary suite)
+    {
+        var counts = suite.Runs.CountBy(run => run.Status).OrderBy(count => count.Key).Select(count => $"{count.Value} {NameOf(count.Key)}");
+        return $"{(suite.IsFailure ? "FAILED" : "OK")}: {suite.Runs.Count} test(s), {string.Join(", ", counts)}.";
     }
 
     internal static string NameOf(BettererRunStatus status) => status.ToString().ToLowerInvariant();

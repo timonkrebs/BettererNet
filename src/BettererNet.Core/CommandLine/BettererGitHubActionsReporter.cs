@@ -1,18 +1,23 @@
 namespace BettererNet;
 
 /// <summary>
-/// Writes errors for GitHub Actions, which shows them at their place in a pull request, and adds a summary to the page of the
-/// run.
+/// Writes a line for each test, and errors for GitHub Actions, which shows them at their place in a pull request. It also adds a
+/// summary to the page of the run.
 /// </summary>
 /// <param name="output">The log of the job.</param>
 /// <param name="baseDirectory">The directory in which the paths of the issues start.</param>
 /// <param name="summaryPath">The file for the summary, <c>$GITHUB_STEP_SUMMARY</c>.</param>
 internal sealed class BettererGitHubActionsReporter(TextWriter output, string baseDirectory, string? summaryPath) : IBettererReporter
 {
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, baseDirectory));
+    public void ReportRun(BettererRunSummary run)
+    {
+        output.WriteLine(BettererConsoleReporter.Describe(run));
+        Write(BettererCiError.Of(run, baseDirectory));
+    }
 
     public void ReportSuite(BettererSuiteSummary suite)
     {
+        output.WriteLine(BettererConsoleReporter.Describe(suite));
         Write(BettererCiError.Of(suite));
         if (string.IsNullOrEmpty(summaryPath))
         {

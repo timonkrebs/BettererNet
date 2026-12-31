@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Rules for a build test alone:** a project can ask for the property `BettererReports` to switch on rules only in the
+  build of BettererNet. The [documentation](DOCUMENTATION.md#build-warnings) shows how.
+
+### Changed
+
+- **Log of CI systems:** with `--reporter github` and `--reporter azure`, the log has a line for each test and one with
+  the result, as on the console. Until now, it was empty if everything was fine.
+
 ## [0.6.1-alpha] - 2026-12-31
 
 This version fixes two kinds of wrong results. To upgrade from 0.6.0, just update the tool and the packages. The API and
