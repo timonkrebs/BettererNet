@@ -268,6 +268,103 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(expected, error.Message);
     }
 
+    // No issues would pass for a perfect result, also if somebody switches a rule off later.
+    [Fact]
+    public async Task DiagnosticThatNobodyCanFind_FailsTheTest()
+    {
+        const string isOff = "is off in every project, so it finds nothing. Give it at least the severity 'suggestion'.";
+        const string ide = "The IDE rules need <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>.";
+        const string notNullable = "finds nothing, because no project has <Nullable>enable</Nullable>.";
+        Write("App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>
+            """);
+        Write("App/App.cs", "#nullable enable annotations\nclass App { string? Header => \"#pragma warning disable IDE1006\"; string[] Names => [\"MANIFEST\", \"MANAGEMENT_OF_THE_APPLICATION_NUMBER_1\", \"XY1\", \"XY1A2\"]; }");
+        Write("App/.editorconfig", """
+            [*.cs]
+            dotnet_diagnostic.CA1822.severity = silent
+            dotnet_diagnostic.CA2200.severity = none
+            dotnet_diagnostic.CA1501.severity = suggestion
+            dotnet_diagnostic.CA1505.severity = none
+            """);
+        await AssertReasonsAsync(new()
+        {
+            ["CA1822"] = $"'CA1822' {isOff}", // Header could be static, which only an editor would show.
+            ["CA2200"] = $"'CA2200' {isOff}",
+
+            // These two belong to the same analyzer as CA1501, which is on. The compiler describes them differently then.
+            ["CA1502"] = $"'CA1502' {isOff}", // by default
+            ["CA1505"] = $"'CA1505' {isOff}",
+            ["CA170*"] = $"'CA170*' {isOff}",
+            ["CA18O6 CA1822"] = $"No analyzer that runs knows 'CA18O6'. 'CA1822' {isOff}",
+            ["SYSLIB001"] = "No analyzer that runs knows 'SYSLIB001'.", // It is a part of SYSLIB0011,
+            ["SYSLIB103"] = "No analyzer that runs knows 'SYSLIB103'.", // and these two of SYSLIB1031.
+            ["YSLIB103*"] = "No analyzer that runs knows 'YSLIB103*'.",
+            ["MA*"] = "No analyzer that runs knows 'MA*'.", // App.cs contains texts that start like that,
+            ["XY1*"] = "No analyzer that runs knows 'XY1*'.",
+            ["IDE100*"] = $"No analyzer that runs knows 'IDE100*'. {ide}", // and one that mentions this ID.
+            ["nullable"] = $"'nullable' {notNullable}",
+            ["cs8602"] = $"'cs8602' {notNullable}",
+            ["cs8632 CS8669"] = null, // They are about code that does not enable it.
+        });
+
+        Write("App/App.cs", "class App { string? text; }"); // CS8632
+        Write("Directory.Build.props", "<Project><PropertyGroup><RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild></PropertyGroup></Project>");
+        await AssertReasonsAsync(new() { ["nullable"] = null, ["CA1806"] = "No analyzer that runs knows 'CA1806'." });
+
+        async Task AssertReasonsAsync(Dictionary<string, string?> reasons)
+        {
+            var tests = reasons.Keys.Select(ids => BettererBuildTest.Create(ids, "App", ["CS0219", .. ids.Split(' ')]));
+            var runs = await BettererRunner.RunAsync([.. tests], ResultsPath, new() { BaseDirectory = Root, AcceptsNew = true });
+            Assert.Equal(reasons.Values, runs.Select(run => run.Reason?["failed: ".Length..]));
+        }
+    }
+
+    [Fact]
+    public async Task DiagnosticThatFindsNothing_Passes_IfItCould()
+    {
+        Write("App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>
+            """);
+
+        // No analyzer declares the IDs of obsolete APIs and of source generators.
+        string[] withoutAnalyzer =
+        [
+            "CS0219", "AD0001", "SYSLIB5006", "syslib5*", "*B5006", "SYSLIB1031", "SYSLIB*1031", "APP001", "app0*", "APP001*", "OldApi",
+            "old*", "GenFailed", "gen1*",
+        ];
+        Write("App/App.cs", """
+            using System;
+            class App
+            {
+                [Obsolete("Use N.", DiagnosticId = "APP001")] public void M() { }
+                [Obsolete("Use N.", DiagnosticId = "OldApi")] public void L() { }
+                public string[] N() => ["GenFailed", "GEN101"];
+            }
+            """);
+        Write("App/New.cs", "  #nullable enable\nclass New { }");
+
+        Write("App/.editorconfig", """
+            [New.cs]
+            dotnet_diagnostic.CA1806.severity = none
+            dotnet_diagnostic.CA1501.severity = suggestion
+            [*.cs]
+            dotnet_diagnostic.CA1502.severity = suggestion
+            """);
+        Write($"{Lib}/.editorconfig", "[*.cs]\ndotnet_diagnostic.CA1505.severity = suggestion");
+        Write($"{Lib}/Lib.cs", "public class Lib { }");
+        Write($"{Lib}/Shared.cs", "class Shared { }");
+        BettererTest[] tests =
+        [
+            BettererBuildTest.Create("On in one of the projects", "All.slnx", [.. withoutAnalyzer, "CA1501", "CA1505", "CA15*", "ca2200"]),
+            BettererBuildTest.Create("On in one of the files", "App", ["CA1806", "CA1501", "CA1502", "nullable", "CS8602"]),
+            BettererBuildTest.Create("On in the project", Lib, ["CA1505", "nullable", "CS8602"]),
+        ];
+
+        var runs = await BettererRunner.RunAsync(tests, ResultsPath, new() { BaseDirectory = Root, AcceptsNew = true });
+
+        Assert.All(runs, run => Assert.Equal((null, 0), (run.Reason, run.Result?.Size)));
+    }
+
     [Fact]
     public async Task Messages_FitEveryMachine_AndRevealMissingAnalyzers()
     {
@@ -312,7 +409,9 @@ public sealed class BettererBuildTestTests : TestInDirectory
 
         // The paths start in the directory of the configuration, which can be one of its own.
         var runs = await BettererRunner.RunAsync(
-            [BettererBuildTest.Create("Build", "../App/", ["CS0436"])], ResultsPath, new() { BaseDirectory = PathOf("tools"), AcceptsNew = true });
+            [BettererBuildTest.Create("Build", "../App/", ["CS0436"]), BettererBuildTest.Create("Unknown rule", "../App/", ["S3776"])],
+            ResultsPath,
+            new() { BaseDirectory = PathOf("tools"), AcceptsNew = true });
 
         // Without its analyzers, a project has fewer findings. That must not pass for progress.
         Assert.Equal(
@@ -324,6 +423,8 @@ public sealed class BettererBuildTestTests : TestInDirectory
                     + $"type 'Shared' in 'Lib, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null'. Using the type defined in '../{Lib}/Shared.cs'.",
             ],
             ListIssues(runs[0]));
+        Assert.StartsWith("failed: No analyzer that runs knows 'S3776'. ", runs[1].Reason);
+        Assert.Contains(" CS8034: Unable to load Analyzer assembly ~/.nuget/packages/broken/1.0.0/Broken.dll ", runs[1].Reason);
     }
 
     [Fact]

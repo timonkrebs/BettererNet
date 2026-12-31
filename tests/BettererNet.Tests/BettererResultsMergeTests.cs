@@ -151,6 +151,47 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         }));
 
     [Fact]
+    public void LineOfOtherCode_ThatMovedOnBothSides_DoesNotDoubleTheIssue()
+    {
+        var merged = BettererResultsMerge.Merge(Results(8), Results(9), Results(7));
+
+        Assert.Equal("a.cs:20 S1871: Same as on line 8.", Assert.Single(((BettererIssues)merged["t"]).All).ToString());
+
+        static Dictionary<string, BettererResult> Results(int line) =>
+            new() { ["t"] = new BettererIssues([new($"Same as on line {line}.") { File = "a.cs", Line = 20, Rule = "S1871" }]) };
+    }
+
+    // A method with its line and its complexity, of which 10 is allowed: in the base, on the two sides, and in the merge.
+    [Theory]
+    [InlineData("5 14", "5 12", "5 14", "12")]
+    [InlineData("5 14", "5 12", "9 14", "12")] // One side simplified it, and the other one moved it.
+    [InlineData("5 14", "5 12", "5 11", "11")]
+    [InlineData("5 14", "5 12", "", "")] // One side simplified it, and the other one fixed it.
+    [InlineData("5 14", "5 15", "5 14", "15")] // Somebody accepted that with --update.
+    [InlineData("5 14, 50 20", "5 12, 50 20", "5 14, 50 17", "12, 17")]
+    [InlineData(null, "5 14", "5 12", "12")] // Without a base, the smaller number wins.
+    [InlineData(null, "5 14, 50 20", "5 12, 50 21", "12, 20")]
+    [InlineData(null, "5 14", "", "")]
+    public void BetterNumberInAMessage_IsNotLost(string? origin, string ours, string theirs, string expected)
+    {
+        Assert.Equal(expected, Merge(Issues(ours), Issues(theirs)));
+        Assert.Equal(expected, Merge(Issues(theirs), Issues(ours)));
+
+        string Merge(BettererIssues left, BettererIssues right)
+        {
+            var merged = BettererResultsMerge.Merge(Results(left), Results(right), origin is null ? null : Results(Issues(origin)));
+            return string.Join(", ", ((BettererIssues)merged["t"]).All.Select(issue => issue.Message.Split(' ')[1]));
+        }
+
+        static Dictionary<string, BettererResult> Results(BettererResult result) => new() { ["t"] = result };
+
+        static BettererIssues Issues(string methods) => new(
+            from method in methods.Split(", ", StringSplitOptions.RemoveEmptyEntries)
+            let numbers = method.Split(' ')
+            select new BettererIssue($"from {numbers[1]} to the 10 allowed.") { File = "a.cs", Line = int.Parse(numbers[0]), Rule = "S3776" });
+    }
+
+    [Fact]
     public void Test_ThatFindsSomethingElseNow_TakesTheResultOfTheSideThatChangedIt()
     {
         BettererResult number = new BettererNumber(5), other = new BettererNumber(4), issues = Issues("a.cs:1 TODO");

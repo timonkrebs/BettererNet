@@ -17,28 +17,34 @@ internal sealed partial class DiagnosticFilter
         "CS8777", "CS8819", "CS8824", "CS8825", "CS8847", "CS9158", "CS9159", "CS9264",
     ];
 
-    private readonly IReadOnlyList<string> _patterns;
-
     /// <param name="diagnostics">IDs, in which <c>*</c> stands for any characters, or <c>nullable</c>.</param>
     /// <exception cref="ArgumentException">One of them cannot be an ID, or there is none.</exception>
     public DiagnosticFilter(IEnumerable<string> diagnostics)
     {
         // An empty list, or an ID such as "CS8602;CS8603" or "nulable", matches nothing, which would pass for a perfect result.
-        var ids = diagnostics.ToList();
-        if (ids.Count == 0)
+        Ids = [.. diagnostics];
+        if (Ids.Count == 0)
         {
             throw new ArgumentException("The list of diagnostics is empty.");
         }
 
-        if (ids.Find(id => !Pattern().IsMatch(id)) is { } wrong)
+        if (Ids.FirstOrDefault(id => !Pattern().IsMatch(id)) is { } wrong)
         {
             throw new ArgumentException($"'{wrong}' is not a diagnostic ID.");
         }
-
-        _patterns = [.. ids.SelectMany(id => id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings : [id])];
     }
 
-    public bool Includes(string? id) => _patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, id));
+    public IReadOnlyList<string> Ids { get; }
+
+    public bool Includes(string? rule) => Ids.Any(id => Matches(id, rule));
+
+    /// <summary>Whether one of the IDs stands for a rule.</summary>
+    public static bool Matches(string id, string? rule) =>
+        id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings.Contains(rule) : FileSystemName.MatchesSimpleExpression(id, rule);
+
+    /// <summary>Whether an ID stands for warnings that only code with nullable reference types can have.</summary>
+    public static bool NeedsNullable(string id) =>
+        NullableWarnings.Append("nullable").Except(["CS8632", "CS8669"]).Contains(id, StringComparer.OrdinalIgnoreCase);
 
     // An ID has a digit or a capital, so another word in lower case is a typo.
     [GeneratedRegex(@"^(nullable|(?!\d|[a-z]+$)[\w*]+)$")]

@@ -120,6 +120,18 @@ public sealed class BettererConsoleReporterTests : ReporterTest
     }
 
     [Fact]
+    public async Task BetterNumberInAMessage_IsMentioned_BecauseTheCountIsTheSame()
+    {
+        await RunAsync(Complexity(14));
+
+        Reporter.ReportRun(await RunAsync(Complexity(12)));
+
+        AssertOutput("  [better] Complexity: 1, with better numbers in the messages");
+
+        static BettererTest Complexity(int number) => new("Complexity", _ => [new($"Reduce it from {number} to the 10 allowed.") { Rule = "S3776" }]);
+    }
+
+    [Fact]
     public async Task AcceptedRegression_IsNoFailure()
     {
         await RunAsync(new BettererTest("Layers", _ => ["App.Order"]));

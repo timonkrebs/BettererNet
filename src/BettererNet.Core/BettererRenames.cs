@@ -73,7 +73,7 @@ internal static class BettererRenames
 
         public int Count { get; } = issues.Count();
 
-        public Dictionary<string, int> Texts { get; } = issues.CountBy(issue => issue.Text).ToDictionary();
+        public Dictionary<string, int> Texts { get; } = issues.CountBy(BettererMessageNumbers.Hide).ToDictionary();
 
         public Dictionary<(int, int, string), int> Places { get; } = issues.CountBy(issue => (issue.Line, issue.Column, issue.Text)).ToDictionary();
 

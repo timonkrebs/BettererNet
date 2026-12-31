@@ -88,22 +88,27 @@ internal static class BettererResultsMerge
     {
         if (origin is null)
         {
-            var (counterparts, _) = BettererPairing.Pair(ours, theirs);
-            return ours.Where((_, index) => counterparts[index] >= 0);
+            var (counterparts, _) = BettererPairing.Pair(ours, theirs, rightIsNewer: false);
+            return Enumerable.Range(0, ours.Count)
+                .Where(index => counterparts[index] >= 0)
+                .Select(index => TakeBetter(ours[index], theirs[counterparts[index]]));
         }
 
         var (toOurs, fromOurs) = BettererPairing.Pair(origin, ours);
         var (toTheirs, fromTheirs) = BettererPairing.Pair(origin, theirs);
 
-        // What neither branch fixed, where the branch that moved it has it now.
+        // What neither branch fixed, from the branch that improved a number in the message, or else from the one that moved it.
         var kept = Enumerable.Range(0, origin.Count)
             .Where(index => toOurs[index] >= 0 && toTheirs[index] >= 0)
-            .Select(index => Place(ours[toOurs[index]]) == Place(origin[index]) ? theirs[toTheirs[index]] : ours[toOurs[index]]);
+            .Select(index => (Origin: origin[index], Ours: ours[toOurs[index]], Theirs: theirs[toTheirs[index]]))
+            .Select(issue => Place(issue.Ours) == Place(issue.Origin) ? issue.Theirs : TakeBetter(issue.Ours, issue.Theirs));
 
         // What both added at the same place comes from the same change and counts once.
         var added = ours.Where((_, index) => fromOurs[index] < 0).ToList();
         var known = added.ConvertAll(Place);
         return kept.Concat(added).Concat(theirs.Where((issue, index) => fromTheirs[index] < 0 && !known.Remove(Place(issue))));
+
+        static BettererIssue TakeBetter(BettererIssue our, BettererIssue their) => BettererMessageNumbers.Compare(our, their) < 0 ? their : our;
     }
 
     private static bool AreEqual(BettererResult? left, BettererResult? right) =>

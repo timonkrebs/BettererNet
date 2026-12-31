@@ -3,15 +3,15 @@ using System.Text.Json.Nodes;
 
 namespace BettererNet;
 
-/// <summary>Reads SARIF 2.x reports.</summary>
-internal static class SarifReport
+/// <summary>A SARIF 2.x report.</summary>
+internal sealed class SarifReport
 {
-    /// <summary>
-    /// All results that are not suppressed in the source, with the paths of the report. Each comes with the place where it
-    /// ends, because several can start at the same one: in <c>a.B.C</c>, both <c>a</c> and <c>a.B</c> can be null.
-    /// </summary>
+    private readonly JsonArray _runs;
+
+    private SarifReport(JsonArray runs) => _runs = runs;
+
     /// <exception cref="InvalidDataException">The file is not a SARIF 2.x report, or the tool that wrote it failed.</exception>
-    public static IEnumerable<(BettererIssue Issue, string End)> Read(string reportPath)
+    public static SarifReport Read(string reportPath)
     {
         var root = JsonNode.Parse(File.ReadAllText(reportPath)) as JsonObject;
         if (root?["runs"] is not JsonArray runs || root["version"]?.ToString().StartsWith("2.", StringComparison.Ordinal) != true)
@@ -27,18 +27,44 @@ internal static class SarifReport
             throw new InvalidDataException($"'{reportPath}' says that the tool failed or did not run, so its results are unknown.");
         }
 
-        return
-            from run in runs.OfType<JsonObject>()
-            let files = ObjectsIn(run["artifacts"]).Select(artifact => artifact["location"]).ToList()
-            let rules = ObjectsIn(run["tool"]?["extensions"]).Prepend(run["tool"]?["driver"])
-                .SelectMany(component => ObjectsIn(component?["rules"]))
-                .ToLookup(rule => rule["id"]?.GetValue<string>())
-            from result in ObjectsIn(run["results"])
-            where !IsSuppressed(result) && result["baselineState"]?.GetValue<string>() != "absent" // fixed since an earlier run
-            let place = ObjectsIn(result["locations"]).FirstOrDefault()?["physicalLocation"]
-            let ruleId = result["ruleId"]?.GetValue<string>()
-            select (ToIssue(result, place, ruleId, rules[ruleId].FirstOrDefault(), files), $"{place?["region"]?["endLine"]}:{place?["region"]?["endColumn"]}");
+        return new SarifReport(runs);
     }
+
+    /// <summary>
+    /// All results that are not suppressed in the source, with the paths of the report. Each comes with the place where it
+    /// ends, because several can start at the same one: in <c>a.B.C</c>, both <c>a</c> and <c>a.B</c> can be null.
+    /// </summary>
+    public IEnumerable<(BettererIssue Issue, string End)> Results =>
+        from run in ObjectsIn(_runs)
+        let files = ObjectsIn(run["artifacts"]).Select(artifact => artifact["location"]).ToList()
+        let rules = ObjectsIn(run["tool"]?["extensions"]).Prepend(run["tool"]?["driver"])
+            .SelectMany(component => ObjectsIn(component?["rules"]))
+            .ToLookup(rule => rule["id"]?.GetValue<string>())
+        from result in ObjectsIn(run["results"])
+        where !IsSuppressed(result) && result["baselineState"]?.GetValue<string>() != "absent" // fixed since an earlier run
+        let place = ObjectsIn(result["locations"]).FirstOrDefault()?["physicalLocation"]
+        let ruleId = result["ruleId"]?.GetValue<string>()
+        select (ToIssue(result, place, ruleId, rules[ruleId].FirstOrDefault(), files), $"{place?["region"]?["endLine"]}:{place?["region"]?["endColumn"]}");
+
+    /// <summary>
+    /// The rules of all analyzers that the C# or Visual Basic compiler ran, whether they found something or not, and whether
+    /// the project switches them off.
+    /// </summary>
+    public IEnumerable<(string Id, bool IsOff)> AnalyzerRules =>
+        from run in ObjectsIn(_runs)
+        let overrides = ObjectsIn(run["invocations"])
+            .SelectMany(invocation => ObjectsIn(invocation["ruleConfigurationOverrides"]))
+            .ToLookup(change => change["descriptor"]?["id"]?.GetValue<string>(), change => change["configuration"])
+        from rule in ObjectsIn(run["tool"]?["driver"]?["rules"])
+        let id = rule["id"]!.GetValue<string>()
+        let configurations = overrides[id].DefaultIfEmpty(rule["defaultConfiguration"]).ToList()
+        let suppressionKinds = rule["properties"]?["suppressionKinds"] as JsonArray ?? []
+
+        // With several configurations, a rule is on for some of the files. Before .NET 8, the compiler did not write them, nor this time.
+        let isOff = run["properties"]?["analyzerExecutionTime"] is not null
+            && configurations.Count == 1
+            && (configurations[0]?["enabled"]?.GetValue<bool>() == false || suppressionKinds.Any(kind => kind?.GetValue<string>() == "external"))
+        select (id, isOff);
 
     private static BettererIssue ToIssue(JsonObject result, JsonNode? place, string? ruleId, JsonObject? rule, List<JsonNode?> files)
     {
