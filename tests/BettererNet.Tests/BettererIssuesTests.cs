@@ -133,6 +133,31 @@ public sealed class BettererIssuesTests
             select Known with { Line = int.Parse(numbers[0]), Column = column, Message = string.Format(Complexity, numbers[1]) });
     }
 
+    // Nobody knows which method is which, but this has to hold in any case.
+    [Fact]
+    public void Numbers_CannotGrow_AsLongAsNothingIsNew()
+    {
+        var random = new Random(1);
+        var passed = 0;
+        for (var i = 0; i < 5000; i++)
+        {
+            var (before, now) = (Numbers(), Numbers());
+            if (Issues(now).ChangesSince(Issues(before)).New.Count == 0)
+            {
+                passed++;
+                Assert.True(now.Length <= before.Length);
+                Assert.All(now.OrderDescending().Zip(before.OrderDescending()), pair => Assert.True(pair.First <= pair.Second));
+            }
+        }
+
+        Assert.InRange(passed, 500, 4500);
+
+        int[] Numbers() => [.. Enumerable.Range(0, random.Next(5)).Select(_ => random.Next(11, 20))];
+
+        BettererIssues Issues(int[] numbers) => new(numbers.Select(number =>
+            Known with { Line = random.Next(1, 100), Message = string.Format(Complexity, number) }));
+    }
+
     [Fact]
     public void Issues_AreSortedByFileAndPosition()
     {

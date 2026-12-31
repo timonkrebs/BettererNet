@@ -37,8 +37,9 @@ it for the same file. At least half of them have to match, or one if only the fo
 the new name, but `betterernet ci` passes without that, too.
 
 This has limits. Issues are still new if you move only a part of the code to another file, or if their message names
-something that you renamed, such as a class. Accept them with `--update`. And if you delete a file, a new issue in another
-one can pass for one of the old ones. The number of issues cannot grow that way.
+something that you renamed, such as a class. Accept them with `--update`. And a new issue can pass for an old one that is
+gone: in the same file, if it says the same or only has a better number, and in another file, if you delete the old one.
+Neither the number of issues nor the numbers in their messages can grow that way.
 
 ## Packages
 
