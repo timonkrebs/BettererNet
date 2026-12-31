@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1-alpha] - 2026-12-31
+
+This version fixes two kinds of wrong results. To upgrade from 0.6.0, just update the tool and the packages. The API and
+the results file are the same. A build test can fail after that, because one of its rules could never find anything. The
+message says which one, and why.
+
 ### Fixed
 
 - **Numbers in messages:** some analyzers report what they measured, such as the complexity of a method, or the line of
@@ -298,7 +304,8 @@ core, plus .NET-native extensions.
   content-based caching (`--cache`), and a nullable-reference-type adoption preset.
 - **Packaging** — 13 NuGet packages with shared metadata (MIT, README, repository links).
 
-[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/a28b342...HEAD
+[Unreleased]: https://github.com/timonkrebs/BettererNet/compare/a6ed091...HEAD
+[0.6.1-alpha]: https://github.com/timonkrebs/BettererNet/compare/a28b342...a6ed091
 [0.6.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/b79fdc3...a28b342
 [0.5.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/62aa0a0...b79fdc3
 [0.4.0-alpha]: https://github.com/timonkrebs/BettererNet/compare/e8b58fc...62aa0a0
