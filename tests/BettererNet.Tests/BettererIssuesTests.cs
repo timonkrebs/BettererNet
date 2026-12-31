@@ -88,6 +88,10 @@ public sealed class BettererIssuesTests
     [InlineData("Define a constant instead of using this literal '{0}' {1} times.", "9 5", "# 4", "Worse")]
     [InlineData("Line is longer than 100 characters (found {0}).", "120", "110.5", "Better")]
     [InlineData("Line is longer than 100 characters (found {0}).", "120", "121", "Worse")]
+    [InlineData("File length is {0} lines (max allowed is 2,000).", "3,100", "2,900", "Better")]
+    [InlineData("File length is {0} lines (max allowed is 2,000).", "2,900", "3,100", "Worse")]
+    [InlineData("File length is {0} lines (max allowed is 500).", "1,100", "900", "Better")]
+    [InlineData("Magic numbers: {0}.", "4,12", "5,2", "Worse")] // two numbers, and one is worse
     [InlineData("Method has {0} parameters, which is greater than the {1} authorized.", "9 7", "9 5", "Better")] // the project allows fewer now
     [InlineData("This file is too long: {0}.", "1200", "1100", "Better")]
     [InlineData("Replace version {0}.", "9.0.1", "8.0.1", "Worse")] // This is no number,

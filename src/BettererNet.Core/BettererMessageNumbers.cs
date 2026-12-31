@@ -38,7 +38,7 @@ internal static partial class BettererMessageNumbers
     [GeneratedRegex(@"(?<=\b(line|column) )[0-9]+", RegexOptions.IgnoreCase)]
     private static partial Regex Position();
 
-    // Not a part of a name or a version, such as Order2 or 10.0.1.
-    [GeneratedRegex(@"(?<![\w.])[0-9]+(\.[0-9]+)?(?!\w|\.\w)")]
+    // Such as 14, 1,200 or 79.5, but not a part of a name or a version, such as Order2 or 10.0.1.
+    [GeneratedRegex(@"(?<![\w.])[0-9]+(,[0-9]{3})*(\.[0-9]+)?(?!\w|\.\w)")]
     private static partial Regex Number();
 }
