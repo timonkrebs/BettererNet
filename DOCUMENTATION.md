@@ -28,10 +28,13 @@ So a team can agree on a rule today and get there one change at a time, without 
 An issue is recognized by its file, its rule and its message, so it can move within the file. A new issue fails the run,
 however many others were fixed at the same time.
 
-You can also move and rename files. If a file is gone and a new one has the same issues, BettererNet takes it for the
-same file. At least half of them have to match, or one if only the folder is another one. The next run records the new
-name, but `betterernet ci` passes without that, too. Issues are still new if you move only a part of the code to another
-file, or if their message names something that you renamed, such as a class. Accept them with `--update`.
+You can also move and rename files. If a file is gone and its issues are in another one that had none, BettererNet takes
+it for the same file. At least half of them have to match, or one if only the folder is another one. The next run records
+the new name, but `betterernet ci` passes without that, too.
+
+This has limits. Issues are still new if you move only a part of the code to another file, or if their message names
+something that you renamed, such as a class. Accept them with `--update`. And if you delete a file, a new issue in another
+one can pass for one of the old ones. The number of issues cannot grow that way.
 
 ## Packages
 
@@ -123,8 +126,8 @@ Tests in C# do not need a project. A [C# script](https://learn.microsoft.com/dot
 same command line:
 
 ```csharp
-#:package BettererNet.Core@0.5.0-alpha
-#:package BettererNet.NetArchTest@0.5.0-alpha
+#:package BettererNet.Core@0.6.0-alpha
+#:package BettererNet.NetArchTest@0.6.0-alpha
 #:project ../src/App/App.csproj
 #:property PublishAot=false
 
