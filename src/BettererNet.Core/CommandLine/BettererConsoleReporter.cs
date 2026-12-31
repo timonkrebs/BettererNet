@@ -33,6 +33,8 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
     internal static string DescribeChange(BettererRunSummary run)
     {
         var (before, now) = (run.Baseline?.Size, run.Result?.Size);
-        return before is null || before == now ? FormattableString.Invariant($"{now}") : FormattableString.Invariant($"{before} -> {now}");
+        return before is not null && before != now ? FormattableString.Invariant($"{before} -> {now}")
+            : run.Status == BettererRunStatus.Better ? $"{now}, with better numbers in the messages"
+            : FormattableString.Invariant($"{now}");
     }
 }

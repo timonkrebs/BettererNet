@@ -50,21 +50,22 @@ internal sealed class BettererIssues(IEnumerable<BettererIssue> issues) : Better
         new(All.Select(issue => issue.File is not null && files.TryGetValue(issue.File, out var name) ? issue with { File = name } : issue));
 
     /// <summary>
-    /// The issues that <paramref name="baseline"/> does not have. An issue can move within its file. Of several equal ones
-    /// in a file, those on the closest lines are taken for the known ones.
+    /// The issues that <paramref name="baseline"/> does not have, and whether a number in the message of another one got
+    /// better. An issue can move within its file. Of several equal ones in a file, those on the closest lines are taken for
+    /// the known ones.
     /// </summary>
-    internal IReadOnlyList<BettererIssue> NewSince(BettererIssues? baseline)
+    internal (IReadOnlyList<BettererIssue> New, bool HasBetterNumbers) ChangesSince(BettererIssues? baseline)
     {
         // After somebody changed only upper and lower case, a folder can keep its old name on some Windows machines.
-        var known = (baseline?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);
-        return
-        [
-            .. All.GroupBy(issue => issue.File, StringComparer.OrdinalIgnoreCase).SelectMany(file =>
-            {
-                var current = file.ToList();
-                var (_, toKnown) = BettererPairing.Pair([.. known[file.Key]], current);
-                return current.Where((_, index) => toKnown[index] < 0);
-            }),
-        ];
+        var files = (baseline?.All ?? []).ToLookup(issue => issue.File, StringComparer.OrdinalIgnoreCase);
+        var issues = All.GroupBy(issue => issue.File, StringComparer.OrdinalIgnoreCase).SelectMany(file =>
+        {
+            var (before, now) = (files[file.Key].ToList(), file.ToList());
+            var (_, toBefore) = BettererPairing.Pair(before, now);
+            return now.Select((issue, index) => (Issue: issue, Known: before.ElementAtOrDefault(toBefore[index])));
+        }).ToList();
+        return (
+            [.. issues.Where(issue => issue.Known is null).Select(issue => issue.Issue)],
+            issues.Exists(issue => issue.Known is not null && BettererMessageNumbers.Compare(issue.Known, issue.Issue) < 0));
     }
 }

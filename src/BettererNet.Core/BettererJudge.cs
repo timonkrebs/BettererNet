@@ -30,9 +30,9 @@ internal static class BettererJudge
         // The difference between two decimal fractions is rarely exact: 80.2 - 80.1 is a bit more than 0.1.
         var tolerance = test.Tolerance * (1 + 1e-6);
 
-        var newIssues = result is BettererIssues issues ? issues.NewSince(baseline as BettererIssues) : [];
+        var (newIssues, hasBetterNumbers) = result is BettererIssues issues ? issues.ChangesSince(baseline as BettererIssues) : ([], false);
         var isWorse = baseline is not null && (newIssues.Count > 0 || DistanceTo(baseline.Size) > tolerance);
-        var isProgress = baseline is null || (!isWorse && DistanceTo(baseline.Size) < -tolerance);
+        var isProgress = baseline is null || (!isWorse && (hasBetterNumbers || DistanceTo(baseline.Size) < -tolerance));
 
         var isOverBudget = test.Budget is { } budget && DistanceTo(budget) > 0;
         var meetsGoal = test.Goal is { } goal && DistanceTo(goal) <= 0;

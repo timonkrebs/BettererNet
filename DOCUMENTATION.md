@@ -28,6 +28,10 @@ So a team can agree on a rule today and get there one change at a time, without 
 An issue is recognized by its file, its rule and its message, so it can move within the file. A new issue fails the run,
 however many others were fixed at the same time.
 
+Numbers in the message of a rule can change. If the complexity of a method is 14 and only 10 is allowed, 12 is progress,
+which the run records. With 15, the issue is new. If the message names the line of other code, as in "duplicates the one
+on line 7", that line does not matter.
+
 You can also move and rename files. If a file is gone and its issues are in another one that had none, BettererNet takes
 it for the same file. At least half of them have to match, or one if only the folder is another one. The next run records
 the new name, but `betterernet ci` passes without that, too.
@@ -367,15 +371,16 @@ new BettererTest("No long files", context =>
 - Always write a lambda, such as `_ => CountTodos()`, or `async _ => await CountOpenBugsAsync()` for asynchronous work.
   The name of the method alone does not fit.
 - An issue has a message, and optionally `File`, `Line`, `Column`, `Rule` and `Level`. The file, the rule and the message
-  tell issues apart. So leave out of the message what can change, such as the current number of lines or the name of the
-  file. Otherwise, every change is a new issue.
+  tell issues apart. So leave out of the message what can change, such as the name of the file. Otherwise, every change is
+  a new issue. The current number of lines can only be there together with a `Rule`, and then it
+  [must not get worse](#how-it-works).
 
 ## When a run fails
 
 | Shown as | Meaning | Recorded |
 |---|---|---|
 | `new` | Nothing was recorded for this test yet. | yes |
-| `better` | There are fewer issues, or the number improved. | yes |
+| `better` | There are fewer issues, or a number improved. | yes |
 | `same` | Nothing changed, except for where the issues are. | if a file has a new name |
 | `complete` | The goal is met. | if it is new or better, or a file has a new name |
 | `updated` | It is worse, but `--update` accepts that. | yes |

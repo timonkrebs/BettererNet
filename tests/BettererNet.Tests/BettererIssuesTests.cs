@@ -22,7 +22,7 @@ public sealed class BettererIssuesTests
     [Theory]
     [MemberData(nameof(Changes))]
     public void Issue_IsKnownByItsFileRuleAndMessage(BettererIssue issue, bool isNew) =>
-        Assert.Equal(isNew ? [issue] : [], new BettererIssues([issue]).NewSince(new([Known])));
+        Assert.Equal(isNew ? [issue] : [], new BettererIssues([issue]).ChangesSince(new([Known])).New);
 
     [Fact]
     public void NewIssues_AreThoseThatWereNotThere_AndAllOfThemInTheFirstRun()
@@ -30,9 +30,9 @@ public sealed class BettererIssuesTests
         var before = new BettererIssues([new("keep") { File = "A.cs", Line = 1 }, new("gone") { File = "A.cs", Line = 2 }]);
         var now = new BettererIssues([new("added") { File = "A.cs", Line = 9 }, new("keep") { File = "A.cs", Line = 1 }]);
 
-        Assert.Equal(["A.cs:9 added"], now.NewSince(before).Select(issue => issue.ToString()));
-        Assert.Equal(["A.cs:2 gone"], before.NewSince(now).Select(issue => issue.ToString()));
-        Assert.Equal(now.All, now.NewSince(null));
+        Assert.Equal(["A.cs:9 added"], now.ChangesSince(before).New.Select(issue => issue.ToString()));
+        Assert.Equal(["A.cs:2 gone"], before.ChangesSince(now).New.Select(issue => issue.ToString()));
+        Assert.Equal(now.All, now.ChangesSince(null).New);
     }
 
     [Theory]
@@ -48,7 +48,7 @@ public sealed class BettererIssuesTests
 
         var (counterparts, _) = BettererPairing.Pair(Issues(many).All, Issues(few).All);
 
-        Assert.Equal(others, Issues(many).NewSince(Issues(few)).Select(issue => issue.Line));
+        Assert.Equal(others, Issues(many).ChangesSince(Issues(few)).New.Select(issue => issue.Line));
         Assert.Equal(others, many.Where((_, index) => counterparts[index] < 0)); // The other way round, these were fixed.
     }
 
@@ -58,7 +58,79 @@ public sealed class BettererIssuesTests
         var before = new BettererIssues([new("x") { File = "A.cs", Line = 1, Column = 1 }]);
         var now = new BettererIssues([new("x") { File = "A.cs", Line = 1, Column = 9 }, new("x") { File = "A.cs", Line = 7, Column = 1 }]);
 
-        Assert.Equal(9, Assert.Single(now.NewSince(before)).Column);
+        Assert.Equal(9, Assert.Single(now.ChangesSince(before).New).Column);
+    }
+
+    private const string Complexity = "Refactor this method to reduce its Cognitive Complexity from {0} to the 10 allowed.";
+    private const string Cyclomatic = "'M' has a cyclomatic complexity of '{0}'. Rewrite or refactor the code to decrease its complexity below '26'.";
+    private const string Maintainability = "'T' has a maintainability index of '{0}'. Rewrite or refactor the code to increase its maintainability index (MI) above '19'.";
+    private const string Coupling = "'T' is coupled with '{0}' different types from '{1}' different namespaces. Rewrite or refactor the code to decrease its class coupling below '96'.";
+
+    // Most of the messages are from SonarAnalyzer, the .NET analyzers and Checkstyle.
+    [Theory]
+    [InlineData("This branch duplicates the one on line {0}.", "7", "8", "Same")]
+    [InlineData("This branch duplicates the one on line {0}.", "8", "7", "Same")]
+    [InlineData("Line {0}, column {1} says the same.", "7 3", "12 5", "Same")]
+    [InlineData(Complexity, "14", "12", "Better")]
+    [InlineData(Complexity, "14", "15", "Worse")]
+    [InlineData(Cyclomatic, "27", "26", "Better")]
+    [InlineData(Cyclomatic, "26", "27", "Worse")]
+    [InlineData(Maintainability, "15", "18", "Better")] // here, more is better
+    [InlineData(Maintainability, "18", "15", "Worse")]
+    [InlineData(Maintainability, "19", "18", "Worse")]
+    [InlineData(Coupling, "99 14", "97 13", "Better")]
+    [InlineData(Coupling, "97 13", "97 14", "Worse")]
+    [InlineData(Coupling, "97 13", "96 14", "Worse")] // one is better, but the other one is worse
+    [InlineData("Define a constant instead of using this literal 'HTTP 404' {0} times.", "5", "4", "Better")]
+    [InlineData("Define a constant instead of using this literal 'HTTP 404' {0} times.", "5", "6", "Worse")]
+    [InlineData("Line is longer than 100 characters (found {0}).", "120", "110.5", "Better")]
+    [InlineData("Line is longer than 100 characters (found {0}).", "120", "121", "Worse")]
+    [InlineData("Method has {0} parameters, which is greater than the {1} authorized.", "9 7", "9 5", "Better")] // the project allows fewer now
+    [InlineData("This file is too long: {0}.", "1200", "1100", "Better")]
+    [InlineData("Replace version {0}.", "9.0.1", "8.0.1", "Worse")] // This is no number,
+    [InlineData("Rename Order{0}.", "2", "1", "Worse")] // and neither is this,
+    [InlineData("Rename the {0}D view.", "3", "2", "Worse")] // or this.
+    public void NumberInTheMessageOfARule_CanChange_IfItDoesNotGetWorse(string message, string before, string now, string status)
+    {
+        Assert.Equal(status, Compare("S1"));
+        Assert.Equal("Worse", Compare(null)); // The text that a pattern matches is no measurement.
+
+        string Compare(string? rule) => BettererJudge.Judge(new("t", _ => 0), Issues(now, rule), Issues(before, rule), new() { BaseDirectory = "." }).Status.ToString();
+
+        BettererIssues Issues(string numbers, string? rule) => new([Known with { Rule = rule, Message = string.Format(message, numbers.Split(' ')) }]);
+    }
+
+    [Theory]
+    [InlineData("S1192", "S1192", null, "Better")]
+    [InlineData(null, "S1192", "S1192: ", "Better")] // The baseline is from a version that wrote the rule into the message.
+    [InlineData("CWE-89", "CWE-79", null, "Worse")] // another rule
+    public void NumberInTheNameOfARule_IsNoMeasurement(string? ruleBefore, string rule, string? prefixBefore, string status)
+    {
+        var before = new BettererIssues([Known with { Rule = ruleBefore, Message = $"{prefixBefore}Used 5 times." }]);
+        var now = new BettererIssues([Known with { Rule = rule, Message = "Used 4 times." }]);
+
+        Assert.Equal(status, BettererJudge.Judge(new("t", _ => 0), now, before, new() { BaseDirectory = "." }).Status.ToString());
+    }
+
+    // Each issue is a line and a number.
+    [Theory]
+    [InlineData("10 14, 50 20", "10 12, 50 21", "50 21")]
+    [InlineData("10 14, 50 20", "10 15, 50 18", "10 15")]
+    [InlineData("10 14, 50 14", "10 15, 50 14", "10 15")]
+    [InlineData("10 14, 50 20", "10 15", "10 15")] // That the other one is gone does not make up for this one.
+    [InlineData("10 14, 50 20", "10 20", "")] // The first one is gone, and the second one moved up.
+    [InlineData("10 14, 20 20", "20 13, 30 19", "")] // Both moved down.
+    [InlineData("10 14", "9 13, 11 12", "9 13")]
+    [InlineData("80 12", "99 13, 160 11", "99 13, 160 11")] // One got worse, and the other one is new.
+    public void OfIssuesWithNumbers_TheClosestIsTheKnownOne_IfItDidNotGetWorse(string before, string now, string expected)
+    {
+        Assert.Equal(Issues(expected).All, Issues(now).ChangesSince(Issues(before)).New);
+        Assert.Equal(Issues(expected, column: 9).All, Issues(now, column: 9).ChangesSince(Issues(before)).New); // indented
+
+        static BettererIssues Issues(string issues, int column = 5) => new(
+            from issue in issues.Split(", ", StringSplitOptions.RemoveEmptyEntries)
+            let numbers = issue.Split(' ')
+            select Known with { Line = int.Parse(numbers[0]), Column = column, Message = string.Format(Complexity, numbers[1]) });
     }
 
     [Fact]

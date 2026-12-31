@@ -23,7 +23,10 @@ public sealed record BettererIssue(string Message)
     /// <summary>The column, starting at 1, or 0 if it is unknown.</summary>
     public int Column { get; init; }
 
-    /// <summary>The rule it breaks, such as <c>CS8602</c>, if there is one.</summary>
+    /// <summary>
+    /// The rule it breaks, such as <c>CS8602</c>, if there is one. The issue then stays the same if a number in its message
+    /// gets better.
+    /// </summary>
     public string? Rule { get; init; }
 
     /// <summary>

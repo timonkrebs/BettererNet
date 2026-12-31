@@ -88,17 +88,19 @@ internal static class BettererResultsMerge
     {
         if (origin is null)
         {
-            var (counterparts, _) = BettererPairing.Pair(ours, theirs);
-            return ours.Where((_, index) => counterparts[index] >= 0);
+            // If they have other numbers in their messages, those in theirs are the better ones.
+            var (_, counterparts) = BettererPairing.Pair(ours, theirs);
+            return theirs.Where((_, index) => counterparts[index] >= 0);
         }
 
         var (toOurs, fromOurs) = BettererPairing.Pair(origin, ours);
         var (toTheirs, fromTheirs) = BettererPairing.Pair(origin, theirs);
 
-        // What neither branch fixed, where the branch that moved it has it now.
+        // What neither branch fixed, from the branch that improved a number in the message, or else from the one that moved it.
         var kept = Enumerable.Range(0, origin.Count)
             .Where(index => toOurs[index] >= 0 && toTheirs[index] >= 0)
-            .Select(index => Place(ours[toOurs[index]]) == Place(origin[index]) ? theirs[toTheirs[index]] : ours[toOurs[index]]);
+            .Select(index => (Origin: origin[index], Ours: ours[toOurs[index]], Theirs: theirs[toTheirs[index]]))
+            .Select(issue => Place(issue.Ours) == Place(issue.Origin) || BettererMessageNumbers.Compare(issue.Ours, issue.Theirs) < 0 ? issue.Theirs : issue.Ours);
 
         // What both added at the same place comes from the same change and counts once.
         var added = ours.Where((_, index) => fromOurs[index] < 0).ToList();

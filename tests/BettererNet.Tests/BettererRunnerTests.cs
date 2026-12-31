@@ -64,6 +64,24 @@ public sealed class BettererRunnerTests : TestInDirectory
         Assert.Equal(recorded, await File.ReadAllTextAsync(ResultsPath));
     }
 
+    // Otherwise, the number could go up again.
+    [Fact]
+    public async Task BetterNumberInAMessage_IsRecorded_ButNotTheLineOfOtherCode()
+    {
+        Assert.Equal("New", await RunWithAsync("Method has 9 parameters, which is greater than the 7 authorized."));
+        Assert.Equal("Better", await RunWithAsync("Method has 8 parameters, which is greater than the 7 authorized."));
+        Assert.Equal("Same", await RunWithAsync("Method has 8 parameters, which is greater than the 7 authorized."));
+        Assert.Equal("Worse", await RunWithAsync("Method has 9 parameters, which is greater than the 7 authorized."));
+        Assert.Equal("A.cs:3 S107: Method has 8 parameters, which is greater than the 7 authorized.", ((BettererIssues)Recorded("t")!).All.Single().ToString());
+
+        await RunWithAsync("This branch duplicates the one on line 7.", update: true);
+        Assert.Equal("Same", await RunWithAsync("This branch duplicates the one on line 8."));
+        Assert.Equal("A.cs:3 S107: This branch duplicates the one on line 7.", ((BettererIssues)Recorded("t")!).All.Single().ToString());
+
+        async Task<string> RunWithAsync(string message, bool update = false) =>
+            (await RunAsync(new("t", _ => [new(message) { File = "A.cs", Line = 3, Rule = "S107" }]), update)).Status.ToString();
+    }
+
     [Theory]
     [InlineData(null, "Same")]
     [InlineData(1.0, "Complete")]

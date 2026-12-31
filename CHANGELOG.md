@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Numbers in messages:** some analyzers report what they measured, such as the complexity of a method, or the line of
+  other code. Until now, every change of such a number made a new issue. Now a better number is progress, a worse one is
+  still a new issue, and the line of other code does not matter.
+
 ## [0.6.0-alpha] - 2026-12-31
 
 You can move and rename files now, and their issues stay known. To upgrade from 0.5, just update the tool and the

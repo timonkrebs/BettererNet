@@ -62,7 +62,7 @@ public sealed class BettererRenamesTests : TestInDirectory
                 select new BettererIssue(random.Next(2) == 0 ? "x" : "y") { File = name, Line = random.Next(1, 20) });
             var now = before.Rename(names[..4].Zip(names[4..8]).ToDictionary(name => name.First, name => name.Second));
 
-            Assert.Empty(now.NewSince(before.Rename(BettererRenames.Find(before, now))));
+            Assert.Empty(now.ChangesSince(before.Rename(BettererRenames.Find(before, now))).New);
         }
     }
 
@@ -111,6 +111,9 @@ public sealed class BettererRenamesTests : TestInDirectory
         Assert.Empty(BettererRenames.Find(Of("a.cs", "x", "y", "z"), Of("b.cs", "x", "x", "x")));
         Assert.Empty(BettererRenames.Find(Of("x/a.cs", "x"), Of("y/a.cs", "y")));
         Assert.Empty(BettererRenames.Find(new([new("App.Order")]), new([new("App.Price")]))); // names without a file
+
+        // Moving a file to another namespace often moves its lines, too.
+        Assert.Equal("a.cs > b.cs", Describe(BettererRenames.Find(Of("a.cs", "It duplicates line 7."), Of("b.cs", "It duplicates line 8."))));
     }
 
     [Theory]
