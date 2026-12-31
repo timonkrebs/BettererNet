@@ -152,6 +152,22 @@ public sealed class BettererTests : TestInDirectory
         Assert.Equal(5, RecordedCount);
     }
 
+    [Fact]
+    public async Task OnCi_ABetterNumberInAMessage_IsMentioned_BecauseTheCountIsTheSame()
+    {
+        await Check(Complexity(14), allowFirstFailure: true);
+        _variables["CI"] = "1";
+
+        var message = await Fails(Check(Complexity(12)));
+
+        Assert.StartsWith(
+            "'Complexity' is better than the 1 issue(s) in the results file: 1 issue(s), with better numbers in the messages.",
+            message);
+
+        static BettererTest Complexity(int number) =>
+            new("Complexity", _ => [new BettererIssue($"from {number} to the 10 allowed.") { Rule = "S3776" }]);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("0")]
