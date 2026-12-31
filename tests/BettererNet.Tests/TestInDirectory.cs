@@ -3,8 +3,18 @@ namespace BettererNet.Tests;
 /// <summary>A test class with a directory of its own, which is deleted after each test.</summary>
 public abstract class TestInDirectory : IDisposable
 {
-    // In a git hook, these name the repository of the hook. The tests would change that one instead of their own.
-    static TestInDirectory() => Array.ForEach(["GIT_DIR", "GIT_INDEX_FILE"], name => Environment.SetEnvironmentVariable(name, null));
+    static TestInDirectory()
+    {
+        // In a git hook, these name the repository of the hook. The tests would change that one instead of their own.
+        Array.ForEach(["GIT_DIR", "GIT_INDEX_FILE"], name => Environment.SetEnvironmentVariable(name, null));
+
+        // On macOS, the usual directory for temporary files is behind a link. People start the tool in a directory, and a
+        // process always sees the real path of that.
+        if (OperatingSystem.IsMacOS())
+        {
+            Environment.SetEnvironmentVariable("TMPDIR", "/private/tmp");
+        }
+    }
 
     protected string Root { get; } = Directory.CreateTempSubdirectory("betterernet").FullName;
 
