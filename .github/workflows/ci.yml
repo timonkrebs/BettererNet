@@ -15,9 +15,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20 # takes about 3; the tests start builds, and one that hangs would run for 6 hours
     strategy:
-      fail-fast: false # a failure on one system says nothing about the other
+      fail-fast: false # a failure on one system says nothing about the others
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
 
