@@ -80,7 +80,9 @@ public sealed class ToolTests : TestInDirectory
     {
         WriteProject(recorded: """{ "version": 2, "results": { "Notizen": {} } }""");
 
-        Assert.Equal((1, expected, ""), await StartAsync("dotnet", $"{Tool} ci --config tool/betterer.json --reporter {reporter}"));
+        var result = await StartAsync("dotnet", $"{Tool} ci --config tool/betterer.json --reporter {reporter}");
+
+        Assert.Equal((1, expected, ""), (result.ExitCode, result.Output.Split('\n')[1].TrimEnd(), result.Error));
     }
 
     [Theory]

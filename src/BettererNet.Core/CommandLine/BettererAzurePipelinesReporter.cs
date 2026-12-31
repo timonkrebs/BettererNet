@@ -1,15 +1,23 @@
 namespace BettererNet;
 
-/// <summary>Writes errors for Azure Pipelines, and adds a summary to the run, which the tab "Extensions" shows.</summary>
+/// <summary>
+/// Writes a line for each test, and errors for Azure Pipelines. It also adds a summary to the run, which the tab "Extensions"
+/// shows.
+/// </summary>
 /// <param name="output">The log of the job.</param>
 /// <param name="baseDirectory">The directory in which the paths of the issues start.</param>
 /// <param name="temporaryDirectory">Where to write the summary, <c>$AGENT_TEMPDIRECTORY</c>.</param>
 internal sealed class BettererAzurePipelinesReporter(TextWriter output, string baseDirectory, string? temporaryDirectory) : IBettererReporter
 {
-    public void ReportRun(BettererRunSummary run) => Write(BettererCiError.Of(run, baseDirectory));
+    public void ReportRun(BettererRunSummary run)
+    {
+        output.WriteLine(BettererConsoleReporter.Describe(run));
+        Write(BettererCiError.Of(run, baseDirectory));
+    }
 
     public void ReportSuite(BettererSuiteSummary suite)
     {
+        output.WriteLine(BettererConsoleReporter.Describe(suite));
         Write(BettererCiError.Of(suite));
         if (string.IsNullOrEmpty(temporaryDirectory))
         {

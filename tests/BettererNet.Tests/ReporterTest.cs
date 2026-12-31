@@ -8,8 +8,11 @@ public abstract class ReporterTest : TestInDirectory
 {
     private protected StringWriter Output { get; } = new();
 
-    private protected void AssertOutput(string expected) =>
-        Assert.Equal(expected, Output.ToString().TrimEnd(), ignoreLineEndingDifferences: true);
+    /// <summary>Check what the reporter wrote, or only the lines that start like this.</summary>
+    private protected void AssertOutput(string expected, string start = "") =>
+        Assert.Equal(expected.ReplaceLineEndings("\n"), string.Join('\n', ListLines().Where(line => line.StartsWith(start, StringComparison.Ordinal))));
+
+    private protected string[] ListLines() => Output.ToString().ReplaceLineEndings("\n").TrimEnd().Split('\n');
 
     /// <summary>Record that a test found nothing so far.</summary>
     private protected Task RecordNothingAsync(string name) => RunAsync(new BettererTest(name, _ => Array.Empty<string>()));

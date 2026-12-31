@@ -9,33 +9,49 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     private BettererGitHubActionsReporter Reporter => new(Output, Root, SummaryPath);
 
     [Fact]
-    public async Task EachFailure_IsAnError_AndInTheSummary()
+    public async Task EachTest_HasALine_AndAFailedOneAnError()
     {
         var suite = await ReportEverythingAsync(Reporter);
 
         AssertOutput("""
+              [worse] Nullable warnings: 1 -> 2 (owner: @platform)
             ::error title=Betterer (Nullable warnings),file=src/B.cs,line=14,col=20::CS8603: Possible null reference return.
+              [worse] Installer in MB: 3.5 -> 4.25
             ::error title=Betterer::Installer in MB got worse: 4.25 instead of 3.5
+              [worse] TODOs: 2 -> 3
             ::error title=Betterer::TODOs is over budget: 3 issue(s) instead of at most 2
             ::error title=Betterer (TODOs)::c
+              [worse] Coverage: 71.5
             ::error title=Betterer::Coverage is over budget: 71.5 instead of at least 80.5
+              [expired] Seconds to start: 1.5
             ::error title=Betterer::Seconds to start did not meet its goal of 0.5 by 2020-01-31: 1.5
+              [expired] Layers: 1 -> 2
             ::error title=Betterer::Layers did not meet its goal of 0 by 2020-01-31: 2 issue(s)
             ::error title=Betterer (Layers)::App.Price
+              [failed] Hits per line
             ::error title=Betterer::Hits per line failed: NaN cannot be compared with other numbers.
+              [new] Goto: 1
+              [better] Async void: 10.5 -> 7
+              [same] Suppressions: 4
+              [complete] Console: 0
+              [skipped] Format
+            FAILED: 12 test(s), 1 new, 1 better, 1 same, 4 worse, 1 complete, 2 expired, 1 skipped, 1 failed.
             """);
         Assert.Equal(BettererMarkdownReporter.Render(suite) + "\n", File.ReadAllText(SummaryPath));
     }
 
     [Fact]
-    public async Task PassingSuite_HasNoErrors_AndAddsAnOkSummary()
+    public async Task PassingSuite_HasNoErrors_AndSaysOk()
     {
         Write("summary.md", "What the step wrote before.\n");
         await RunAsync(new BettererTest("Coverage", _ => 3));
 
         await ReportAsync(Reporter, [new("Coverage", _ => 3)], isReadOnly: true);
 
-        AssertOutput(string.Empty);
+        AssertOutput("""
+              [same] Coverage: 3
+            OK: 1 test(s), 1 same.
+            """);
         Assert.StartsWith("What the step wrote before.\n## Betterer: OK\n", File.ReadAllText(SummaryPath));
     }
 
@@ -47,9 +63,11 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
         await ReportAsync(Reporter, [new("Analyzer", _ => 1)], isReadOnly: true);
 
         // No test is worse, so without this the job would be red with nothing that explains why.
-        AssertOutput(
-            "::error title=Betterer::The results file is out of date for 1 test(s): Analyzer. " +
-            "Run `betterernet start` and commit the updated results file.");
+        AssertOutput("""
+              [better] Analyzer: 2 -> 1
+            FAILED: 1 test(s), 1 better.
+            ::error title=Betterer::The results file is out of date for 1 test(s): Analyzer. Run `betterernet start` and commit the updated results file.
+            """);
         var summary = File.ReadAllText(SummaryPath);
         Assert.StartsWith("## Betterer: FAILED\n", summary);
         Assert.Contains("\n| Analyzer | better | 2 -> 1 |\n", summary);
@@ -63,7 +81,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     {
         await ReportAsync(new BettererGitHubActionsReporter(Output, Root, summaryPath), [new("Fresh", _ => 1)], isReadOnly: true);
 
-        Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", Output.ToString());
+        Assert.StartsWith("::error title=Betterer::The results file is out of date for 1 test(s): Fresh.", ListLines()[^1]);
     }
 
     // In a container, the variable can name a file that only exists outside, or one of another user. The other reports
@@ -75,7 +93,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
     {
         await ReportAsync(new BettererGitHubActionsReporter(Output, Root, PathOf(path)), [new("Coverage", _ => 3)]);
 
-        Assert.StartsWith("::warning title=Betterer::Cannot write the summary. ", Output.ToString());
+        Assert.StartsWith("::warning title=Betterer::Cannot write the summary. ", ListLines()[^1]);
     }
 
     [Fact]
@@ -85,7 +103,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
 
         await ReportAsync(Reporter, [new("Layers", _ => Enumerable.Range(1, 12).Select(i => $"T{i:D2}"))]);
 
-        Assert.Equal(12, Output.ToString().TrimEnd().Split('\n').Length);
+        Assert.Equal(12, ListLines().Count(line => line.StartsWith("::error")));
     }
 
     [Fact]
@@ -96,7 +114,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
         await ReportAsync(Reporter, [new("100% x: never, ever", _ => [new("50%: a, b\r\n::c") { File = "C:/a,b%.cs", Line = 1, Column = 2 }])]);
 
         // Only the properties end at a colon or a comma, not the message.
-        AssertOutput("::error title=Betterer (100%25 x%3A never%2C ever),file=C%3A/a%2Cb%25.cs,line=1,col=2::50%25: a, b%0D%0A::c");
+        AssertOutput("::error title=Betterer (100%25 x%3A never%2C ever),file=C%3A/a%2Cb%25.cs,line=1,col=2::50%25: a, b%0D%0A::c", start: "::");
     }
 
     [Fact]
@@ -110,7 +128,7 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
             ::error title=Betterer (T)::no file
             ::error title=Betterer (T),file=A.cs::no line
             ::error title=Betterer (T),file=A.cs,line=7::no column
-            """);
+            """, start: "::");
     }
 
     [Theory]
@@ -145,6 +163,6 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
 
         await BettererRunner.RunAsync(tests, resultsPath, new BettererRunOptions { BaseDirectory = PathOf("tool"), Finished = reporter.ReportRun });
 
-        AssertOutput($"::error title=Betterer (T),file={expected}");
+        AssertOutput($"::error title=Betterer (T),file={expected}", start: "::");
     }
 }

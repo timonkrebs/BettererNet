@@ -216,6 +216,19 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
   same project and `configuration` share one build. On a CI system, run `betterernet ci` before you build with the same
   `configuration`. The other way round, everything is compiled twice. An `ErrorLog` that a project sets is not written,
   because the compiler can only write one.
+- BettererNet sets the property `BettererReports` for its build. So a condition can switch on rules only there, and your
+  normal build stays as quiet and as fast as it is. In a `Directory.Build.props`, this switches on almost all `CA` rules:
+
+  ```xml
+  <Project>
+    <PropertyGroup Condition="'$(BettererReports)' != ''">
+      <AnalysisMode>All</AnalysisMode>
+    </PropertyGroup>
+  </Project>
+  ```
+
+  The same condition works for a package with analyzers. But then the next normal build has to restore again, so leave
+  out `--no-restore` there.
 - The build has to succeed. Warnings that `TreatWarningsAsErrors` turns into errors break it, so list the ones to track in
   `WarningsNotAsErrors`.
 - Use the same SDK on every machine, because a newer one can report more. A `global.json` pins it. The test needs at
@@ -240,6 +253,9 @@ Every match is an issue, for example a call that you want to get rid of.
 BettererRegexTest.Create("No Console.WriteLine", @"Console\.WriteLine", ["**/*.cs"], directory: "src")
 ```
 
+- The text of the match tells issues apart, so if it changes, the issue is new. Leave out of the match what may change,
+  such as a number. What only has to follow goes into `(?=…)`, which is not a part of the match:
+  `Thread\.Sleep(?=\(\d{4,}\))` finds waits of a second or more, however long they are.
 - `includes` and `excludes` are globs, which start in `directory`. In a `betterer.json`, `includes` defaults to `**/*.cs`.
   What is in a folder `bin`, `obj` or `.git` is never searched, unless `directory` names that folder. Files with the name
   `.betterer.results` are never searched either.
@@ -486,7 +502,7 @@ For a conflict that is already there, run `git checkout -m .betterer.results` af
 | Reporter | What it writes |
 |---|---|
 | `console` | A line for each test, and why it failed. This is the default. |
-| `github` | An error at the place of each new issue, which GitHub Actions shows in the pull request, and a summary on the page of the run. |
+| `github` | A line for each test, an error at the place of each new issue, which GitHub Actions shows in the pull request, and a summary on the page of the run. |
 | `azure` | The same for Azure Pipelines. The summary is in the tab *Extensions* of the run. |
 | `silent` | Nothing. |
 

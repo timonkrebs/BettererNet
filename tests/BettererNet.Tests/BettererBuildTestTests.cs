@@ -121,6 +121,23 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(["Debug", "Release", "Debug"], File.ReadAllLines(PathOf($"{Lib}/builds.txt")));
     }
 
+    // As in the documentation. Without this setting, the rule is off.
+    [Fact]
+    public async Task RuleThatIsOnlyOnForBettererNet_IsFound()
+    {
+        Write("Directory.Build.props", """
+            <Project>
+              <PropertyGroup Condition="'$(BettererReports)' != ''">
+                <AnalysisMode>All</AnalysisMode>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var issues = await FindAsync(BettererBuildTest.Create("Warnings", Lib));
+
+        Assert.Contains("CA1062", issues.Select(issue => issue.Rule));
+    }
+
     // MSBuild compares times to find out what to compile. That is not enough for a report.
     [Fact]
     public async Task Report_IsNeverOutdated()
