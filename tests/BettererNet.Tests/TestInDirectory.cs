@@ -3,20 +3,10 @@ namespace BettererNet.Tests;
 /// <summary>A test class with a directory of its own, which is deleted after each test.</summary>
 public abstract class TestInDirectory : IDisposable
 {
-    static TestInDirectory()
-    {
-        // In a git hook, these name the repository of the hook. The tests would change that one instead of their own.
-        Array.ForEach(["GIT_DIR", "GIT_INDEX_FILE"], name => Environment.SetEnvironmentVariable(name, null));
+    // In a git hook, these name the repository of the hook. The tests would change that one instead of their own.
+    static TestInDirectory() => Array.ForEach(["GIT_DIR", "GIT_INDEX_FILE"], name => Environment.SetEnvironmentVariable(name, null));
 
-        // On macOS, the usual directory for temporary files is behind a link. People start the tool in a directory, and a
-        // process always sees the real path of that.
-        if (OperatingSystem.IsMacOS())
-        {
-            Environment.SetEnvironmentVariable("TMPDIR", "/private/tmp");
-        }
-    }
-
-    protected string Root { get; } = Directory.CreateTempSubdirectory("betterernet").FullName;
+    protected string Root { get; } = WithoutLinks(Directory.CreateTempSubdirectory("betterernet").FullName);
 
     protected string ResultsPath => PathOf(".betterer.results");
 
@@ -58,5 +48,18 @@ public abstract class TestInDirectory : IDisposable
     {
         var run = await RunAsync(test, isReadOnly: true);
         return run.Error is null ? ((BettererIssues)run.Result!).All : throw run.Error;
+    }
+
+    // On macOS, the directory for temporary files is behind a link. People start the tool in a directory, and then a process
+    // sees the real path of that. A build names its files by the real path, too.
+    private static string WithoutLinks(string path)
+    {
+        if (Path.GetDirectoryName(path) is not { } parent)
+        {
+            return path;
+        }
+
+        var directory = new DirectoryInfo(Path.Combine(WithoutLinks(parent), Path.GetFileName(path)));
+        return (directory.ResolveLinkTarget(returnFinalTarget: true) ?? directory).FullName;
     }
 }
