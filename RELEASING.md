@@ -9,9 +9,12 @@ Publishing uses [nuget.org Trusted Publishing](https://learn.microsoft.com/nuget
 (OIDC) — there is **no API key secret to manage**. Two one-time steps:
 
 1. **Create a protected environment.** In repo Settings → Environments, add one named
-   **`nuget-release`**. Limit its deployment branches/tags to the `v*` tag pattern (and optionally
-   add yourself as a required reviewer). Real publishes run in this environment; dry runs don't, so
-   packaging can still be verified on any branch.
+   **`nuget-release`**. Real publishes run in this environment; dry runs don't, so packaging can
+   still be verified on any branch. Protect it with these two rules:
+   - **Required reviewers:** yourself. Then nothing is published until you approve the run. Leave
+     **Prevent self-review** off, or you cannot approve the runs that you started.
+   - **Deployment branches and tags:** choose **Selected branches and tags**, and add the branch
+     `main` and the tag pattern `v*`. Without `main`, manual runs cannot publish.
 2. **Add the Trusted Publishing policy** on nuget.org (Account → Trusted Publishing):
    - **Package owner:** `tsharp`
    - **Repository owner:** `timonkrebs`, **Repository:** `BettererNet`
@@ -19,8 +22,8 @@ Publishing uses [nuget.org Trusted Publishing](https://learn.microsoft.com/nuget
    - **Environment:** `nuget-release`
 
    The environment binding matters for least privilege: a nuget.org policy applies to **all** packages
-   owned by the owner, so requiring `nuget-release` ensures only approved, `v*`-tag-gated runs can
-   mint a publish key.
+   owned by the owner, so requiring `nuget-release` ensures only approved runs from `main` or a `v*`
+   tag can mint a publish key.
 
 The workflow requests the OIDC token (`id-token: write`) and the
 [`NuGet/login`](https://github.com/NuGet/login) action exchanges it for a short-lived key, so nothing
@@ -45,7 +48,10 @@ else is needed.
 
 You can also run it manually from the **Actions → Release** tab and supply the version. Manual runs
 **default to a dry run** (build + test + pack, no push) so you can verify packaging on any branch;
-uncheck **“Pack only — do not push to NuGet”** to actually publish. Tag pushes always publish.
+to actually publish, run it on `main` and uncheck **“Pack only — do not push to NuGet”**. Tag pushes
+always publish.
+
+A run that publishes waits until the required reviewer approves it on its page.
 
 ## Compatibility
 
