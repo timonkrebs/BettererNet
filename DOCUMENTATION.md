@@ -206,7 +206,8 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
 - A rule that is off finds nothing. So the test fails if one of the `diagnostics` is off in every project, or if no
   analyzer knows it. Set `<Nullable>enable</Nullable>` in the projects, and give a rule that is off by default, such as
   `CA1031`, at least the severity `suggestion`. Rules that start with `IDE` also need
-  `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`.
+  `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`. Those that start with `CA` need
+  `<EnableNETAnalyzers>true</EnableNETAnalyzers>` in projects that do not target .NET 5 or later.
 - The test cannot tell that a rule is off if it is a warning of the compiler itself, such as `CS1591`, or a code style rule
   that is `silent`, as `IDE0161` is by default. With SDK 7, it never can.
 - After the first run, `betterernet results` shows the most frequent rules and the folders with the most issues.

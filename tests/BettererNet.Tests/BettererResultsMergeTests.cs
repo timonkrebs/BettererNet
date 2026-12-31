@@ -107,7 +107,7 @@ public sealed class BettererResultsMergeTests : TestInDirectory
         null,
         "a.cs:1 TODO, a.cs:2 FIXME, b.cs:3 TODO, App.X, App.Y",
         "a.cs:7 FIXME, a.cs:8 HACK, App.Y, App.Z",
-        "App.Y, a.cs:7 FIXME")]
+        "App.Y, a.cs:2 FIXME")]
     public void Issues_LoseWhatEitherSideFixed_AndKeepWhatEitherSideAdded(string? origin, string ours, string theirs, string expected)
     {
         Assert.Equal(expected, string.Join(", ", Merge(ours, theirs)));
@@ -170,13 +170,12 @@ public sealed class BettererResultsMergeTests : TestInDirectory
     [InlineData("5 14", "5 15", "5 14", "15")] // Somebody accepted that with --update.
     [InlineData("5 14, 50 20", "5 12, 50 20", "5 14, 50 17", "12, 17")]
     [InlineData(null, "5 14", "5 12", "12")] // Without a base, the smaller number wins.
+    [InlineData(null, "5 14, 50 20", "5 12, 50 21", "12, 20")]
+    [InlineData(null, "5 14", "", "")]
     public void BetterNumberInAMessage_IsNotLost(string? origin, string ours, string theirs, string expected)
     {
         Assert.Equal(expected, Merge(Issues(ours), Issues(theirs)));
-        if (origin is not null)
-        {
-            Assert.Equal(expected, Merge(Issues(theirs), Issues(ours)));
-        }
+        Assert.Equal(expected, Merge(Issues(theirs), Issues(ours)));
 
         string Merge(BettererIssues left, BettererIssues right)
         {

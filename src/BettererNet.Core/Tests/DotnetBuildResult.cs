@@ -31,7 +31,7 @@ internal sealed partial class DotnetBuildResult
             return null;
         }
 
-        if (DiagnosticFilter.IsNullable(id))
+        if (DiagnosticFilter.NeedsNullable(id))
         {
             return EnablesNullable || Sources.Any(source => NullableDirective().IsMatch(File.ReadAllText(source)))
                 ? null
@@ -52,11 +52,13 @@ internal sealed partial class DotnetBuildResult
     }
 
     // Source generators do not declare what they report, and an obsolete or experimental API can have an ID of its own. But the
-    // IDs are in their assemblies, as UTF-16 in the code and as UTF-8 in an attribute. Without the zeros, both are the same.
-    // After a blank, an ID is only a word in a longer text.
+    // IDs are in their assemblies, as UTF-8 in an attribute and as UTF-16 in the code. Without the zeros, both are the same.
+    // The length in bytes comes first, so a part of another ID does not count. With a *, nobody knows the length, but no text
+    // may go on in front.
     private bool IsInAssembly(string id)
     {
-        var text = new Regex($@"(?<![\w ]){id.Replace("*", @"\w*\d")}", RegexOptions.IgnoreCase);
+        var start = id.Contains('*') ? @"(?<![\w ])" : $@"[\x{(byte)id.Length:x2}\x{(byte)((2 * id.Length) + 1):x2}]";
+        var text = new Regex(start + id.Replace("*", @"\w*\d"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return Assemblies.Any(assembly => text.IsMatch(Encoding.Latin1.GetString(File.ReadAllBytes(assembly)).Replace("\0", string.Empty)));
     }
 

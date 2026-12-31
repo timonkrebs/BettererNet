@@ -7,10 +7,12 @@ internal static class BettererPairing
     /// Pair the issues that say the same in the same column, then the remaining ones that say the same: re-indenting
     /// code changes the column, too. Where one side has more of them, those on the closest lines are paired. Both lists
     /// have to be in the order of the lines. Last come the issues of a rule that only differ in the numbers in their messages.
-    /// They are not paired if these are worse on the right side, which is the newer one.
     /// </summary>
+    /// <param name="left">The issues of one side.</param>
+    /// <param name="right">The issues of the other side.</param>
+    /// <param name="rightIsNewer">Whether an issue on the right side is another one if a number in its message is worse.</param>
     /// <returns>For each issue of either side the index of its counterpart on the other one, or -1.</returns>
-    public static (int[] ToRight, int[] ToLeft) Pair(IReadOnlyList<BettererIssue> left, IReadOnlyList<BettererIssue> right)
+    public static (int[] ToRight, int[] ToLeft) Pair(IReadOnlyList<BettererIssue> left, IReadOnlyList<BettererIssue> right, bool rightIsNewer = true)
     {
         var toRight = Enumerable.Repeat(-1, left.Count).ToArray();
         var toLeft = Enumerable.Repeat(-1, right.Count).ToArray();
@@ -36,8 +38,8 @@ internal static class BettererPairing
         }
 
         // Without a rule, the text can be anything, such as the code that a pattern matches.
-        static bool AreSame(BettererIssue before, BettererIssue now) =>
-            before.Text == now.Text || (now.Rule is not null && BettererMessageNumbers.Compare(before, now) <= 0);
+        bool AreSame(BettererIssue before, BettererIssue now) =>
+            before.Text == now.Text || (now.Rule is not null && (!rightIsNewer || BettererMessageNumbers.Compare(before, now) <= 0));
 
         static List<int> Unpaired(IReadOnlyList<BettererIssue> issues, int[] counterparts) =>
             [.. Enumerable.Range(0, issues.Count).Where(index => counterparts[index] < 0)];

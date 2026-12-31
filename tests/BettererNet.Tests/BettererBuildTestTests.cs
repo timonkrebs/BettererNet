@@ -296,10 +296,14 @@ public sealed class BettererBuildTestTests : TestInDirectory
             ["CA1505"] = $"'CA1505' {isOff}",
             ["CA170*"] = $"'CA170*' {isOff}",
             ["CA18O6 CA1822"] = $"No analyzer that runs knows 'CA18O6'. 'CA1822' {isOff}",
+            ["SYSLIB001"] = "No analyzer that runs knows 'SYSLIB001'.", // It is a part of SYSLIB0011,
+            ["SYSLIB103"] = "No analyzer that runs knows 'SYSLIB103'.", // and these two of SYSLIB1031.
+            ["YSLIB103*"] = "No analyzer that runs knows 'YSLIB103*'.",
             ["MA0*"] = "No analyzer that runs knows 'MA0*'.", // This text happens to be in System.Runtime.Intrinsics.dll.
-            ["IDE1006"] = $"No analyzer that runs knows 'IDE1006'. {ide}", // This one is in App.cs.
+            ["IDE100*"] = $"No analyzer that runs knows 'IDE100*'. {ide}", // App.cs mentions IDE1006.
             ["nullable"] = $"'nullable' {notNullable}",
             ["cs8602"] = $"'cs8602' {notNullable}",
+            ["cs8632 CS8669"] = null, // They are about code that does not enable it.
         });
 
         Write("App/App.cs", "class App { string? text; }"); // CS8632

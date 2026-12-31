@@ -42,8 +42,9 @@ internal sealed partial class DiagnosticFilter
     public static bool Matches(string id, string? rule) =>
         id.Equals("nullable", StringComparison.OrdinalIgnoreCase) ? NullableWarnings.Contains(rule) : FileSystemName.MatchesSimpleExpression(id, rule);
 
-    /// <summary>Whether an ID stands for warnings about nullable reference types, and for nothing else.</summary>
-    public static bool IsNullable(string id) => NullableWarnings.Append("nullable").Contains(id, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether an ID stands for warnings that only code with nullable reference types can have.</summary>
+    public static bool NeedsNullable(string id) =>
+        NullableWarnings.Append("nullable").Except(["CS8632", "CS8669"]).Contains(id, StringComparer.OrdinalIgnoreCase);
 
     // An ID has a digit or a capital, so another word in lower case is a typo.
     [GeneratedRegex(@"^(nullable|(?!\d|[a-z]+$)[\w*]+)$")]
