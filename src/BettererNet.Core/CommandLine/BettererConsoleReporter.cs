@@ -29,7 +29,7 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
     {
         var change = run.Result is null ? string.Empty : $": {DescribeChange(run)}";
         var owner = run.Test.Owner is null ? string.Empty : $" (owner: {run.Test.Owner})";
-        return $"  [{NameOf(run.Status)}] {run.Test.Name}{change}{owner}";
+        return $"  [{NameOf(run.Status)}] {run.Test.Name}{change}{owner}".ReplaceLineEndings(" ");
     }
 
     /// <summary>The summary, which the reporters for CI systems write too.</summary>

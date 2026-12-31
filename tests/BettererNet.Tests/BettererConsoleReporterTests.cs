@@ -38,6 +38,15 @@ public sealed class BettererConsoleReporterTests : ReporterTest
             """);
     }
 
+    // The reporters for CI systems write this line, too. There, the second half could pass for a command.
+    [Fact]
+    public async Task NameWithALineBreak_StillHasOneLine()
+    {
+        Reporter.ReportRun(await RunAsync(new BettererTest("Size\n::error::of A", _ => 1) { Owner = "me\r\nyou" }));
+
+        AssertOutput("  [new] Size ::error::of A: 1 (owner: me you)");
+    }
+
     [Fact]
     public async Task FunctionThatThrows_IsShownWithItsPlace()
     {
