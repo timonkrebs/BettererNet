@@ -203,9 +203,12 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
 - Without `diagnostics`, every warning counts. With it, only these rules do, **even if they are just suggestions**. So they
   can stay that in your `.editorconfig`: the normal build is quiet, and a new violation still fails the test. `CA18*`
   stands for all rules that start like this, and `nullable` for all warnings about nullable reference types.
-- A rule that is off finds nothing. Set `<Nullable>enable</Nullable>` in the projects, and give a rule that is off by
-  default, such as `CA1031`, at least the severity `suggestion`. Rules that start with `IDE` also need
+- A rule that is off finds nothing. So the test fails if one of the `diagnostics` is off in every project, or if no
+  analyzer knows it. Set `<Nullable>enable</Nullable>` in the projects, and give a rule that is off by default, such as
+  `CA1031`, at least the severity `suggestion`. Rules that start with `IDE` also need
   `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`.
+- The test cannot tell that a rule is off if it is a warning of the compiler itself, such as `CS1591`, or a code style rule
+  that is `silent`, as `IDE0161` is by default. With SDK 7, it never can.
 - After the first run, `betterernet results` shows the most frequent rules and the folders with the most issues.
 - It is a normal build in place, so projects that did not change are not compiled again. All tests of a run with the
   same project and `configuration` share one build. On a CI system, run `betterernet ci` before you build with the same

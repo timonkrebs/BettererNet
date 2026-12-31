@@ -139,7 +139,14 @@ public sealed class BettererConfigFileTests : TestInDirectory
 
         // The run already knows the result of this build, so nothing has to be built.
         var context = new BettererRunContext(Root);
-        IReadOnlyList<BettererIssue> found = [new("a bug") { Rule = "CS8602" }, new("a hint") { Rule = "CA1822" }];
+        var found = new DotnetBuildResult
+        {
+            Issues = [new("a bug") { Rule = "CS8602" }, new("a hint") { Rule = "CA1822" }],
+            Rules = new Dictionary<string, bool>(),
+            EnablesNullable = true,
+            Sources = [],
+            Assemblies = [],
+        };
         await context.ShareAsync(
             new DotnetBuild(context.GetFullPath("src/App.csproj"), "Release", context), () => Task.FromResult(found));
 

@@ -42,7 +42,12 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             <WriteLinesToFile File="$(BettererLastReport).inputs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$(BettererInputs)" />
             <Copy Condition="Exists('$(BettererReport)')" SourceFiles="$(BettererReport)" DestinationFiles="$(BettererLastReport)" />
             <Copy Condition="!Exists('$(BettererReport)')" SourceFiles="$(BettererLastReport)" DestinationFiles="$(BettererReport)" />
-            <WriteLinesToFile File="$(BettererReport).txt" Lines="$(BettererReport);$(MSBuildProjectFullPath);$(NuGetPackageFolders)" />
+            <ItemGroup>
+              <BettererPackages Include="$(NuGetPackageFolders)" />
+              <BettererAssembly Include="@(IntermediateAssembly);@(ReferencePathWithRefAssemblies)" />
+              <BettererAssembly Include="@(Analyzer)" Condition="'$(_SkipAnalyzers)' != 'true'" />
+            </ItemGroup>
+            <WriteLinesToFile File="$(BettererReport).txt" Lines="Report=$(BettererReport);Project=$(MSBuildProjectFullPath);Nullable=$(Nullable);@(BettererPackages->'Packages=%(Identity)');@(BettererAssembly->'Assembly=%(FullPath)');@(Compile->'Source=%(FullPath)')" />
           </Target>
         </Project>
         """;
@@ -50,9 +55,8 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
     // Builds of the same projects write to the same files, so there is only ever one at a time.
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
-    /// <summary>What the compiler reported for all projects. An issue without a location is about the project file.</summary>
     /// <exception cref="InvalidOperationException">The build failed, or compiled nothing.</exception>
-    public async Task<IReadOnlyList<BettererIssue>> RunAsync()
+    public async Task<DotnetBuildResult> RunAsync()
     {
         await OneAtATime.WaitAsync().ConfigureAwait(false);
         try
@@ -127,7 +131,7 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
         }
     }
 
-    private IReadOnlyList<BettererIssue> ReadReports(DirectoryInfo directory)
+    private DotnetBuildResult ReadReports(DirectoryInfo directory)
     {
         var entries = directory.GetFiles("*.txt");
         if (entries.Length == 0)
@@ -136,26 +140,41 @@ internal sealed partial record DotnetBuild(string Project, string? Configuration
             throw new InvalidOperationException($"'{Project}' contains no C# or Visual Basic project, so there is nothing to check.");
         }
 
-        // The compiler sees a file once for each project that contains it, and once for each target framework. If they do not
-        // agree how severe an issue is, the worse counts.
-        return
-        [
-            .. entries.SelectMany(ReadReport)
-                .OrderByDescending(result => result.Issue.Severity)
-                .DistinctBy(result => (result.Issue with { Level = "none" }, result.End))
-                .Select(result => result.Issue),
-        ];
-    }
-
-    private IEnumerable<(BettererIssue Issue, string End)> ReadReport(FileInfo entry)
-    {
-        var lines = File.ReadAllLines(entry.FullName);
-        var packages = lines[2..].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
-        return SarifReport.Read(lines[0]).Select(result => (result.Issue with
+        var projects = entries
+            .Select(entry => File.ReadLines(entry.FullName).Select(line => line.Split('=', 2)).ToLookup(line => line[0], line => line[1]))
+            .ToList();
+        var issues = new List<(BettererIssue Issue, string End)>();
+        var rules = new Dictionary<string, bool>();
+        foreach (var project in projects)
         {
-            File = MakePathPortable(result.Issue.File ?? lines[1], packages),
-            Message = MakePortable(result.Issue.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
-        }, result.End));
+            var report = SarifReport.Read(project["Report"].Single());
+            var packages = project["Packages"].Select(folder => Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar).ToArray();
+            issues.AddRange(report.Results.Select(result => (result.Issue with
+            {
+                File = MakePathPortable(result.Issue.File ?? project["Project"].Single(), packages),
+                Message = MakePortable(result.Issue.Message.Split('\n')[0].TrimEnd(), packages), // what follows is the stack trace of an analyzer
+            }, result.End)));
+            foreach (var (id, isOff) in report.AnalyzerRules)
+            {
+                rules[id] = isOff && rules.GetValueOrDefault(id, true);
+            }
+        }
+
+        return new DotnetBuildResult
+        {
+            // The compiler sees a file once for each project that contains it, and once for each target framework. If they do
+            // not agree how severe an issue is, the worse counts.
+            Issues =
+            [
+                .. issues.OrderByDescending(result => result.Issue.Severity)
+                    .DistinctBy(result => (result.Issue with { Level = "none" }, result.End))
+                    .Select(result => result.Issue),
+            ],
+            Rules = rules,
+            EnablesNullable = projects.SelectMany(project => project["Nullable"]).Any(value => value.ToLowerInvariant() is "enable" or "warnings"),
+            Sources = projects.SelectMany(project => project["Source"]).ToHashSet(),
+            Assemblies = projects.SelectMany(project => project["Assembly"]).ToHashSet(),
+        };
     }
 
     private string DescribeErrors(string output)

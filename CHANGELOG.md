@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Numbers in messages:** some analyzers report what they measured, such as the complexity of a method, or the line of
   other code. Until now, every change of such a number made a new issue. Now a better number is progress, a worse one is
   still a new issue, and the line of other code does not matter.
+- **Rules that find nothing by mistake:** a build test fails now if one of its `diagnostics` is off in every project, or
+  if no analyzer knows it, for example because of a typo. It also fails if it looks for nullable warnings and no project
+  enables them. Until now, the result was 0 in all these cases, which looked perfect.
 
 ## [0.6.0-alpha] - 2026-12-31
 
