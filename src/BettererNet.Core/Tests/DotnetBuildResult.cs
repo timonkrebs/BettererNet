@@ -53,14 +53,26 @@ internal sealed partial class DotnetBuildResult
 
     // Source generators do not declare what they report, and an obsolete or experimental API can have an ID of its own. But the
     // IDs are in their assemblies, as UTF-8 in an attribute and as UTF-16 in the code. Without the zeros, both are the same.
-    // The length in bytes comes first, so a part of another ID does not count. With a *, nobody knows the length, but no text
-    // may go on in front.
+    // The size in bytes comes first and tells where an ID ends. For UTF-16, it is twice the length, or one more.
     private bool IsInAssembly(string id)
     {
-        var start = id.Contains('*') ? @"(?<![\w ])" : $@"[\x{(byte)id.Length:x2}\x{(byte)((2 * id.Length) + 1):x2}]";
-        var text = new Regex(start + id.Replace("*", @"\w*\d"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return Assemblies.Any(assembly => text.IsMatch(Encoding.Latin1.GetString(File.ReadAllBytes(assembly)).Replace("\0", string.Empty)));
+        var pattern = new Regex(id.Replace("*", @"\w{0,50}"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var texts =
+            from assembly in Assemblies
+            let content = Encoding.Latin1.GetString(File.ReadAllBytes(assembly)).Replace("\0", string.Empty)
+            from match in pattern.Matches(content)
+            where match.Index > 0
+            let size = content[match.Index - 1]
+            from length in new[] { size, size / 2 }
+            where length <= match.Length
+            select match.Value[..length];
+
+        // Other texts can match a pattern with a *, too, and just some bytes if it is short.
+        return texts.Any(text => DiagnosticFilter.Matches(id, text) && (!id.Contains('*') || AnyId().IsMatch(text)));
     }
+
+    [GeneratedRegex(@"^\w{3,}[0-9]$")]
+    private static partial Regex AnyId();
 
     [GeneratedRegex(@"^\s*#\s*nullable\s+enable(?!\s+annotations)", RegexOptions.Multiline)]
     private static partial Regex NullableDirective();

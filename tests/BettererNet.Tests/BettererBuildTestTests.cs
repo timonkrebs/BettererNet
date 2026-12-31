@@ -278,7 +278,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Write("App/App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>
             """);
-        Write("App/App.cs", "#nullable enable annotations\nclass App { string? Header => \"#pragma warning disable IDE1006\"; }");
+        Write("App/App.cs", "#nullable enable annotations\nclass App { string? Header => \"#pragma warning disable IDE1006\"; string[] Names => [\"MANIFEST\", \"XY1\"]; }");
         Write("App/.editorconfig", """
             [*.cs]
             dotnet_diagnostic.CA1822.severity = silent
@@ -299,8 +299,9 @@ public sealed class BettererBuildTestTests : TestInDirectory
             ["SYSLIB001"] = "No analyzer that runs knows 'SYSLIB001'.", // It is a part of SYSLIB0011,
             ["SYSLIB103"] = "No analyzer that runs knows 'SYSLIB103'.", // and these two of SYSLIB1031.
             ["YSLIB103*"] = "No analyzer that runs knows 'YSLIB103*'.",
-            ["MA0*"] = "No analyzer that runs knows 'MA0*'.", // This text happens to be in System.Runtime.Intrinsics.dll.
-            ["IDE100*"] = $"No analyzer that runs knows 'IDE100*'. {ide}", // App.cs mentions IDE1006.
+            ["MANI*"] = "No analyzer that runs knows 'MANI*'.", // App.cs contains texts that start like that,
+            ["XY1*"] = "No analyzer that runs knows 'XY1*'.",
+            ["IDE100*"] = $"No analyzer that runs knows 'IDE100*'. {ide}", // and one that mentions this ID.
             ["nullable"] = $"'nullable' {notNullable}",
             ["cs8602"] = $"'cs8602' {notNullable}",
             ["cs8632 CS8669"] = null, // They are about code that does not enable it.
@@ -326,8 +327,18 @@ public sealed class BettererBuildTestTests : TestInDirectory
             """);
 
         // No analyzer declares the IDs of obsolete APIs and of source generators.
-        string[] withoutAnalyzer = ["CS0219", "SYSLIB5006", "syslib5*", "SYSLIB1031", "APP001", "app0*", "AD0001"];
-        Write("App/App.cs", "class App { [System.Obsolete(\"Use N.\", DiagnosticId = \"APP001\")] public void M() { } }");
+        string[] withoutAnalyzer =
+        [
+            "CS0219", "AD0001", "SYSLIB5006", "syslib5*", "*B5006", "SYSLIB1031", "SYSLIB*1031", "APP001", "app0*", "APP001*", "OldApi",
+        ];
+        Write("App/App.cs", """
+            using System;
+            class App
+            {
+                [Obsolete("Use N.", DiagnosticId = "APP001")] public void M() { }
+                [Obsolete("Use N.", DiagnosticId = "OldApi")] public void L() { }
+            }
+            """);
         Write("App/New.cs", "  #nullable enable\nclass New { }");
 
         Write("App/.editorconfig", """
