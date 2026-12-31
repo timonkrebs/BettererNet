@@ -104,5 +104,4 @@ dotnet run --project src/BettererNet.Cli --configuration Release --no-build # Be
 ```
 
 The last command records progress. It builds everything in Debug, including the tool, so the tool itself has to run in
-Release. The packages in `src` build with warnings as errors and need XML comments on their public API. On macOS, run the
-tests with `TMPDIR=/private/tmp`, because the usual directory for temporary files is behind a link there.
+Release. The packages in `src` build with warnings as errors and need XML comments on their public API.

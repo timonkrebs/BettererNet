@@ -20,8 +20,9 @@ internal static class BettererFileLock
     {
         lock (InThisProcess.GetOrAdd(path, _ => new()))
         {
-            // .NET keeps such a mutex in the home directory and knows its owner by the process ID. Machines and containers that
-            // share this directory use the same IDs, and then .NET crashes or hangs. So each of them has a mutex of its own.
+            // .NET keeps such a mutex in the home directory, on macOS in the one for temporary files, and knows its owner by
+            // the process ID. Machines and containers that share this directory use the same IDs, and then .NET crashes or
+            // hangs. So each of them has a mutex of its own.
             var container = new FileInfo("/proc/self/ns/pid").LinkTarget; // only exists on Linux
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName} {container} {path}"));
             using var mutex = Enter($"BettererNet-{Convert.ToHexString(hash)[..32]}");
