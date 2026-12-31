@@ -9,8 +9,11 @@ namespace BettererNet;
 /// </summary>
 internal static partial class BettererMessageNumbers
 {
-    /// <summary>What an issue says, with a # for each number in its message.</summary>
-    public static string Hide(BettererIssue issue) => (issue with { Message = Number().Replace(HidePositions(issue), "#") }).Text;
+    // This is no character, so no message has it. A # can be in a text that the message quotes.
+    private const string Placeholder = "\uFFFF";
+
+    /// <summary>What an issue says, with a placeholder for each number in its message.</summary>
+    public static string Hide(BettererIssue issue) => (issue with { Message = Number().Replace(HidePositions(issue), Placeholder) }).Text;
 
     /// <summary>Compare the numbers of two issues that say the same without them.</summary>
     /// <returns>Less than 0 if some got better and none worse, 0 if at most the line of other code changed, and more than 0 otherwise.</returns>
@@ -29,7 +32,7 @@ internal static partial class BettererMessageNumbers
     private static List<double> Read(BettererIssue issue) =>
         [.. Number().Matches(HidePositions(issue)).Select(number => double.Parse(number.Value, CultureInfo.InvariantCulture))];
 
-    private static string HidePositions(BettererIssue issue) => Position().Replace(issue.Message, "#");
+    private static string HidePositions(BettererIssue issue) => Position().Replace(issue.Message, Placeholder);
 
     // Other code moves whenever somebody adds a line above it, as in "This branch duplicates the one on line 7."
     [GeneratedRegex(@"(?<=\b(line|column) )[0-9]+", RegexOptions.IgnoreCase)]

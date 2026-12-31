@@ -278,7 +278,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Write("App/App.csproj", """
             <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>
             """);
-        Write("App/App.cs", "#nullable enable annotations\nclass App { string? Header => \"#pragma warning disable IDE1006\"; string[] Names => [\"MANIFEST\", \"XY1\"]; }");
+        Write("App/App.cs", "#nullable enable annotations\nclass App { string? Header => \"#pragma warning disable IDE1006\"; string[] Names => [\"MANIFEST\", \"MANAGEMENT_OF_THE_APPLICATION_NUMBER_1\", \"XY1\", \"XY1A2\"]; }");
         Write("App/.editorconfig", """
             [*.cs]
             dotnet_diagnostic.CA1822.severity = silent
@@ -299,7 +299,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
             ["SYSLIB001"] = "No analyzer that runs knows 'SYSLIB001'.", // It is a part of SYSLIB0011,
             ["SYSLIB103"] = "No analyzer that runs knows 'SYSLIB103'.", // and these two of SYSLIB1031.
             ["YSLIB103*"] = "No analyzer that runs knows 'YSLIB103*'.",
-            ["MANI*"] = "No analyzer that runs knows 'MANI*'.", // App.cs contains texts that start like that,
+            ["MA*"] = "No analyzer that runs knows 'MA*'.", // App.cs contains texts that start like that,
             ["XY1*"] = "No analyzer that runs knows 'XY1*'.",
             ["IDE100*"] = $"No analyzer that runs knows 'IDE100*'. {ide}", // and one that mentions this ID.
             ["nullable"] = $"'nullable' {notNullable}",
@@ -330,6 +330,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         string[] withoutAnalyzer =
         [
             "CS0219", "AD0001", "SYSLIB5006", "syslib5*", "*B5006", "SYSLIB1031", "SYSLIB*1031", "APP001", "app0*", "APP001*", "OldApi",
+            "old*", "GenFailed", "gen1*",
         ];
         Write("App/App.cs", """
             using System;
@@ -337,6 +338,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
             {
                 [Obsolete("Use N.", DiagnosticId = "APP001")] public void M() { }
                 [Obsolete("Use N.", DiagnosticId = "OldApi")] public void L() { }
+                public string[] N() => ["GenFailed", "GEN101"];
             }
             """);
         Write("App/New.cs", "  #nullable enable\nclass New { }");

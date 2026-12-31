@@ -56,23 +56,24 @@ internal sealed partial class DotnetBuildResult
     // The size in bytes comes first and tells where an ID ends. For UTF-16, it is twice the length, or one more.
     private bool IsInAssembly(string id)
     {
-        var pattern = new Regex(id.Replace("*", @"\w{0,50}"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var texts =
+        var pattern = new Regex(
+            $@"(?<=(?<name>DiagnosticId)?(?<size>.)){id.Replace("*", @"\w{0,30}")}",
+            RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return (
             from assembly in Assemblies
-            let content = Encoding.Latin1.GetString(File.ReadAllBytes(assembly)).Replace("\0", string.Empty)
-            from match in pattern.Matches(content)
-            where match.Index > 0
-            let size = content[match.Index - 1]
+            from match in pattern.Matches(Encoding.Latin1.GetString(File.ReadAllBytes(assembly)).Replace("\0", string.Empty))
+            let size = match.Groups["size"].Value[0]
             from length in new[] { size, size / 2 }
             where length <= match.Length
-            select match.Value[..length];
+            let text = match.Value[..length]
 
-        // Other texts can match a pattern with a *, too, and just some bytes if it is short.
-        return texts.Any(text => DiagnosticFilter.Matches(id, text) && (!id.Contains('*') || AnyId().IsMatch(text)));
+            // Many other texts match a pattern with a *. So it has to be in [Obsolete(DiagnosticId = "...")], or to look like an ID.
+            where DiagnosticFilter.Matches(id, text) && (!id.Contains('*') || match.Groups["name"].Success || UsualId().IsMatch(text))
+            select text).Any();
     }
 
-    [GeneratedRegex(@"^\w{3,}[0-9]$")]
-    private static partial Regex AnyId();
+    [GeneratedRegex(@"^(?=.{4})[A-Za-z_]+[0-9]+$")]
+    private static partial Regex UsualId();
 
     [GeneratedRegex(@"^\s*#\s*nullable\s+enable(?!\s+annotations)", RegexOptions.Multiline)]
     private static partial Regex NullableDirective();

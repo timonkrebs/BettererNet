@@ -83,6 +83,9 @@ public sealed class BettererIssuesTests
     [InlineData(Coupling, "97 13", "96 14", "Worse")] // one is better, but the other one is worse
     [InlineData("Define a constant instead of using this literal 'HTTP 404' {0} times.", "5", "4", "Better")]
     [InlineData("Define a constant instead of using this literal 'HTTP 404' {0} times.", "5", "6", "Worse")]
+    [InlineData("Define a constant instead of using this literal '{0}' {1} times.", "# 5", "# 4", "Better")]
+    [InlineData("Define a constant instead of using this literal '{0}' {1} times.", "# 5", "1 6", "Worse")] // another literal
+    [InlineData("Define a constant instead of using this literal '{0}' {1} times.", "9 5", "# 4", "Worse")]
     [InlineData("Line is longer than 100 characters (found {0}).", "120", "110.5", "Better")]
     [InlineData("Line is longer than 100 characters (found {0}).", "120", "121", "Worse")]
     [InlineData("Method has {0} parameters, which is greater than the {1} authorized.", "9 7", "9 5", "Better")] // the project allows fewer now
