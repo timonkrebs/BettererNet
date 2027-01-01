@@ -176,8 +176,8 @@ internal sealed class BettererCommands(
         var results = Filter(BettererResultsFile.Read(suite.ResultsPath), result => result.Key, line.Filters);
         var testsByName = suite.Tests.ToLookup(test => test.Name, StringComparer.Ordinal);
 
-        // With --results, the file can belong to other tests, such as those of a test project.
-        var knowsTests = suite.Tests.Count > 0 && line.Results is null;
+        // Without a configuration, or with --results, the file can belong to other tests, such as those of a test project.
+        var knowsTests = (suite.Config is not null || suite.Tests.Count > 0) && line.Results is null;
         output.WriteLine($"Results file: {suite.ResultsPath}");
         output.WriteLine($"Tracked tests: {results.Count}");
         foreach (var (name, result) in results)

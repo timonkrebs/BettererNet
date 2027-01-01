@@ -237,16 +237,22 @@ public sealed class BettererCommandsTests : TestInDirectory
             ignoreLineEndingDifferences: true);
     }
 
-    // Such as those of a test project.
     [Fact]
-    public async Task Results_InAnotherFile_CanBelongToOtherTests()
+    public async Task Results_WithoutATest_AreMarked_UnlessTheyCanBelongToATestProject()
     {
-        Write("betterer.json", Todos);
-        Record("other.results", ("Size", 120));
+        Record(ResultsPath, ("Size", 120));
+        await ShowsAsync("Size", "results"); // there is no configuration
+        await ShowsAsync("Size (no test)", "results", Number("a", 1)); // of a script
 
-        Assert.Equal(0, await CallAsync("results --results other.results"));
+        Write("betterer.json", """{ "tests": {} }"""); // the last test is gone
+        await ShowsAsync("Size (no test)", "results");
+        await ShowsAsync("Size", "results --results .betterer.results");
 
-        Assert.EndsWith("  - Size: 120", _output.ToString().TrimEnd());
+        async Task ShowsAsync(string expected, string args, params BettererTest[] tests)
+        {
+            Assert.Equal(0, await CallAsync(args, tests));
+            Assert.EndsWith($"  - {expected}: 120", _output.ToString().TrimEnd());
+        }
     }
 
     [Fact]
