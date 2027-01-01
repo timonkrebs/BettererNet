@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2-alpha] - 2027-01-01
+
+This version fixes merging with a local tool whose manifest is not at the top of the repository. To upgrade from 0.6.1,
+just update the tool and the packages. The API and the results file are the same.
+
 ### Added
 
 - **Rules for a build test alone:** a project can ask for the property `BettererReports` to switch on rules only in the
@@ -19,8 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Merging with a local tool:** `dotnet betterernet init --automerge` only worked if the tool manifest was at the top of
-  the repository. Otherwise, git did not find the tool, and left a conflict. Run the command again in such a folder.
+- **Merging with a local tool:** `dotnet betterernet init --automerge` only worked if the tool manifest was at the top
+  of the repository. Otherwise, git did not find the tool, and left a conflict. Run the command again in such a folder.
+- **Scripts with special characters in their path:** after `init --automerge`, git could not start a script with a
+  character such as `$` or `&` in its path, because a shell gave it a meaning. It could even run a part of the name as a
+  command. Run `init --automerge` again with such a script.
 
 ## [0.6.1-alpha] - 2026-12-31
 
