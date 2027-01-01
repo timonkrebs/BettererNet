@@ -9,16 +9,14 @@ permissions:
   contents: read
 
 jobs:
-  experiments:
+  # How does GitHub stop a job on a healthy machine whose programs hang?
+  time-limit:
     runs-on: macos-26-intel
-    timeout-minutes: 15
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - run: cp .github/hang-*.cs "$RUNNER_TEMP" && dotnet --list-sdks && dotnet --list-runtimes
-      - run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 90
-      - run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 90 lock
-      - if: always()
-        run: cd "$RUNNER_TEMP" && dotnet run hang-mutex.cs -- "$RUNNER_TEMP/locks" 120 3
+      - run: dotnet build BettererNet.slnx --configuration Release
+      - run: cp .github/hang-forever.cs "$RUNNER_TEMP" && cd "$RUNNER_TEMP" && dotnet run hang-forever.cs
