@@ -85,7 +85,12 @@ internal sealed class BettererCommands(
             Finished = run => reporters.ForEach(reporter => reporter.ReportRun(run)),
         }).ConfigureAwait(false);
 
-        var summary = new BettererSuiteSummary(runs, StartCommand(line));
+        var summary = new BettererSuiteSummary(runs, StartCommand(line))
+        {
+            // A filter is there to leave everything else alone.
+            Orphans = line.Filters.Count > 0 ? [] : BettererRunner.FindOrphans(suite.Tests, suite.ResultsPath, remove: line.Update),
+            RemovedOrphans = line.Update,
+        };
         reporters.ForEach(reporter => reporter.ReportSuite(summary));
         return summary.IsFailure ? 1 : 0;
     }
@@ -170,11 +175,15 @@ internal sealed class BettererCommands(
         var suite = LoadSuite(line);
         var results = Filter(BettererResultsFile.Read(suite.ResultsPath), result => result.Key, line.Filters);
         var testsByName = suite.Tests.ToLookup(test => test.Name, StringComparer.Ordinal);
+
+        // With --results, the file can belong to other tests, such as those of a test project.
+        var knowsTests = suite.Tests.Count > 0 && line.Results is null;
         output.WriteLine($"Results file: {suite.ResultsPath}");
         output.WriteLine($"Tracked tests: {results.Count}");
         foreach (var (name, result) in results)
         {
-            BettererResultsOverview.Write(output, name, result, testsByName[name].FirstOrDefault());
+            var test = testsByName[name].FirstOrDefault();
+            BettererResultsOverview.Write(output, name, result, test, isOrphan: knowsTests && test is null);
         }
 
         return 0;

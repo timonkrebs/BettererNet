@@ -19,6 +19,11 @@ internal sealed class BettererGitHubActionsReporter(TextWriter output, string ba
     {
         output.WriteLine(BettererConsoleReporter.Describe(suite));
         Write(BettererCiError.Of(suite));
+        if (suite.GetOrphansMessage() is { } message)
+        {
+            Warn(message);
+        }
+
         if (string.IsNullOrEmpty(summaryPath))
         {
             return;
@@ -30,9 +35,11 @@ internal sealed class BettererGitHubActionsReporter(TextWriter output, string ba
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"::warning title=Betterer::{Escape($"Cannot write the summary. {error.Message}")}");
+            Warn($"Cannot write the summary. {error.Message}");
         }
     }
+
+    private void Warn(string message) => output.WriteLine($"::warning title=Betterer::{Escape(message)}");
 
     private void Write(IEnumerable<BettererCiError> errors)
     {

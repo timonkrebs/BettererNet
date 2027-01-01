@@ -19,6 +19,11 @@ internal sealed class BettererAzurePipelinesReporter(TextWriter output, string b
     {
         output.WriteLine(BettererConsoleReporter.Describe(suite));
         Write(BettererCiError.Of(suite));
+        if (suite.GetOrphansMessage() is { } message)
+        {
+            Warn(message);
+        }
+
         if (string.IsNullOrEmpty(temporaryDirectory))
         {
             return;
@@ -33,9 +38,11 @@ internal sealed class BettererAzurePipelinesReporter(TextWriter output, string b
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"##vso[task.logissue type=warning;]{Escape($"Betterer: Cannot write the summary. {error.Message}")}");
+            Warn($"Cannot write the summary. {error.Message}");
         }
     }
+
+    private void Warn(string message) => output.WriteLine($"##vso[task.logissue type=warning;]{Escape($"Betterer: {message}")}");
 
     private void Write(IEnumerable<BettererCiError> errors)
     {

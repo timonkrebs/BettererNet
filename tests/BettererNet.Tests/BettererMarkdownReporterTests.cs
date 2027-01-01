@@ -91,6 +91,25 @@ public sealed class BettererMarkdownReporterTests : ReporterTest
     }
 
     [Fact]
+    public async Task ResultsWithoutATest_AreMentioned()
+    {
+        var suite = await ReportAsync(Reporter, [new("Coverage", _ => 3)]);
+
+        Reporter.ReportSuite(suite with { Orphans = ["Async_void", "Console"] });
+
+        AssertMarkdown("""
+            ## Betterer: OK
+
+            | Test | Status | Result |
+            | --- | --- | --- |
+            | Coverage | new | 3 |
+
+            - The results file has results of 2 test(s) that do not exist any more: Async\_void, Console. If you do not need them, run `betterernet start --update` to remove them.
+
+            """);
+    }
+
+    [Fact]
     public async Task SpecialCharacters_StayText()
     {
         await RecordNothingAsync("No [x](y) | List<T>");

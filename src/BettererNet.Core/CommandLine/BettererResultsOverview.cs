@@ -10,15 +10,16 @@ internal static class BettererResultsOverview
     /// <param name="name">The name of the test.</param>
     /// <param name="result">What is recorded for it.</param>
     /// <param name="test">The test itself, if it is known.</param>
-    public static void Write(TextWriter output, string name, BettererResult result, BettererTest? test)
+    /// <param name="isOrphan">Whether there is no such test any more.</param>
+    public static void Write(TextWriter output, string name, BettererResult result, BettererTest? test, bool isOrphan = false)
     {
         // Only the first line of a message says what it is about. The others are details, such as a stack trace.
         var issues = ((result as BettererIssues)?.All ?? []).Select(issue => issue with { Message = issue.Message.Split('\n')[0].TrimEnd() }).ToList();
         var files = issues.Select(issue => issue.File).OfType<string>().ToList();
-        var owner = test?.Owner is null ? string.Empty : $" (owner: {test.Owner})";
+        var note = isOrphan ? " (no test)" : test?.Owner is null ? string.Empty : $" (owner: {test.Owner})";
         var spread = files.Count == 0 ? string.Empty : $" across {files.Distinct().Count()} file(s)";
         var budget = test?.Budget is null ? string.Empty : FormattableString.Invariant($", budget: {test.Budget}");
-        output.WriteLine($"  - {name}{owner}: {result}{spread}{budget}");
+        output.WriteLine($"  - {name}{note}: {result}{spread}{budget}");
 
         if (files.Count > 0 || issues.Exists(issue => issue.Rule is not null || issue.Message.ContainsAny(' ', '/')))
         {
