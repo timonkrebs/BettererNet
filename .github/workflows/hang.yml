@@ -1,0 +1,45 @@
+# Temporary: one run of the tests on macOS never ended. This finds out which test hangs, and why.
+name: Hang on macOS
+
+on:
+  push:
+    branches: [claude/charming-bell-iq2emr]
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/BettererNet.Tests --configuration Release
+      - run: .github/hang.sh 25 330
+
+  parts:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - run: cp .github/hang-*.cs "$RUNNER_TEMP"
+      - name: Pipes
+        run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 120
+      - name: Mutex
+        if: always()
+        run: cd "$RUNNER_TEMP" && dotnet run hang-mutex.cs -- "$RUNNER_TEMP/locks" 120 3
+      - if: always()
+        run: dotnet build tests/BettererNet.Tests --configuration Release
+      - name: Tests with a lock or with watch
+        if: always()
+        run: .github/hang.sh 12 120 "FullyQualifiedName~BettererFileLockTests|FullyQualifiedName~Watch"
