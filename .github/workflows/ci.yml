@@ -13,7 +13,7 @@ jobs:
   build-and-test:
     name: Build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20 # takes about 5; the tests start builds, and one that hangs would run for 6 hours
+    timeout-minutes: 20 # takes about 5; otherwise, a program that hangs would run for 6 hours
     strategy:
       fail-fast: false # a failure on one system says nothing about the others
       matrix:
@@ -33,8 +33,9 @@ jobs:
       - name: Build
         run: dotnet build BettererNet.slnx --configuration Release --no-restore
 
+      # A test that hangs is stopped, and the log names it. If GitHub has to stop the job, there can be no log at all.
       - name: Test
-        run: dotnet test BettererNet.slnx --configuration Release --no-build
+        run: dotnet test BettererNet.slnx --configuration Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
       # Dogfood: BettererNet guards its own codebase via betterer.json (auto-detected). Its build test
       # builds Debug, because the files of the running tool are in use, and that is the Release build.
