@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        machine: [4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -24,22 +24,14 @@ jobs:
       - run: dotnet build tests/BettererNet.Tests --configuration Release
       - run: .github/hang.sh 25 330
 
-  parts:
+  pipes:
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - run: cp .github/hang-*.cs "$RUNNER_TEMP"
-      - name: Pipes
-        run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 120
-      - name: Mutex
-        if: always()
-        run: cd "$RUNNER_TEMP" && dotnet run hang-mutex.cs -- "$RUNNER_TEMP/locks" 120 3
-      - if: always()
-        run: dotnet build tests/BettererNet.Tests --configuration Release
-      - name: Tests with a lock or with watch
-        if: always()
-        run: .github/hang.sh 12 120 "FullyQualifiedName~BettererFileLockTests|FullyQualifiedName~Watch"
+      - run: cp .github/hang-pipes.cs "$RUNNER_TEMP"
+      - run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 90
+      - run: cd "$RUNNER_TEMP" && dotnet run hang-pipes.cs -- 90 lock
