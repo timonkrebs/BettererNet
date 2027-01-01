@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Log of CI systems:** with `--reporter github` and `--reporter azure`, the log has a line for each test and one with
   the result, as on the console. Until now, it was empty if everything was fine.
 
+### Fixed
+
+- **Merging with a local tool:** `dotnet betterernet init --automerge` only worked if the tool manifest was at the top of
+  the repository. Otherwise, git did not find the tool, and left a conflict. Run the command again in such a folder.
+
 ## [0.6.1-alpha] - 2026-12-31
 
 This version fixes two kinds of wrong results. To upgrade from 0.6.0, just update the tool and the packages. The API and

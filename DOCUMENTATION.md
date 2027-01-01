@@ -223,14 +223,16 @@ BettererBuildTest.Create("Nullable warnings", "App.slnx", diagnostics: ["nullabl
   <Project>
     <PropertyGroup Condition="'$(BettererReports)' != ''">
       <AnalysisMode>All</AnalysisMode>
+      <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+      <ArtifactsPath>$(MSBuildThisFileDirectory)obj/betterer</ArtifactsPath>
     </PropertyGroup>
   </Project>
   ```
 
-  The same condition works for a package with analyzers. But then the next normal build has to restore again, so leave
-  out `--no-restore` there.
-- The build has to succeed. Warnings that `TreatWarningsAsErrors` turns into errors break it, so list the ones to track in
-  `WarningsNotAsErrors`.
+  `ArtifactsPath` gives this build folders of its own, with SDK 8 or later. Otherwise, your next normal build would find
+  everything compiled, and not show its errors. The same condition works for a package with analyzers.
+- The build has to succeed. Warnings that `TreatWarningsAsErrors` turns into errors break it. So list the ones to track
+  in `WarningsNotAsErrors`, or make them a `suggestion`, which never becomes an error.
 - Use the same SDK on every machine, because a newer one can report more. A `global.json` pins it. The test needs at
   least SDK 7.0.400.
 - Files from NuGet packages are listed under `~/.nuget/packages`, wherever a machine keeps them.
@@ -486,8 +488,7 @@ This adds the results file to `.gitattributes`, which you commit, and tells git 
 Everybody else has to run it once, too. If a test project sets a `ResultsPath`, name that file with `--results`.
 
 Git starts the command as you did, so with a tool manifest that is `dotnet betterernet init --automerge`, and with a
-script `dotnet betterer.cs -- init --automerge`. It runs at the top of the repository, so the tool manifest has to be
-there.
+script `dotnet betterer.cs -- init --automerge`.
 
 For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
@@ -528,6 +529,10 @@ the version of the SDK. Pin it with a `global.json`. The messages in a report ca
 machine. For English ones, set `<PreferredUILang>en-US</PreferredUILang>` in the projects with an `ErrorLog`. On Linux,
 run `dotnet format` with the environment variable `LC_ALL=en_US.UTF-8`. Elsewhere, it uses the language of the system.
 A [build test](#build-warnings) always reports in English.
+
+**A warning comes and goes, although nobody changed the code.** The rule `CA2000` does not find the same in every build.
+It is off by default, but `<AnalysisMode>All</AnalysisMode>` switches it on. Switch it off again in your `.editorconfig`,
+with `dotnet_diagnostic.CA2000.severity = none`. Do the same with any other rule that behaves like that.
 
 **`betterernet ci` fails although nothing got worse.** The results file is out of date: something is better or new, and
 nobody has committed that. Run `betterernet start` and commit the file.

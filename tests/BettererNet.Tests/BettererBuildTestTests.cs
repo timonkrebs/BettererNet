@@ -121,14 +121,17 @@ public sealed class BettererBuildTestTests : TestInDirectory
         Assert.Equal(["Debug", "Release", "Debug"], File.ReadAllLines(PathOf($"{Lib}/builds.txt")));
     }
 
-    // As in the documentation. Without this setting, the rule is off.
+    // As in the documentation. Without this condition, the rule is off, and every warning is an error.
     [Fact]
     public async Task RuleThatIsOnlyOnForBettererNet_IsFound()
     {
         Write("Directory.Build.props", """
             <Project>
+              <PropertyGroup><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
               <PropertyGroup Condition="'$(BettererReports)' != ''">
                 <AnalysisMode>All</AnalysisMode>
+                <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+                <ArtifactsPath>$(MSBuildThisFileDirectory)obj/betterer</ArtifactsPath>
               </PropertyGroup>
             </Project>
             """);
@@ -136,6 +139,7 @@ public sealed class BettererBuildTestTests : TestInDirectory
         var issues = await FindAsync(BettererBuildTest.Create("Warnings", Lib));
 
         Assert.Contains("CA1062", issues.Select(issue => issue.Rule));
+        Assert.False(Directory.Exists(PathOf($"{Lib}/obj"))); // or the next normal build would have nothing to compile, and show no errors
     }
 
     // MSBuild compares times to find out what to compile. That is not enough for a report.

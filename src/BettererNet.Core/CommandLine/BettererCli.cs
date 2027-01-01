@@ -19,9 +19,8 @@ public static class BettererCli
     public static async Task<int> RunAsync(IReadOnlyList<string> args, params IEnumerable<BettererTest> tests)
     {
         var script = AppContext.GetData("EntryPointFilePath") as string; // set by the .NET SDK
-        var isLocalTool = Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet";
-        var tool = isLocalTool ? "dotnet betterernet" : "betterernet";
-        var commands = new BettererCommands(tests, Console.Out, Console.Error, Directory.GetCurrentDirectory(), script, tool);
+        var isLocalTool = script is null && Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet";
+        var commands = new BettererCommands(tests, Console.Out, Console.Error, Directory.GetCurrentDirectory(), script, isLocalTool);
 
         // A script that forgets to return the code would end with 0, which passes for a success.
         return Environment.ExitCode = await commands.RunAsync(args).ConfigureAwait(false);
