@@ -1,4 +1,5 @@
 #:property PublishAot=false
+#:property TargetFramework=net10.0
 // Some threads read what short processes write, which is nothing. Another one starts processes that live for 3 seconds.
 // If one of those inherits a pipe of the others, reading takes as long as it lives. With `lock`, only one process starts at a time.
 using System.Diagnostics;
