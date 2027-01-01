@@ -34,7 +34,7 @@ internal sealed class BettererCommands(
         var line = BettererCommandLine.Parse(args);
         if (line.IsHelp || line.IsVersion)
         {
-            await output.WriteLineAsync(line.IsHelp ? line.GetHelp(ProgramIn(currentDirectory)) : Version).ConfigureAwait(false);
+            await output.WriteLineAsync(line.IsHelp ? line.GetHelp(ProgramIn(currentDirectory, Quote)) : Version).ConfigureAwait(false);
             return 0;
         }
 
@@ -240,10 +240,10 @@ internal sealed class BettererCommands(
         // Git runs this at the top of the repository. But dotnet finds a local tool only where its manifest is, and below.
         var top = TopOf(directory);
         var folder = isLocalTool ? GetRelativePath(top, currentDirectory) : ".";
-        var (start, back) = folder == "." ? (string.Empty, string.Empty) : ($"cd -- {Quote(folder)} && ", $"{GetRelativePath(currentDirectory, top)}/");
-
-        // It runs in sh, also on Windows. There, these characters have a meaning even in double quotes.
-        var driver = Regex.Replace($"{start}{ProgramIn(top)} merge", "[$`]", @"\$0");
+        var (start, back) = folder == "."
+            ? (string.Empty, string.Empty)
+            : ($"cd -- {QuoteForGit(folder)} && ", QuoteForGit($"{GetRelativePath(currentDirectory, top)}/"));
+        var driver = $"{start}{ProgramIn(top, QuoteForGit)} merge";
         RunGit(directory, "config", "merge.betterer.driver", $"{driver} {back}%O {back}%A {back}%B");
         output.WriteLine($"Git now merges with `{driver}`. Commit {attributes}. Everybody else has to run this once, too.");
         return 0;
@@ -304,21 +304,24 @@ internal sealed class BettererCommands(
     }
 
     // How to start this program. For a script, the -- keeps dotnet from taking options such as -f for itself.
-    private string ProgramIn(string directory) =>
-        script is not null ? $"dotnet {Quote(GetRelativePath(directory, script))} --"
+    private string ProgramIn(string directory, Func<string, string> quote) =>
+        script is not null ? $"dotnet {quote(GetRelativePath(directory, script))} --"
         : isLocalTool ? "dotnet betterernet"
         : "betterernet";
 
     // How to record what the current command only checks.
     private string StartCommand(BettererCommandLine line) =>
-        $"{ProgramIn(currentDirectory)} start"
+        $"{ProgramIn(currentDirectory, Quote)} start"
         + (line.Config is null ? string.Empty : $" --config {Quote(line.Config)}")
         + (line.Results is null ? string.Empty : $" --results {Quote(line.Results)}");
 
-    private static string GetRelativePath(string directory, string path) => Path.GetRelativePath(directory, path).Replace('\\', '/');
+    private static string GetRelativePath(string directory, string path) =>
+        Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    // Other characters can have a meaning in a shell.
-    private static string Quote(string path) => path.All(c => char.IsLetterOrDigit(c) || "/\\:._-".Contains(c)) ? path : $"\"{path}\"";
+    private static string Quote(string path) => path.Contains(' ') ? $"\"{path}\"" : path;
+
+    // Git replaces what starts with a %, and lets sh run the rest. In these quotes, only the quote itself has a meaning there.
+    private static string QuoteForGit(string path) => $"'{path.Replace("'", @"'\''").Replace("%", "%%")}'";
 
     // The top of the repository, or the directory itself if it belongs to none.
     private static string TopOf(string directory) => BettererRepositoryPath.FindRoot(directory) ?? directory;

@@ -385,19 +385,20 @@ public sealed class BettererCommandsTests : TestInDirectory
 
     // Git runs the command at the top of the repository. There, dotnet does not find a local tool of another folder.
     [Theory]
-    [InlineData("R&D/src", false, null, "betterernet merge %O %A %B")]
-    [InlineData("", true, null, "dotnet betterernet merge %O %A %B")]
-    [InlineData("R&D/$`src", true, null, "cd -- \"R&D/\\$\\`src\" && dotnet betterernet merge ../../%O ../../%A ../../%B")]
-    [InlineData("tools", false, "tools/my tests.cs", "dotnet \"tools/my tests.cs\" -- merge %O %A %B")]
-    public async Task Init_Automerge_RegistersWhatWasStarted(string directory, bool isLocalTool, string? script, string expected)
+    [InlineData("", "app", false, null, "betterernet merge %O %A %B")]
+    [InlineData("", "tools", false, "tools/my $tests.cs", "dotnet 'tools/my $tests.cs' -- merge %O %A %B")]
+    [InlineData("", "", true, null, "dotnet betterernet merge %O %A %B")]
+    [InlineData("", "it's/50%Off", true, null, @"cd -- 'it'\''s/50%%Off' && dotnet betterernet merge '../../'%O '../../'%A '../../'%B")]
+    [InlineData("my app", "", true, null, "cd -- '..' && dotnet betterernet merge 'my app/'%O 'my app/'%A 'my app/'%B")]
+    public async Task Init_Automerge_RegistersWhatWasStarted(string repository, string directory, bool isLocalTool, string? script, string expected)
     {
-        Git("init --quiet");
+        Git($"init --quiet \"{PathOf(repository)}\"");
         Directory.CreateDirectory(PathOf(directory));
         var commands = new BettererCommands([], _output, _error, PathOf(directory), script is null ? null : PathOf(script), isLocalTool);
 
-        Assert.Equal(0, await commands.RunAsync(["init", "--automerge"]));
+        Assert.Equal(0, await commands.RunAsync(["init", "--automerge", "--results", Path.Combine(PathOf(repository), "tests.results")]));
 
-        Assert.Equal(expected, Git("config merge.betterer.driver"));
+        Assert.Equal(expected, Git($"-C \"{PathOf(repository)}\" config merge.betterer.driver"));
     }
 
     [Fact]

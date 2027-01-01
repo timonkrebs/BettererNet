@@ -42,10 +42,10 @@ echo "// TODO" > D.cs
 fails betterernet ci
 
 # Git merges at the top of the repository, where dotnet does not find the tool of this folder.
-# A shell could misunderstand its name.
+# A shell, and git, could misunderstand its name.
 git init --initial-branch main "$work/repository"
 cd "$work/repository"
-mkdir './-my $app' && cd './-my $app'
+mkdir "./-it's \$5 (50%Off)" && cd "./-it's \$5 (50%Off)"
 dotnet new tool-manifest
 dotnet tool install BettererNet.Cli --version 0.0.0-ci --add-source "$work/packages"
 test_merge dotnet betterernet
