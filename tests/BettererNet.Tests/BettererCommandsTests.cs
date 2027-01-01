@@ -12,12 +12,11 @@ public sealed class BettererCommandsTests : TestInDirectory
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
 
-    // Only the tests about how it was started set these.
+    // Only the tests about scripts set this.
     private string? _script;
-    private string _tool = "betterernet";
 
     private Task<int> CallAsync(string args, params BettererTest[] tests) =>
-        new BettererCommands(tests, _output, _error, Root, _script, _tool).RunAsync(args.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        new BettererCommands(tests, _output, _error, Root, _script).RunAsync(args.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private static BettererTest Number(string name, double value) => new(name, _ => value);
 
@@ -80,9 +79,8 @@ public sealed class BettererCommandsTests : TestInDirectory
     {
         Write("my app/betterer.json", Todos);
         Write("my app/A.cs", "// TODO");
-        _tool = "dotnet betterernet"; // as a local tool
 
-        Assert.Equal(1, await new BettererCommands([], _output, _error, Root, tool: _tool).RunAsync(["ci", "-c", "my app/betterer.json", "-r", "my x.results"]));
+        Assert.Equal(1, await new BettererCommands([], _output, _error, Root, isLocalTool: true).RunAsync(["ci", "-c", "my app/betterer.json", "-r", "my x.results"]));
 
         Assert.Contains("Run `dotnet betterernet start --config \"my app/betterer.json\" --results \"my x.results\"` and commit", _output.ToString());
     }
@@ -385,18 +383,19 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Equal("*.cs text\n.betterer.results merge=betterer\n", File.ReadAllText(PathOf(".gitattributes")));
     }
 
-    // Git finds only the tool on the path, and runs the command at the top of the repository.
+    // Git runs the command at the top of the repository. There, dotnet does not find a local tool of another folder.
     [Theory]
-    [InlineData(null, "dotnet betterernet merge %O %A %B")]
-    [InlineData("tools/my tests.cs", "dotnet \"tools/my tests.cs\" -- merge %O %A %B")]
-    public async Task Init_Automerge_RegistersWhatWasStarted(string? script, string expected)
+    [InlineData("R&D/src", false, null, "betterernet merge %O %A %B")]
+    [InlineData("", true, null, "dotnet betterernet merge %O %A %B")]
+    [InlineData("R&D/src", true, null, "cd \"R&D/src\" && dotnet betterernet merge ../../%O ../../%A ../../%B")]
+    [InlineData("tools", false, "tools/my tests.cs", "dotnet \"tools/my tests.cs\" -- merge %O %A %B")]
+    public async Task Init_Automerge_RegistersWhatWasStarted(string directory, bool isLocalTool, string? script, string expected)
     {
         Git("init --quiet");
-        Directory.CreateDirectory(PathOf("tools"));
-        _tool = "dotnet betterernet";
-        _script = script is null ? null : PathOf(script);
+        Directory.CreateDirectory(PathOf(directory));
+        var commands = new BettererCommands([], _output, _error, PathOf(directory), script is null ? null : PathOf(script), isLocalTool);
 
-        Assert.Equal(0, await CallAsync("init --automerge"));
+        Assert.Equal(0, await commands.RunAsync(["init", "--automerge"]));
 
         Assert.Equal(expected, Git("config merge.betterer.driver"));
     }

@@ -12,14 +12,14 @@ namespace BettererNet;
 /// <param name="error">Where it says why nothing could be checked.</param>
 /// <param name="currentDirectory">The directory in which the paths on the command line start.</param>
 /// <param name="script">The full path of the script, or <c>null</c> for the tool.</param>
-/// <param name="tool">How to start the tool.</param>
+/// <param name="isLocalTool">Whether the tool comes from a tool manifest, so only <c>dotnet</c> finds it.</param>
 internal sealed class BettererCommands(
     IEnumerable<BettererTest> tests,
     TextWriter output,
     TextWriter error,
     string currentDirectory,
     string? script = null,
-    string tool = "betterernet")
+    bool isLocalTool = false)
 {
     private static string Version =>
         typeof(BettererCommands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
@@ -237,9 +237,12 @@ internal sealed class BettererCommands(
             File.AppendAllText(attributes, $"{(existing.Length > 0 && !existing.EndsWith('\n') ? "\n" : string.Empty)}{entry}\n");
         }
 
-        // Git runs this at the top of the repository.
-        var driver = $"{ProgramIn(TopOf(directory))} merge";
-        RunGit(directory, "config", "merge.betterer.driver", $"{driver} %O %A %B");
+        // Git runs this at the top of the repository. But dotnet finds a local tool only where its manifest is, and below.
+        var top = TopOf(directory);
+        var folder = isLocalTool ? GetRelativePath(top, currentDirectory) : ".";
+        var (start, back) = folder == "." ? (string.Empty, string.Empty) : ($"cd {Quote(folder)} && ", $"{GetRelativePath(currentDirectory, top)}/");
+        var driver = $"{start}{ProgramIn(top)} merge";
+        RunGit(directory, "config", "merge.betterer.driver", $"{driver} {back}%O {back}%A {back}%B");
         output.WriteLine($"Git now merges with `{driver}`. Commit {attributes}. Everybody else has to run this once, too.");
         return 0;
     }
@@ -300,7 +303,9 @@ internal sealed class BettererCommands(
 
     // How to start this program. For a script, the -- keeps dotnet from taking options such as -f for itself.
     private string ProgramIn(string directory) =>
-        script is null ? tool : $"dotnet {Quote(Path.GetRelativePath(directory, script).Replace('\\', '/'))} --";
+        script is not null ? $"dotnet {Quote(GetRelativePath(directory, script))} --"
+        : isLocalTool ? "dotnet betterernet"
+        : "betterernet";
 
     // How to record what the current command only checks.
     private string StartCommand(BettererCommandLine line) =>
@@ -308,7 +313,10 @@ internal sealed class BettererCommands(
         + (line.Config is null ? string.Empty : $" --config {Quote(line.Config)}")
         + (line.Results is null ? string.Empty : $" --results {Quote(line.Results)}");
 
-    private static string Quote(string path) => path.Contains(' ') ? $"\"{path}\"" : path;
+    private static string GetRelativePath(string directory, string path) => Path.GetRelativePath(directory, path).Replace('\\', '/');
+
+    // Other characters can have a meaning in a shell.
+    private static string Quote(string path) => path.All(c => char.IsLetterOrDigit(c) || "/\\:._-".Contains(c)) ? path : $"\"{path}\"";
 
     // The top of the repository, or the directory itself if it belongs to none.
     private static string TopOf(string directory) => BettererRepositoryPath.FindRoot(directory) ?? directory;

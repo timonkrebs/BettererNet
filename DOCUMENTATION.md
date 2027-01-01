@@ -486,8 +486,7 @@ This adds the results file to `.gitattributes`, which you commit, and tells git 
 Everybody else has to run it once, too. If a test project sets a `ResultsPath`, name that file with `--results`.
 
 Git starts the command as you did, so with a tool manifest that is `dotnet betterernet init --automerge`, and with a
-script `dotnet betterer.cs -- init --automerge`. It runs at the top of the repository, so the tool manifest has to be
-there.
+script `dotnet betterer.cs -- init --automerge`.
 
 For a conflict that is already there, run `git checkout -m .betterer.results` after that, and `git add` the file.
 
