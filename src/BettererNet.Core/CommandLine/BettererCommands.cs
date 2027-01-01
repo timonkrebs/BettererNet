@@ -240,7 +240,7 @@ internal sealed class BettererCommands(
         // Git runs this at the top of the repository. But dotnet finds a local tool only where its manifest is, and below.
         var top = TopOf(directory);
         var folder = isLocalTool ? GetRelativePath(top, currentDirectory) : ".";
-        var (start, back) = folder == "." ? (string.Empty, string.Empty) : ($"cd {Quote(folder)} && ", $"{GetRelativePath(currentDirectory, top)}/");
+        var (start, back) = folder == "." ? (string.Empty, string.Empty) : ($"cd -- {Quote(folder)} && ", $"{GetRelativePath(currentDirectory, top)}/");
 
         // It runs in sh, also on Windows. There, these characters have a meaning even in double quotes.
         var driver = Regex.Replace($"{start}{ProgramIn(top)} merge", "[$`]", @"\$0");

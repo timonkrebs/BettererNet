@@ -387,7 +387,7 @@ public sealed class BettererCommandsTests : TestInDirectory
     [Theory]
     [InlineData("R&D/src", false, null, "betterernet merge %O %A %B")]
     [InlineData("", true, null, "dotnet betterernet merge %O %A %B")]
-    [InlineData("R&D/$`src", true, null, "cd \"R&D/\\$\\`src\" && dotnet betterernet merge ../../%O ../../%A ../../%B")]
+    [InlineData("R&D/$`src", true, null, "cd -- \"R&D/\\$\\`src\" && dotnet betterernet merge ../../%O ../../%A ../../%B")]
     [InlineData("tools", false, "tools/my tests.cs", "dotnet \"tools/my tests.cs\" -- merge %O %A %B")]
     public async Task Init_Automerge_RegistersWhatWasStarted(string directory, bool isLocalTool, string? script, string expected)
     {
