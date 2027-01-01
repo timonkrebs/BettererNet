@@ -446,7 +446,8 @@ can be older than your code. That does not matter for the comparison. `--update`
 If you rename a test, rename its entry in the file, too, or its issues are new. If you delete a test, its entry stays
 until you run `betterernet start --update` without a `--filter`. As long as there is such an entry, `betterernet start`
 and `betterernet ci` mention it, but they do not fail, and `betterernet results` marks it with `(no test)`. In a test
-project, delete the entry by hand, because a test does not know the others there.
+project, delete the entry by hand, because a test does not know the others there. If you delete the last test, delete the
+whole file, because a run without any test is an error.
 
 So each configuration needs a results file of its own. Otherwise, it takes the results of other tests for leftovers.
 
