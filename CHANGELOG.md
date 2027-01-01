@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tests that do not exist any more:** if you rename or delete a test, its old result stays in the results file. Now
+  `betterernet start` and `betterernet ci` mention that, without failing, and `betterernet results` marks the result.
+  `betterernet start --update` removes it. So give each configuration a results file of its own, if several share one.
+
 ## [0.6.2-alpha] - 2027-01-01
 
 This version fixes merging with a local tool whose manifest is not at the top of the repository. To upgrade from 0.6.1,

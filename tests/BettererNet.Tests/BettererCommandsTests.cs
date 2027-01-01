@@ -9,6 +9,12 @@ public sealed class BettererCommandsTests : TestInDirectory
 {
     private const string Todos = """{ "tests": { "TODOs": { "type": "regex", "pattern": "TODO" } } }""";
 
+    private const string Removed = "Removed the results of 1 test(s) that do not exist any more: Old.";
+
+    private const string CanBeRemoved =
+        "The results file has results of 1 test(s) that do not exist any more: Old. " +
+        "If you do not need them, run `betterernet start --update` to remove them.";
+
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
 
@@ -83,6 +89,26 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Equal(1, await new BettererCommands([], _output, _error, Root, isLocalTool: true).RunAsync(["ci", "-c", "my app/betterer.json", "-r", "my x.results"]));
 
         Assert.Contains("Run `dotnet betterernet start --config \"my app/betterer.json\" --results \"my x.results\"` and commit", _output.ToString());
+    }
+
+    [Theory]
+    [InlineData("start", 3, 0, CanBeRemoved)]
+    [InlineData("ci", 3, 0, CanBeRemoved)] // nothing got worse
+    [InlineData("start --update --strict", 3, 0, CanBeRemoved)]
+    [InlineData("start --update", 3, 0, Removed)]
+    [InlineData("start --update", 11, 1, Removed)] // over budget
+    [InlineData("start", 5, 1, null)] // --update would also accept this
+    [InlineData("ci", 2, 1, null)] // out of date
+    [InlineData("start --filter New", 3, 0, null)]
+    [InlineData("start --filter New --update", 3, 0, null)]
+    public async Task ResultsOfATestThatIsGone_StayUntilAnUpdate(string args, double now, int exitCode, string? message)
+    {
+        Record(ResultsPath, ("New", 3), ("Old", 1), ("Skipped", 1));
+
+        Assert.Equal(exitCode, await CallAsync(args, Number("New", now) with { Budget = 10 }, Number("Skipped", 2) with { IsSkipped = true }));
+
+        Assert.Equal(message, _output.ToString().ReplaceLineEndings("\n").Split('\n').SingleOrDefault(line => line.Contains("Old")));
+        Assert.Equal(message == Removed ? ["New", "Skipped"] : ["New", "Old", "Skipped"], BettererResultsFile.Read(ResultsPath).Keys);
     }
 
     // The next one can take minutes.
@@ -200,7 +226,7 @@ public sealed class BettererCommandsTests : TestInDirectory
             $"""
             Results file: {ResultsPath}
             Tracked tests: 2
-              - Size: 120
+              - Size (no test): 120
               - TODOs (owner: @platform-team): 1 issue(s) across 1 file(s), budget: 50
                   Most frequent:
                     1  TODO
@@ -209,6 +235,24 @@ public sealed class BettererCommandsTests : TestInDirectory
             """,
             _output.ToString().TrimEnd(),
             ignoreLineEndingDifferences: true);
+    }
+
+    [Fact]
+    public async Task Results_WithoutATest_AreMarked_UnlessTheyCanBelongToATestProject()
+    {
+        Record(ResultsPath, ("Size", 120));
+        await ShowsAsync("Size", "results"); // there is no configuration
+        await ShowsAsync("Size (no test)", "results", Number("a", 1)); // of a script
+
+        Write("betterer.json", """{ "tests": {} }"""); // the last test is gone
+        await ShowsAsync("Size (no test)", "results");
+        await ShowsAsync("Size", "results --results .betterer.results");
+
+        async Task ShowsAsync(string expected, string args, params BettererTest[] tests)
+        {
+            Assert.Equal(0, await CallAsync(args, tests));
+            Assert.EndsWith($"  - {expected}: 120", _output.ToString().TrimEnd());
+        }
     }
 
     [Fact]
@@ -415,6 +459,7 @@ public sealed class BettererCommandsTests : TestInDirectory
         Assert.Equal(0, await CallAsync("start -c tools/betterer.json", files));
         var recorded = BettererResultsFile.Read(PathOf("tools/.betterer.results"));
         Assert.Equal(["Files", "TODOs"], recorded.Keys);
+        Assert.DoesNotContain("do not exist", _output.ToString());
         Assert.All(recorded.Values, result => Assert.Equal("A.cs", ((BettererIssues)result).All[0].File));
 
         Assert.Equal(0, await CallAsync("--help"));

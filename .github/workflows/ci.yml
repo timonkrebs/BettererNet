@@ -33,8 +33,9 @@ jobs:
       - name: Build
         run: dotnet build BettererNet.slnx --configuration Release --no-restore
 
+      # A test that hangs is stopped after 5 minutes, and the log names it.
       - name: Test
-        run: dotnet test BettererNet.slnx --configuration Release --no-build
+        run: dotnet test BettererNet.slnx --configuration Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
       # Dogfood: BettererNet guards its own codebase via betterer.json (auto-detected). Its build test
       # builds Debug, because the files of the running tool are in use, and that is the Release build.

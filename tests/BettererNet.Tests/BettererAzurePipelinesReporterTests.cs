@@ -41,6 +41,17 @@ public sealed class BettererAzurePipelinesReporterTests : ReporterTest
     }
 
     [Fact]
+    public void ResultsWithoutATest_AreAWarning()
+    {
+        Reporter.ReportSuite(new BettererSuiteSummary([], "betterernet start") { Orphans = ["100%"] });
+
+        AssertOutput(
+            "##vso[task.logissue type=warning;]Betterer: The results file has results of 1 test(s) that do not exist any more: 100%AZP25. " +
+            "If you do not need them, run `betterernet start --update` to remove them.",
+            start: "##");
+    }
+
+    [Fact]
     public async Task OutsideOfAzurePipelines_APassingRunOnlySaysOk()
     {
         await RunAsync(new BettererTest("Warnings", _ => 3));

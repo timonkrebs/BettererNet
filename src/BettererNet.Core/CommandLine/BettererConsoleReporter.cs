@@ -18,7 +18,7 @@ internal sealed class BettererConsoleReporter(TextWriter output) : IBettererRepo
     public void ReportSuite(BettererSuiteSummary suite)
     {
         output.WriteLine(Describe(suite));
-        if (suite.GetOutOfDateMessage() is { } message)
+        if ((suite.GetOutOfDateMessage() ?? suite.GetOrphansMessage()) is { } message)
         {
             output.WriteLine(message);
         }

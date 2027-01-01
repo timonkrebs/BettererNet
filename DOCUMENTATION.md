@@ -94,7 +94,7 @@ twice, so the pattern `\bTODO\b` is `"\\bTODO\\b"`.
 | `-c`, `--config <path>` | The `betterer.json` (or `betterer.jsonc`). By default, the one in the current directory. |
 | `-r`, `--results <path>` | The results file. By default, the one that the `betterer.json` names, or `.betterer.results` next to it. |
 | `-f`, `--filter <regex>` | Only take tests whose name matches, or does not match with a leading `!`. Repeatable. |
-| `-u`, `--update` | Accept what got worse, and record everything as it is now. |
+| `-u`, `--update` | Accept what got worse, record everything as it is now, and remove the results of [tests that do not exist any more](#the-results-file). |
 | `--strict` | Never accept what got worse, not even with `--update`. |
 | `-R`, `--reporter <name>` | [How to report](#reports): `console`, `github`, `azure` or `silent`. |
 | `--sarif <path>`, `--markdown <path>` | Also write a [report](#reports) to a file. |
@@ -154,7 +154,8 @@ dotnet betterer.cs -- ci --reporter github
 ```
 
 - Paths start in the directory of the script, and the results file is there, too. If there is a `betterer.json`, its
-  tests run as well. With `--config`, all paths start in the directory of that file, also those of the script.
+  tests run as well. Do not start the tool there any more, because it does not know the tests of the script. With
+  `--config`, all paths start in the directory of that file, also those of the script.
 - Write `--` before the arguments, or `dotnet` takes some of them for itself, such as `-f`.
 - `PublishAot=false` avoids warnings about reflection.
 - With central package management, leave out the versions in the script, and add the packages to
@@ -442,7 +443,13 @@ line, so changes are easy to review:
 A run only changes the file if something is new or better, or if one of your files has a new name. So the recorded lines
 can be older than your code. That does not matter for the comparison. `--update` brings them up to date.
 
-If you rename a test, rename its entry in the file, too, or its issues are new. If you delete a test, delete its entry.
+If you rename a test, rename its entry in the file, too, or its issues are new. If you delete a test, its entry stays
+until you run `betterernet start --update` without a `--filter`. As long as there is such an entry, `betterernet start`
+and `betterernet ci` mention it, but they do not fail, and `betterernet results` marks it with `(no test)`. In a test
+project, delete the entry by hand, because a test does not know the others there. If you delete the last test, delete the
+whole file, because a run without any test is an error.
+
+So each configuration needs a results file of its own. Otherwise, it takes the results of other tests for leftovers.
 
 `betterernet results` shows where to start:
 

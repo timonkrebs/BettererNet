@@ -52,6 +52,24 @@ internal static class BettererRunner
         return runs;
     }
 
+    /// <summary>Find the names in the results file that belong to no test, for example because it was renamed or deleted.</summary>
+    /// <param name="tests">All tests that use the results file.</param>
+    /// <param name="resultsPath">The results file.</param>
+    /// <param name="remove">Whether to remove their results.</param>
+    public static IReadOnlyList<string> FindOrphans(IEnumerable<BettererTest> tests, string resultsPath, bool remove) =>
+        BettererFileLock.Run(resultsPath, () =>
+        {
+            var results = BettererResultsFile.Read(resultsPath);
+            var orphans = results.Keys.Except(tests.Select(test => test.Name), StringComparer.Ordinal).ToList();
+            if (remove && orphans.Count > 0)
+            {
+                orphans.ForEach(name => results.Remove(name));
+                BettererResultsFile.Write(resultsPath, results);
+            }
+
+            return orphans;
+        });
+
     private static async Task<BettererRunSummary> RunAsync(
         BettererTest test, BettererRunContext context, string resultsPath, BettererRunOptions options)
     {

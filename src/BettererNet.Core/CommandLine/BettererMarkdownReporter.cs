@@ -26,7 +26,7 @@ internal sealed partial class BettererMarkdownReporter(string path) : IBettererR
 
         var failures = suite.Runs.Where(run => run.IsFailure).ToList();
         AppendList(failures.Select(run => $"**{Escape(run.Test.Name)}** {Escape(run.Reason!)}")
-            .Concat(suite.GetOutOfDateMessage(Escape) is { } message ? [message] : []));
+            .Concat((suite.GetOutOfDateMessage(Escape) ?? suite.GetOrphansMessage(Escape)) is { } message ? [message] : []));
 
         var issues = failures.SelectMany(run => run.NewIssues, (run, issue) => $"{Code(issue.ToString())} ({Escape(run.Test.Name)})").ToList();
         if (issues.Count > 0)

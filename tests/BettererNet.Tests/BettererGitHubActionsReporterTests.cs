@@ -74,6 +74,17 @@ public sealed class BettererGitHubActionsReporterTests : ReporterTest
         Assert.Contains("\n- The results file is out of date for 1 test(s): Analyzer.", summary);
     }
 
+    [Fact]
+    public void ResultsWithoutATest_AreAWarning()
+    {
+        Reporter.ReportSuite(new BettererSuiteSummary([], "betterernet start") { Orphans = ["100%"] });
+
+        AssertOutput(
+            "::warning title=Betterer::The results file has results of 1 test(s) that do not exist any more: 100%25. " +
+            "If you do not need them, run `betterernet start --update` to remove them.",
+            start: "::");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(null)]
